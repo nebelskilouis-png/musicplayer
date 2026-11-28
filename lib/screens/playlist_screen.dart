@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -331,6 +333,26 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeInOutCubic,
     );
+  }
+
+  Timer? _randomHighlight;
+
+  /// Zufällig irgendwo in die Liste springen (Song kurz markiert).
+  void _jumpToRandom() {
+    if (_tracks.isEmpty) return;
+    HapticFeedback.selectionClick();
+    final i = Random().nextInt(_tracks.length);
+    _itemScroll.scrollTo(
+      index: i + 1,
+      alignment: 0.35,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOutCubic,
+    );
+    _randomHighlight?.cancel();
+    setState(() => _highlightId = _tracks[i].id);
+    _randomHighlight = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted) setState(() => _highlightId = null);
+    });
   }
 
   int? _lastScrollSection;
@@ -1261,6 +1283,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             RoundFloatingButton(icon: Icons.my_location, tooltip: 'Zum aktuellen Song', onTap: _jumpToCurrent),
             const SizedBox(height: 10),
           ],
+          RoundFloatingButton(icon: Icons.casino_outlined, tooltip: 'Zufällig in die Liste springen', onTap: _jumpToRandom),
+          const SizedBox(height: 10),
           RoundFloatingButton(icon: Icons.keyboard_arrow_up, tooltip: 'Nach oben', onTap: _jumpToTop),
         ],
       ),
