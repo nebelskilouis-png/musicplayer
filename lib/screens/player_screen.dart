@@ -184,8 +184,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           Expanded(
             child: Column(
               children: [
-                const Text('WIEDERGABE AUS PLAYLIST',
-                    style: TextStyle(fontSize: 10, color: Colors.white70, letterSpacing: 1.3)),
+                Text(s.loopActive ? 'SCHLEIFE – TIPPE 🔁 ZUM BEENDEN' : 'WIEDERGABE AUS PLAYLIST',
+                    style: const TextStyle(fontSize: 10, color: Colors.white70, letterSpacing: 1.3)),
                 const SizedBox(height: 2),
                 Text(name,
                     maxLines: 1,
@@ -194,7 +194,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 48),
+          if (s.loopActive)
+            IconButton(
+              tooltip: 'Schleife beenden – zurück zur Warteschlange',
+              icon: const Icon(Icons.repeat_on, color: AppColors.accentLight),
+              onPressed: () => s.endLoop(),
+            )
+          else
+            const SizedBox(width: 48),
         ],
       ),
     );

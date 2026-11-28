@@ -567,6 +567,41 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     );
   }
 
+  Widget _selAction(IconData icon, String label, VoidCallback? onTap, {bool accent = false}) {
+    final color = onTap == null ? Colors.white30 : (accent ? AppColors.accentLight : Colors.white);
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: 26),
+              const SizedBox(height: 4),
+              Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Ausgewählte Songs endlos hintereinander – die Warteschlange bleibt gemerkt.
+  Future<void> _loopSelected() async {
+    final idx = _selected.toList()..sort();
+    final tracks = [for (final i in idx) _tracks[i]];
+    if (tracks.isEmpty) return;
+    await _audio.startLoop(tracks);
+    if (!mounted) return;
+    _endSelect();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('🔁 ${tracks.length} ${tracks.length == 1 ? 'Song läuft' : 'Songs laufen'} in Schleife. '
+          'Beenden über die Leiste unten – danach geht deine Warteschlange normal weiter.'),
+    ));
+  }
+
   Widget _buildSelectBottomBar() {
     final has = _selected.isNotEmpty;
     return Positioned(
@@ -575,24 +610,12 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       bottom: 0,
       child: Container(
         color: AppColors.topBar,
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         child: Row(
           children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: has ? () => _queueSelected(next: true) : null,
-                icon: const Icon(Icons.queue_play_next),
-                label: const Text('Als Nächstes'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: has ? () => _queueSelected(next: false) : null,
-                icon: const Icon(Icons.playlist_add),
-                label: const Text('Ans Ende'),
-              ),
-            ),
+            _selAction(Icons.queue_play_next, 'Als Nächstes', has ? () => _queueSelected(next: true) : null),
+            _selAction(Icons.playlist_add, 'Ans Ende', has ? () => _queueSelected(next: false) : null),
+            _selAction(Icons.repeat, 'Schleife', has ? _loopSelected : null, accent: true),
           ],
         ),
       ),

@@ -19,6 +19,7 @@ import 'services/settings_service.dart';
 import 'services/watch_bridge.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/watch_sync_banner.dart';
+import 'widgets/loop_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -128,6 +129,7 @@ class _AppShellState extends State<AppShell> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const WatchSyncBanner(),
+            if (_tab != 1) const LoopBanner(),
             MiniPlayer(show: _tab == 0 ? PlayMode.music : (_tab == 1 ? PlayMode.book : null)),
             _BottomNav(current: _tab, onTap: _selectTab),
           ],

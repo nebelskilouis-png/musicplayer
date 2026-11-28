@@ -62,6 +62,71 @@ class AudioPlayerService {
 
   int _loadToken = 0;
 
+  // ---------- Schleife (mehrere Songs endlos, Warteschlange bleibt erhalten) ----------
+  /// Gemerkter Stand der Warteschlange vor der Schleife (null = keine Schleife aktiv)
+  _QueueSnapshot? _beforeLoop;
+  final ValueNotifier<int?> loopSongCount = ValueNotifier(null);
+  bool get loopActive => _beforeLoop != null;
+
+  /// Songs endlos hintereinander spielen. Die normale Warteschlange wird gemerkt
+  /// und nach "Schleife beenden" genau an der Stelle fortgesetzt.
+  Future<void> startLoop(List<Track> tracks) async {
+    if (tracks.isEmpty) return;
+    if (_beforeLoop == null && currentTrack != null) {
+      _beforeLoop = _QueueSnapshot(
+        original: List.of(_original),
+        queue: List.of(currentQueue),
+        index: currentIndex,
+        playlistId: currentPlaylistId,
+        playlistName: currentPlaylistName,
+        coverPath: currentCoverPath,
+        shuffle: shuffle.value,
+        position: musicPosition,
+      );
+    } else {
+      _beforeLoop ??= const _QueueSnapshot.empty();
+    }
+    _original = List.of(tracks);
+    currentQueue = List.of(tracks);
+    currentIndex = 0;
+    currentPlaylistId = null; // nicht als Sitzung speichern
+    currentPlaylistName = '🔁 Schleife (${tracks.length} ${tracks.length == 1 ? 'Song' : 'Songs'})';
+    shuffle.value = false;
+    loopSongCount.value = tracks.length;
+    await _playAt(0);
+  }
+
+  /// Schleife beenden -> zurück zur vorherigen Warteschlange (gleicher Song, gleiche Stelle).
+  Future<void> endLoop({bool resume = true}) async {
+    final snap = _beforeLoop;
+    if (snap == null) return;
+    _beforeLoop = null;
+    loopSongCount.value = null;
+    if (snap.queue.isEmpty) {
+      _notify();
+      return;
+    }
+    final wasPlaying = player.playing;
+    _original = snap.original;
+    currentQueue = snap.queue;
+    currentPlaylistId = snap.playlistId;
+    currentPlaylistName = snap.playlistName;
+    currentCoverPath = snap.coverPath;
+    shuffle.value = snap.shuffle;
+    if (resume) {
+      await _playAt(snap.index.clamp(0, currentQueue.length - 1), autoplay: wasPlaying, position: snap.position);
+    } else {
+      currentIndex = snap.index;
+      _notify();
+    }
+  }
+
+  void _dropLoop() {
+    if (_beforeLoop == null) return;
+    _beforeLoop = null;
+    loopSongCount.value = null;
+  }
+
   /// App-eigene Lautstärke (0..1). Wird im Ski-Modus über die Kopfhörer-Tasten geändert.
   double userVolume = 1.0;
 
@@ -124,6 +189,7 @@ class AudioPlayerService {
     bool load = true,
   }) async {
     if (tracks.isEmpty) return;
+    _dropLoop();
     final start = startIndex.clamp(0, tracks.length - 1);
     _original = List.of(tracks);
     currentPlaylistId = playlistId;
@@ -267,7 +333,7 @@ class AudioPlayerService {
       await _playAt(currentIndex + 1);
     } else {
       // Am Ende: Playlist als Kreis -> zurück zum ersten Song und weiterspielen
-      final wrap = AppSettings.instance.playlistWrap.value;
+      final wrap = AppSettings.instance.playlistWrap.value || loopActive;
       await _playAt(0, autoplay: wrap || loopMode.value == LoopMode.all);
     }
   }
@@ -278,7 +344,7 @@ class AudioPlayerService {
     final active = mode.value == PlayMode.music && _musicLoaded;
     final pos = active ? player.position : _musicResume;
     final threshold = AppSettings.instance.restartThreshold.value;
-    final wrap = AppSettings.instance.playlistWrap.value && currentQueue.length > 1;
+    final wrap = (AppSettings.instance.playlistWrap.value || loopActive) && currentQueue.length > 1;
     if (currentIndex <= 0 && wrap && pos.inSeconds < threshold) {
       // Beim ersten Song zurück: ans Ende der Playlist springen
       await _playAt(currentQueue.length - 1);
@@ -304,7 +370,7 @@ class AudioPlayerService {
     if (currentIndex > 0) {
       await _playAt(currentIndex - 1);
     } else {
-      final wrap = AppSettings.instance.playlistWrap.value && currentQueue.length > 1;
+      final wrap = (AppSettings.instance.playlistWrap.value || loopActive) && currentQueue.length > 1;
       await _playAt(wrap ? currentQueue.length - 1 : 0);
     }
   }
@@ -315,7 +381,7 @@ class AudioPlayerService {
     if (currentIndex < currentQueue.length - 1) {
       _playAt(currentIndex + 1, autoplay: !stop);
     } else {
-      final wrap = AppSettings.instance.playlistWrap.value;
+      final wrap = AppSettings.instance.playlistWrap.value || loopActive;
       _playAt(0, autoplay: !stop && (wrap || loopMode.value == LoopMode.all));
     }
   }
@@ -506,4 +572,38 @@ class AudioPlayerService {
       load: load,
     );
   }
+}
+
+
+/// Stand der Warteschlange vor einer Schleife.
+class _QueueSnapshot {
+  final List<Track> original;
+  final List<Track> queue;
+  final int index;
+  final int? playlistId;
+  final String playlistName;
+  final String? coverPath;
+  final bool shuffle;
+  final Duration position;
+
+  const _QueueSnapshot({
+    required this.original,
+    required this.queue,
+    required this.index,
+    required this.playlistId,
+    required this.playlistName,
+    required this.coverPath,
+    required this.shuffle,
+    required this.position,
+  });
+
+  const _QueueSnapshot.empty()
+      : original = const [],
+        queue = const [],
+        index = 0,
+        playlistId = null,
+        playlistName = '',
+        coverPath = null,
+        shuffle = false,
+        position = Duration.zero;
 }
