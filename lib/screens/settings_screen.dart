@@ -79,6 +79,32 @@ class SettingsScreen extends StatelessWidget {
               notifier: st.carCoverBackground,
             ),
 
+            const _Header('Song-Vorschau'),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Kopfhörer-Knopf 🎧 beim Hinzufügen, Sortieren, Auswählen und in der Warteschlange: '
+                'spielt den Song kurz an. Die normale Wiedergabe pausiert solange und läuft danach weiter.',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              ),
+            ),
+            _ChoiceTile(
+              title: 'Vorschau startet bei',
+              notifier: st.previewStartPct,
+              options: const [0, 20, 25, 33, 40, 50],
+              format: (v) => switch (v) {
+                0 => 'Anfang',
+                33 => '1/3 des Songs (Höhepunkt)',
+                _ => '$v % des Songs',
+              },
+            ),
+            _ChoiceTile(
+              title: 'Vorschau-Länge',
+              notifier: st.previewSeconds,
+              options: const [10, 15, 20, 30],
+              format: (v) => '$v Sekunden',
+            ),
+
             const _Header('Musik-Tempo'),
             _SwitchTile(
               title: 'Tempo-Regler anbieten',

@@ -6,6 +6,7 @@ import '../database/database_helper.dart';
 import '../models/track.dart';
 import 'audiobook_service.dart';
 import 'playlist_sort.dart';
+import 'preview_service.dart';
 import 'settings_service.dart';
 
 /// Was gerade den Player benutzt: Musik oder Hörbuch.
@@ -284,6 +285,7 @@ class AudioPlayerService {
 
   Future<void> _playAt(int i, {bool autoplay = true, Duration? position}) async {
     if (i < 0 || i >= currentQueue.length) return;
+    if (autoplay) PreviewService.instance.cancelForMainPlayback();
     await _activateMusic();
     currentIndex = i;
     _notify();
@@ -315,6 +317,7 @@ class AudioPlayerService {
   /// Play/Pause für Musik. Läuft gerade ein Hörbuch, wird die Musik an der gemerkten Stelle fortgesetzt.
   Future<void> togglePlay() async {
     if (currentTrack == null) return;
+    PreviewService.instance.cancelForMainPlayback();
     if (mode.value != PlayMode.music || !_musicLoaded) {
       await _playAt(currentIndex, position: _musicResume);
       return;

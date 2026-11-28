@@ -15,6 +15,8 @@ import 'package:permission_handler/permission_handler.dart' show openAppSettings
 import 'file_browser_screen.dart';
 import 'pick_from_playlist_screen.dart';
 import '../services/watch_bridge.dart';
+import '../services/preview_service.dart';
+import '../widgets/preview_button.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import '../widgets/add_to_playlist.dart';
@@ -86,6 +88,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
   @override
   void dispose() {
+    PreviewService.instance.stop();
     _itemPositions.itemPositions.removeListener(_onScrollSection);
     _audio.changes.removeListener(_onAudioChange);
     AppSettings.instance.listenable.removeListener(_onAudioChange);
@@ -484,10 +487,13 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     });
   }
 
-  void _endSelect() => setState(() {
-        _selectMode = false;
-        _selected.clear();
-      });
+  void _endSelect() {
+    PreviewService.instance.stop();
+    setState(() {
+      _selectMode = false;
+      _selected.clear();
+    });
+  }
 
   void _toggleSelect(int i) {
     HapticFeedback.selectionClick();
@@ -1109,7 +1115,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 onPressed: () => _showSongOptions(i),
               )
             else
-              const SizedBox(width: 12),
+              PreviewButton(path: t.filePath, durationMs: t.durationMs),
           ],
         ),
       ),
@@ -1269,7 +1275,10 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         title: const Text('Reihenfolge bearbeiten'),
         actions: [
           TextButton(
-            onPressed: () => setState(() => _isReorderMode = false),
+            onPressed: () {
+              PreviewService.instance.stop();
+              setState(() => _isReorderMode = false);
+            },
             child: const Text('Fertig',
                 style: TextStyle(color: AppColors.accentLight, fontWeight: FontWeight.w800, fontSize: 16)),
           ),
@@ -1304,12 +1313,18 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: AppColors.textSecondary)),
-                  trailing: ReorderableDragStartListener(
-                    index: i,
-                    child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(Icons.drag_handle, color: AppColors.textSecondary),
-                    ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PreviewButton(path: t.filePath, durationMs: t.durationMs),
+                      ReorderableDragStartListener(
+                        index: i,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.drag_handle, color: AppColors.textSecondary),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

@@ -33,6 +33,11 @@ class AppSettings {
   final musicSpeedPct = ValueNotifier<int>(100); // 100 = 1,0x
   final musicSpeedPresets = ValueNotifier<String>('50,75,100,125,150,200');
 
+  // Song-Vorschau
+  /// Start der Vorschau in % der Songlänge (≈ 1/3 = typischer erster Refrain/Höhepunkt)
+  final previewStartPct = ValueNotifier<int>(33);
+  final previewSeconds = ValueNotifier<int>(15);
+
   // ---------- Kopfhörer-Steuerung (Ski-Modus) ----------
   /// Funktion überhaupt anbieten (Schalter im Player sichtbar)?
   final headsetFeature = ValueNotifier<bool>(false);
@@ -92,6 +97,8 @@ class AppSettings {
     'headset_window_ms': headsetWindowMs,
     'favorite_weight': favoriteWeight,
     'music_speed_pct': musicSpeedPct,
+    'preview_start_pct': previewStartPct,
+    'preview_seconds': previewSeconds,
   };
 
   late final Map<String, ValueNotifier<String>> _strings = {

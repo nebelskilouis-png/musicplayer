@@ -6,6 +6,8 @@ import '../models/track.dart';
 import '../services/cover_service.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/preview_button.dart';
+import '../services/preview_service.dart';
 
 /// Ergebnis der Auswahl: Songs in der Reihenfolge der Quell-Playlist,
 /// optional mit Abschnittsnamen (nur für komplett gewählte Abschnitte).
@@ -59,6 +61,12 @@ class _PickFromPlaylistScreenState extends State<PickFromPlaylistScreen> {
   void initState() {
     super.initState();
     _init();
+  }
+
+  @override
+  void dispose() {
+    PreviewService.instance.stop();
+    super.dispose();
   }
 
   Future<void> _init() async {
@@ -293,7 +301,7 @@ class _PickFromPlaylistScreenState extends State<PickFromPlaylistScreen> {
       child: Opacity(
         opacity: ok ? 1 : 0.45,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
+          padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
           child: Row(
             children: [
               Checkbox(
@@ -320,6 +328,7 @@ class _PickFromPlaylistScreenState extends State<PickFromPlaylistScreen> {
                   ],
                 ),
               ),
+              PreviewButton(path: t.filePath, durationMs: t.durationMs),
             ],
           ),
         ),

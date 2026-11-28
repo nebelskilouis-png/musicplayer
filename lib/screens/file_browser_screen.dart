@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import '../services/audiobook_service.dart' show naturalCompare;
 import '../theme.dart';
+import '../services/preview_service.dart';
+import '../widgets/preview_button.dart';
 
 /// Eigene Dateiauswahl für MP3s: mehrere markieren, ganzen Ordner markieren,
 /// Reihenfolge = Reihenfolge des Markierens (Nummern zeigen sie an).
@@ -26,6 +28,12 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
   List<File> _files = [];
   final List<String> _selected = []; // Reihenfolge = Reihenfolge des Markierens
   String? _error;
+
+  @override
+  void dispose() {
+    PreviewService.instance.stop();
+    super.dispose();
+  }
 
   static String get _root {
     if (Platform.isAndroid) return '/storage/emulated/0';
@@ -234,6 +242,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: sel ? AppColors.accentLight : Colors.white)),
+      trailing: PreviewButton(path: f.path),
     );
   }
 }

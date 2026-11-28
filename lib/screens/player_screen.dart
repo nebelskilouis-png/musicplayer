@@ -5,6 +5,8 @@ import 'package:just_audio/just_audio.dart';
 import '../services/audio_player_service.dart';
 import '../services/cover_service.dart';
 import '../services/settings_service.dart';
+import '../services/preview_service.dart';
+import '../widgets/preview_button.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/output_indicator.dart';
@@ -537,7 +539,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           },
         ),
       ),
-    );
+    ).whenComplete(PreviewService.instance.stop);
   }
 
   /// Ziehbare Marke: Ab hier geht es nach dem aktuellen Song weiter.
@@ -597,6 +599,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ],
               ),
             ),
+            if (!highlight) PreviewButton(path: t.filePath, durationMs: t.durationMs),
             if (onRemove != null)
               IconButton(
                 tooltip: 'Aus Warteschlange entfernen',
