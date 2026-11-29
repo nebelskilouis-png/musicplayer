@@ -53,6 +53,16 @@ jobs:
           gradle -p wear assembleRelease -PversionCode=$(( $(date +%s) / 60 )) --stacktrace
           cp wear/app/build/outputs/apk/release/app-release.apk build/uhr-app.apk
 
+      - name: Wecker-App bauen
+        id: wecker
+        continue-on-error: true
+        run: |
+          cp android/app/ci-debug.keystore wecker/ci-debug.keystore 2>/dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > wecker/local.properties
+          gradle -p wecker assembleRelease -PversionCode=$(( $(date +%s) / 60 )) --stacktrace
+          mkdir -p build
+          cp wecker/app/build/outputs/apk/release/app-release.apk build/wecker.apk
+
       - name: Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
@@ -63,3 +73,4 @@ jobs:
           files: |
             build/app/outputs/flutter-apk/app-release.apk
             build/uhr-app.apk
+            build/wecker.apk
