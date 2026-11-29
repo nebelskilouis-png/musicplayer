@@ -1,15 +1,17 @@
 package com.example.wecker
 
-import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
 import java.util.UUID
 
-class SettingsActivity : Activity() {
+class SettingsActivity : AppCompatActivity() {
 
     companion object {
         const val REQ_WAKE = 1
@@ -17,82 +19,123 @@ class SettingsActivity : Activity() {
         const val REQ_TONE = 3
     }
 
-    private lateinit var root: LinearLayout
+    private lateinit var s: Screen
     private val p by lazy { Prefs(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "QR-Codes & Einstellungen"
-        root = page()
+        s = Screen(this, "Einstellungen", back = true)
         render()
     }
 
     private fun render() {
-        root.removeAllViews()
-        codeSection(
-            "Wecker-Code", "Wecker-Code",
-            "Häng ihn weit weg vom Bett auf (z. B. im Bad oder in der Küche). " +
-                "Jedes Klingeln geht nur aus, wenn du diesen Code scannst.",
-            p.wakeCode, REQ_WAKE, false
-        )
-        codeSection(
-            "Haustür-Code (optional)", "Haustür-Code",
-            "Häng ihn an die Haustür. Scannen = für den Rest des Tages keine Wecker mehr. " +
-                "Am nächsten Tag klingelt alles wieder normal.",
-            p.doorCode, REQ_DOOR, true
-        )
+        val c = s.content
+        c.removeAllViews()
 
-        root.add(label("Klingeln", 20f, true), 28)
-        root.add(btn("Zeit zum Scannen nach Knopfdruck:  ${p.scanSec} s") {
-            pickValue("Zeit zum Scannen", (1..30).map { it * 10 }, p.scanSec, { "$it s" }) {
-                p.scanSec = it
-                render()
-            }
+        c.addView(section("QR-Codes"))
+        c.put(codeCard(
+            "Wecker-Code", R.drawable.ic_qr,
+            "Häng ihn weit weg vom Bett auf – z. B. im Bad. Jedes Klingeln geht nur aus, wenn du diesen Code scannst.",
+            p.wakeCode, REQ_WAKE, false
+        ))
+        c.put(codeCard(
+            "Haustür-Code", R.drawable.ic_door,
+            "Optional. Häng ihn an die Haustür. Scannen = Rest des Tages keine Wecker mehr, morgen wieder normal.",
+            p.doorCode, REQ_DOOR, true
+        ), 10)
+
+        c.addView(section("Klingeln"))
+        val rc = Card(this)
+        rc.body.addView(sliderRow("Zeit zum Scannen", 10f, 300f, 10f, p.scanSec.toFloat(), { "$it s" }) {
+            p.scanSec = it
         })
-        root.add(label("In dieser Zeit ist der Wecker still. Danach klingelt er sofort wieder voll laut.", 13f, color = GRAY), 0)
-        val ramp = if (p.rampSec == 0) "sofort laut" else "${p.rampSec} s"
-        root.add(btn("Lauter werden über:  $ramp") {
-            pickValue("Langsam lauter werden über", (0..30).map { it * 10 }, p.rampSec,
-                { if (it == 0) "sofort laut" else "$it s" }) {
-                p.rampSec = it
-                render()
+        rc.body.addView(txt("So lange ist es nach dem Knopfdruck still. Danach klingelt es sofort wieder voll.", 13f, C.MUTED))
+        rc.body.put(divider(), 14)
+        rc.body.put(sliderRow("Langsam lauter werden", 0f, 300f, 10f, p.rampSec.toFloat(),
+            { if (it == 0) "sofort laut" else "$it s" }) {
+            p.rampSec = it
+        }, 6)
+        rc.body.put(divider(), 8)
+        rc.body.addView(switchRow("Maximale Lautstärke", "Ignoriert die Lautstärke-Einstellung des Handys", p.maxVolume) { p.maxVolume = it })
+        rc.body.addView(divider())
+        rc.body.addView(switchRow("Vibration", null, p.vibrate) { p.vibrate = it })
+        rc.body.addView(divider())
+        rc.body.addView(navRow("Klingelton", ringtoneName()) { pickTone() })
+        c.put(rc)
+
+        c.addView(section("Ausprobieren"))
+        val tc = Card(this)
+        tc.body.addView(txt("Klingelt echt – geht nur mit dem QR-Code oder Notaus wieder aus.", 14f, C.MUTED))
+        tc.body.put(button("Test-Klingeln starten", Kind.TONAL, R.drawable.ic_alarm) {
+            confirm("Test starten?", "Der Wecker klingelt jetzt echt.", "Starten") {
+                RingService.start(this, "Test")
             }
-        })
-        root.add(check("Maximale Lautstärke erzwingen", p.maxVolume) { p.maxVolume = it })
-        root.add(check("Vibration", p.vibrate) { p.vibrate = it })
-        root.add(btn("Klingelton:  ${ringtoneName()}") { pickTone() })
+        }, 12)
+        c.put(tc)
+
+        c.put(txt("Wecker 1.1", 12f, C.FAINT).apply { gravity = Gravity.CENTER }, 24)
     }
 
-    private fun codeSection(title: String, imgName: String, info: String, code: String?, req: Int, optional: Boolean) {
-        root.add(label(title, 20f, true), 20)
-        root.add(label(info, 14f, color = GRAY), 0)
-        if (code == null) {
-            root.add(label("Noch nicht eingerichtet", 15f, color = if (optional) GRAY else RED))
-        } else {
+    private fun codeCard(title: String, iconRes: Int, info: String, code: String?, req: Int, optional: Boolean): Card {
+        val card = Card(this)
+        val b = card.body
+        val head = hbox()
+        head.addView(icon(iconRes, C.ACCENT, 26))
+        head.addView(txt(title, 18f, C.TEXT, F.bold).apply { setPadding(dp(12), 0, 0, 0) }, lp(0, WRAP, 1f))
+        val (chipText, chipFg, chipBg) = when {
+            code != null -> Triple("Eingerichtet", C.ACCENT, C.ACCENT_DIM)
+            optional -> Triple("Optional", C.MUTED, C.SURFACE2)
+            else -> Triple("Fehlt", C.RED, C.RED_DIM)
+        }
+        val chip = txt(chipText, 12f, chipFg, F.medium)
+        chip.background = pill(chipBg)
+        chip.setPadding(dp(10), dp(4), dp(10), dp(4))
+        head.addView(chip)
+        b.addView(head)
+        b.put(txt(info, 14f, C.MUTED), 8)
+
+        if (code != null) {
+            val frame = FrameLayout(this)
+            frame.background = pill(Color.WHITE, 18)
+            frame.setPadding(dp(12), dp(12), dp(12), dp(12))
             val img = ImageView(this)
             img.setImageBitmap(Qr.bitmap(code, 600))
-            img.adjustViewBounds = true
-            val lp = LinearLayout.LayoutParams(dp(200), dp(200))
-            lp.topMargin = dp(8)
-            root.addView(img, lp)
-            root.add(btn("Als Bild speichern & drucken/teilen") { Qr.saveAndShare(this, code, imgName) })
+            frame.addView(img, FrameLayout.LayoutParams(dp(170), dp(170)))
+            val center = hbox()
+            center.gravity = Gravity.CENTER
+            center.addView(frame)
+            b.put(center, 14)
+            b.put(button("Drucken / Teilen", Kind.TONAL, R.drawable.ic_share) { Qr.saveAndShare(this, code, title) }, 14)
+            val row = hbox()
+            row.addView(button("Neu erzeugen", Kind.SURFACE) { newCode(req, true) }, lp(0, WRAP, 1f))
+            row.addView(space(8, 1))
+            row.addView(button("Anlernen", Kind.SURFACE) { learn(req, title) }, lp(0, WRAP, 1f))
+            b.put(row, 8)
+            if (optional) {
+                b.put(button("Entfernen", Kind.TEXT) {
+                    confirm(null, "Haustür-Code entfernen?", "Entfernen") {
+                        p.doorCode = null
+                        render()
+                    }
+                }.apply { setTextColor(C.RED) }, 4, WRAP)
+            }
+        } else {
+            b.put(button("Code erzeugen", Kind.PRIMARY, R.drawable.ic_qr) { newCode(req, false) }, 14)
+            b.put(button("Vorhandenen Code anlernen", Kind.SURFACE) { learn(req, title) }, 8)
+            b.put(txt("Anlernen geht mit jedem QR- oder Strichcode, z. B. auf einer Shampooflasche.", 12f, C.FAINT), 6)
         }
-        root.add(btn("Neuen Code erzeugen") {
-            val make = { setCode(req, "WECKER-" + UUID.randomUUID().toString().substring(0, 13).uppercase()) }
-            if (code != null) confirm("Neuen Code erzeugen?\n\nDer alte Code funktioniert dann nicht mehr.") { make() }
-            else make()
-        })
-        root.add(btn("Vorhandenen Code anlernen (QR oder Strichcode)") {
-            startActivityForResult(Intent(this, ScanActivity::class.java).putExtra("title", "$imgName anlernen"), req)
-        })
-        if (optional && code != null) {
-            root.add(btn("Entfernen") {
-                confirm("Haustür-Code entfernen?") {
-                    p.doorCode = null
-                    render()
-                }
-            })
-        }
+        return card
+    }
+
+    private fun newCode(req: Int, replace: Boolean) {
+        val make = { setCode(req, "WECKER-" + UUID.randomUUID().toString().substring(0, 13).uppercase()) }
+        if (replace) confirm("Neuer Code?", "Der alte Code funktioniert dann nicht mehr.", "Erzeugen") { make() }
+        else make()
+    }
+
+    private fun learn(req: Int, title: String) {
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, ScanActivity::class.java).putExtra("title", "$title anlernen"), req)
     }
 
     private fun setCode(req: Int, value: String) {
@@ -102,7 +145,7 @@ class SettingsActivity : Activity() {
                 return
             }
             p.wakeCode = value
-            toast("Wecker-Code gespeichert")
+            toast("Wecker-Code gespeichert – jetzt ausdrucken und aufhängen.")
         } else {
             if (value == p.wakeCode) {
                 toast("Das ist schon der Wecker-Code – bitte einen anderen nehmen.")
@@ -116,10 +159,10 @@ class SettingsActivity : Activity() {
 
     private fun ringtoneName(): String = try {
         val r = p.ringtone
-        if (r == null) "Standard-Wecker"
+        if (r == null) "Standard"
         else RingtoneManager.getRingtone(this, Uri.parse(r))?.getTitle(this) ?: "Eigener Ton"
     } catch (e: Exception) {
-        "Standard-Wecker"
+        "Standard"
     }
 
     private fun pickTone() {
@@ -131,19 +174,22 @@ class SettingsActivity : Activity() {
         val cur = p.ringtone
         if (cur != null) i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(cur))
         try {
+            @Suppress("DEPRECATION")
             startActivityForResult(i, REQ_TONE)
         } catch (e: Exception) {
             toast("Keine Klingelton-Auswahl verfügbar")
         }
     }
 
+    @Deprecated("Activity-Ergebnis")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data == null) return
         when (requestCode) {
             REQ_WAKE, REQ_DOOR -> {
-                val c = data.getStringExtra("code") ?: return
-                setCode(requestCode, c)
+                val code = data.getStringExtra("code") ?: return
+                setCode(requestCode, code)
             }
             REQ_TONE -> {
                 @Suppress("DEPRECATION")

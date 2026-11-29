@@ -2,6 +2,9 @@ package com.example.wecker
 
 import android.Manifest
 import android.app.Activity
+import android.widget.FrameLayout
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.card.MaterialCardView
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -78,9 +81,10 @@ object Qr {
 }
 
 /** Scannt einen beliebigen QR- oder Strichcode und gibt den Text zurück ("code"). */
-class ScanActivity : Activity() {
+class ScanActivity : AppCompatActivity() {
     private var view: DecoratedBarcodeView? = null
     private var done = false
+    private lateinit var frame: FrameLayout
 
     private val cb = object : BarcodeCallback {
         override fun barcodeResult(result: BarcodeResult) {
@@ -96,16 +100,26 @@ class ScanActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = intent.getStringExtra("title") ?: "Code scannen"
+        val s = Screen(this, intent.getStringExtra("title") ?: "Code scannen", back = true)
+        s.content.addView(txt("Halte den Code in den Rahmen.", 15f, C.MUTED))
+        val card = MaterialCardView(this)
+        card.radius = dpf(28)
+        card.cardElevation = 0f
+        card.strokeWidth = dp(2)
+        card.strokeColor = C.ACCENT
+        card.setCardBackgroundColor(Color.BLACK)
+        frame = FrameLayout(this)
+        card.addView(frame, FrameLayout.LayoutParams(MATCH, MATCH))
+        s.content.put(card, 16, MATCH, dp(440))
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) setup()
         else requestPermissions(arrayOf(Manifest.permission.CAMERA), 1)
     }
 
     private fun setup() {
         val v = DecoratedBarcodeView(this)
-        v.setStatusText("Code in den Rahmen halten")
+        v.setStatusText("")
         v.decodeContinuous(cb)
-        setContentView(v)
+        frame.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
         view = v
         v.resume()
     }

@@ -171,6 +171,24 @@ object Fmt {
 
     fun moment(ms: Long): String = date(ms) + " " + time(ms)
 
+    fun until(ms: Long, now: Long = System.currentTimeMillis()): String {
+        val m = ((ms - now + 59_999) / 60_000).toInt()
+        if (m < 1) return "gleich"
+        val d = m / 1440
+        val hh = (m % 1440) / 60
+        val mm = m % 60
+        return "in " + when {
+            d > 0 -> "$d T $hh Std"
+            hh > 0 -> "$hh Std $mm Min"
+            else -> "$mm Min"
+        }
+    }
+
+    fun longDate(): String =
+        LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN))
+
+    fun cap(s: String): String = s.replaceFirstChar { it.uppercase() }
+
     fun days(mask: Int): String = when (mask) {
         127 -> "täglich"
         31 -> "Mo–Fr"
@@ -180,5 +198,5 @@ object Fmt {
     }
 
     fun range(a: Alarm): String =
-        if (a.start == a.end) hm(a.start) else hm(a.start) + "–" + hm(a.end)
+        if (a.start == a.end) hm(a.start) else hm(a.start) + " – " + hm(a.end)
 }

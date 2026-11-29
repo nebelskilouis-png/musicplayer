@@ -1,13 +1,5 @@
 <resources>
-    <style name="AppTheme" parent="@android:style/Theme.Material">
-        <item name="android:colorAccent">#FF8A00</item>
-        <item name="android:colorPrimary">#1E1E1E</item>
-        <item name="android:colorPrimaryDark">#000000</item>
-        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
-    </style>
-    <style name="RingTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#FF8A00</item>
-        <item name="android:windowBackground">@android:color/black</item>
+    <style name="AppTheme" parent="Base.AppTheme">
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 </resources>
