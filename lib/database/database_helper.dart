@@ -21,6 +21,12 @@ class DatabaseHelper {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) => _createTables(db),
+      // Zusatz-Tabelle ohne Versionssprung (bestehende Daten bleiben unberührt):
+      // Songs, die aus einer Ordner-Playlist entfernt wurden -> beim Scannen nicht wieder hinzufügen
+      onOpen: (db) async {
+        await db.execute('CREATE TABLE IF NOT EXISTS playlist_excluded ('
+            'playlist_id INTEGER NOT NULL, file_path TEXT NOT NULL, PRIMARY KEY (playlist_id, file_path))');
+      },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 3) {
           // Sehr alte Versionen: neu anlegen
@@ -406,6 +412,26 @@ class DatabaseHelper {
       where: 'playlist_id = ? AND track_id = ?',
       whereArgs: [playlistId, trackId],
     );
+  }
+
+  /// Song bei Ordner-Playlists dauerhaft ausschließen (Datei bleibt im Ordner).
+  Future<void> excludeFromPlaylist(int playlistId, String filePath) async {
+    final db = await database;
+    await db.insert('playlist_excluded', {'playlist_id': playlistId, 'file_path': filePath},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  Future<void> unexcludeFromPlaylist(int playlistId, String filePath) async {
+    final db = await database;
+    await db.delete('playlist_excluded',
+        where: 'playlist_id = ? AND file_path = ?', whereArgs: [playlistId, filePath]);
+  }
+
+  Future<List<String>> excludedPaths(int playlistId) async {
+    final db = await database;
+    final rows = await db.query('playlist_excluded',
+        columns: ['file_path'], where: 'playlist_id = ?', whereArgs: [playlistId]);
+    return rows.map((r) => r['file_path'] as String).toList();
   }
 
   Future<void> removeTrackFromPlaylist(int playlistId, int trackId) async {

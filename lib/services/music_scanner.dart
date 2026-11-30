@@ -73,16 +73,22 @@ class MusicScanner {
     ''', [playlistId]);
     final existing = existingRows.map((r) => r['file_path'] as String).toSet();
 
+    // Umbenannte Dateien erkennen (z.B. "Song.mp3" -> "001 - Song.mp3"):
+    // statt neuem Eintrag den alten behalten -> Position und Abschnitte bleiben erhalten.
+    String key(String path) => cleanFileTitle(p.basenameWithoutExtension(path)).toLowerCase();
+
+    // Vom Nutzer entfernte Songs nicht wieder hinzufügen (auch wenn umbenannt)
+    final excluded = await DatabaseHelper.instance.excludedPaths(playlistId);
+    final excludedKeys = excluded.map(key).toSet();
+    final excludedPaths = excluded.toSet();
+
     final newFiles = <File>[];
     for (final entity in entities) {
       if (entity is! File) continue;
       if (!entity.path.toLowerCase().endsWith('.mp3')) continue;
+      if (excludedPaths.contains(entity.path) || excludedKeys.contains(key(entity.path))) continue;
       if (!existing.contains(entity.path)) newFiles.add(entity);
     }
-
-    // Umbenannte Dateien erkennen (z.B. "Song.mp3" -> "001 - Song.mp3"):
-    // statt neuem Eintrag den alten behalten -> Position und Abschnitte bleiben erhalten.
-    String key(String path) => cleanFileTitle(p.basenameWithoutExtension(path)).toLowerCase();
     final idRows = await db.rawQuery('''
       SELECT t.id, t.file_path FROM playlist_tracks pt
       INNER JOIN tracks t ON pt.track_id = t.id
@@ -272,6 +278,8 @@ class MusicScanner {
       try {
         target.setLastModifiedSync(now.subtract(Duration(seconds: i)));
       } catch (_) {}
+      // Bewusst wieder hinzugefügt -> Ausschluss aufheben
+      await DatabaseHelper.instance.unexcludeFromPlaylist(playlistId, target.path);
       targets.add(target);
     }
 

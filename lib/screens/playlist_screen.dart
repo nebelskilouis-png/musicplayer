@@ -604,8 +604,38 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     );
   }
 
-  Widget _selAction(IconData icon, String label, VoidCallback? onTap, {bool accent = false}) {
-    final color = onTap == null ? Colors.white30 : (accent ? AppColors.accentLight : Colors.white);
+  /// Songs aus dieser Playlist entfernen. Bei Ordner-Playlists bleiben sie dauerhaft draußen
+  /// (die MP3 bleibt im Ordner, wird beim Scannen aber nicht wieder hinzugefügt).
+  Future<void> _removeTracks(List<Track> tracks) async {
+    if (tracks.isEmpty) return;
+    final n = tracks.length;
+    final what = n == 1 ? '„${tracks.first.title}“' : '$n Songs';
+    final ok = await showConfirmDialog(
+      context,
+      title: n == 1 ? 'Song entfernen?' : '$n Songs entfernen?',
+      message: _hasFolder
+          ? '$what ${n == 1 ? 'wird' : 'werden'} aus der Playlist entfernt. Die MP3-Datei bleibt im Ordner, '
+              'kommt beim Suchen nach neuen Songs aber nicht wieder rein.'
+          : '$what ${n == 1 ? 'wird' : 'werden'} aus der Playlist entfernt. Die MP3-Datei bleibt erhalten.',
+    );
+    if (!ok) return;
+    final db = DatabaseHelper.instance;
+    for (final t in tracks) {
+      if (t.id == null) continue;
+      await db.removeTrackFromPlaylist(widget.playlistId, t.id!);
+      if (_hasFolder) await db.excludeFromPlaylist(widget.playlistId, t.filePath);
+    }
+    if (_selectMode) _endSelect();
+    MusicScanner.libraryChanged.value++;
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what entfernt')));
+  }
+
+  Widget _selAction(IconData icon, String label, VoidCallback? onTap, {bool accent = false, bool danger = false}) {
+    final color = onTap == null
+        ? Colors.white30
+        : (danger ? Colors.redAccent : (accent ? AppColors.accentLight : Colors.white));
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -653,6 +683,9 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             _selAction(Icons.queue_play_next, 'Als Nächstes', has ? () => _queueSelected(next: true) : null),
             _selAction(Icons.playlist_add, 'Ans Ende', has ? () => _queueSelected(next: false) : null),
             _selAction(Icons.repeat, 'Schleife', has ? _loopSelected : null, accent: true),
+            _selAction(Icons.remove_circle_outline, 'Entfernen',
+                has ? () => _removeTracks([for (final i in (_selected.toList()..sort())) _tracks[i]]) : null,
+                danger: true),
           ],
         ),
       ),
@@ -746,16 +779,9 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               icon: Icons.remove_circle_outline,
               label: 'Aus Playlist entfernen',
               color: Colors.redAccent,
-              onTap: () async {
+              onTap: () {
                 Navigator.pop(ctx);
-                final ok = await showConfirmDialog(
-                  context,
-                  title: 'Song entfernen?',
-                  message: '„${t.title}“ wird aus der Playlist entfernt. Die MP3-Datei bleibt erhalten.',
-                );
-                if (!ok) return;
-                await DatabaseHelper.instance.removeTrackFromPlaylist(widget.playlistId, t.id!);
-                _load();
+                _removeTracks([t]);
               },
             ),
             const SizedBox(height: 8),
