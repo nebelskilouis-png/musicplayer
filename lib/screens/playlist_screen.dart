@@ -410,10 +410,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
   void _showPlaylistMenu() {
     showModalBottomSheet(
+      isScrollControlled: true,
       context: context,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SheetHeader(
@@ -493,7 +494,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             ),
             const SizedBox(height: 8),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -696,10 +697,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     final t = _tracks[index];
     final hasSection = ((_tracksData[index]['section_name'] as String?) ?? '').trim().isNotEmpty;
     showModalBottomSheet(
+      isScrollControlled: true,
       context: context,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SheetHeader(
@@ -786,7 +788,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             ),
             const SizedBox(height: 8),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -980,10 +982,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
   void _showSortSheet() {
     showModalBottomSheet(
+      isScrollControlled: true,
       context: context,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1006,7 +1009,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               ),
             const SizedBox(height: 8),
           ],
-        ),
+        )),
       ),
     );
   }

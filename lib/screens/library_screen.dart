@@ -50,10 +50,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// Auswahl: Playlist aus Ordner oder eigene (leere) Playlist.
   void _createPlaylist() {
     showModalBottomSheet(
+      isScrollControlled: true,
       context: context,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -85,7 +86,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -144,10 +145,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _showOptions(Map<String, dynamic> pl) {
     showModalBottomSheet(
+      isScrollControlled: true,
       context: context,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SheetHeader(
@@ -212,7 +214,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
             const SizedBox(height: 8),
           ],
-        ),
+        )),
       ),
     );
   }

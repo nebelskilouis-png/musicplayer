@@ -399,9 +399,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     showModalBottomSheet(
+      isScrollControlled: true,
       context: context,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
@@ -444,7 +445,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             const SizedBox(height: 8),
           ],
-        ),
+        )),
       ),
     );
   }

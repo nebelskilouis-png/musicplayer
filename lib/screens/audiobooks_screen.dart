@@ -65,10 +65,11 @@ class _AudiobooksScreenState extends State<AudiobooksScreen> {
 
   void _showAddMenu() {
     showModalBottomSheet(
+      isScrollControlled: true,
       context: context,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -100,7 +101,7 @@ class _AudiobooksScreenState extends State<AudiobooksScreen> {
               ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
