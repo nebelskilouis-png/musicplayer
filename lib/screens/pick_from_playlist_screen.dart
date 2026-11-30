@@ -135,6 +135,14 @@ class _PickFromPlaylistScreenState extends State<PickFromPlaylistScreen> {
     });
   }
 
+  int _secMs(_Sec s) {
+    var ms = 0;
+    for (int i = s.start; i < s.start + s.count; i++) {
+      ms += _tracks[i].durationMs;
+    }
+    return ms;
+  }
+
   bool _selectable(int i) => !_inTarget.contains(_tracks[i].id);
 
   Iterable<int> _secIndices(_Sec s) sync* {
@@ -283,7 +291,7 @@ class _PickFromPlaylistScreenState extends State<PickFromPlaylistScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               ),
-              Text(selectable ? 'ganzer Abschnitt • ${s.count}' : 'schon drin',
+              Text(selectable ? 'ganzer Abschnitt • ${s.count} • ${formatTotal(_secMs(s))}' : 'schon drin',
                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             ],
           ),

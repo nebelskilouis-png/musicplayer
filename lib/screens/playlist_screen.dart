@@ -522,6 +522,15 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     setState(() => _selected.contains(i) ? _selected.remove(i) : _selected.add(i));
   }
 
+  /// Gesamtlänge eines Abschnitts in ms
+  int _sectionMs(_Section s) {
+    var ms = 0;
+    for (int i = s.start; i < s.start + s.count && i < _tracks.length; i++) {
+      ms += _tracks[i].durationMs;
+    }
+    return ms;
+  }
+
   /// true = alle, false = keiner, null = teilweise
   bool? _sectionSelState(_Section s) {
     var n = 0;
@@ -1172,7 +1181,10 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               ),
-              Text(_selectMode ? 'ganzer Abschnitt • ${section.count}' : '${section.count} Songs',
+              Text(
+                  _selectMode
+                      ? 'ganzer Abschnitt • ${section.count}'
+                      : '${section.count} Songs • ${formatTotal(_sectionMs(section))}',
                   style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
             ],
           ),
