@@ -300,8 +300,8 @@ class DatabaseHelper {
     return db.rawQuery('''
       SELECT t.*, p.id AS pl_id, p.name AS pl_name
       FROM tracks t
-      LEFT JOIN playlist_tracks pt ON pt.track_id = t.id
-      LEFT JOIN playlists p ON p.id = pt.playlist_id
+      INNER JOIN playlist_tracks pt ON pt.track_id = t.id
+      INNER JOIN playlists p ON p.id = pt.playlist_id
       WHERE t.title LIKE ? OR t.artist LIKE ? OR t.album LIKE ?
       ORDER BY t.title COLLATE NOCASE, p.name COLLATE NOCASE
       LIMIT 300

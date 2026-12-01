@@ -6,6 +6,7 @@ import '../models/track.dart';
 import '../services/audio_player_service.dart';
 import '../services/cover_service.dart';
 import '../services/playlist_sort.dart';
+import '../services/music_scanner.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'playlist_screen.dart';
@@ -51,25 +52,34 @@ class _SearchScreenState extends State<SearchScreen> {
   /// und Einträge ohne vorhandene Datei weglassen – die ließen sich nicht abspielen.
   List<_Hit> _group(List<Map<String, dynamic>> rows) {
     final exists = <String, bool>{};
-    final byKey = <String, _Hit>{};
-    final order = <String>[];
+    // gleicher Titel (ohne Nummer/Satzzeichen) -> ein Treffer; Künstler nur unterscheiden, wenn beide bekannt
+    String norm(String s) => cleanFileTitle(s).toLowerCase().replaceAll(RegExp(r'[^a-z0-9äöüß]+'), '');
+    final byTitle = <String, List<_Hit>>{};
+    final hits = <_Hit>[];
     for (final r in rows) {
       final t = Track.fromMap(r);
       final ok = exists.putIfAbsent(t.filePath, () => File(t.filePath).existsSync());
       if (!ok) continue;
-      final key = '${t.title.trim().toLowerCase()}|${t.artist.trim().toLowerCase()}';
-      var hit = byKey[key];
+      final title = norm(t.title);
+      final artist = norm(t.artist);
+      final same = byTitle.putIfAbsent(title.isEmpty ? t.filePath : title, () => []);
+      var hit = same
+          .where((h) {
+            final a = norm(h.track.artist);
+            return a.isEmpty || artist.isEmpty || a == artist;
+          })
+          .firstOrNull;
       if (hit == null) {
         hit = _Hit(t, []);
-        byKey[key] = hit;
-        order.add(key);
+        same.add(hit);
+        hits.add(hit);
       }
       final plId = r['pl_id'] as int?;
       if (plId != null && !hit.places.any((p) => p.$1 == plId)) {
         hit.places.add((plId, (r['pl_name'] as String?) ?? '', t.id ?? -1));
       }
     }
-    return [for (final k in order) byKey[k]!];
+    return hits.where((h) => h.places.isNotEmpty).toList();
   }
 
   /// Bevorzugt die Playlist, die gerade läuft.

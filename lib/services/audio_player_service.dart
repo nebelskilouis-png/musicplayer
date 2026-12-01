@@ -299,6 +299,8 @@ class AudioPlayerService {
       // Gleicher Song (z.B. Musik nach Hörbuch fortsetzen) behält sein Tempo.
       final path = currentQueue[i].filePath;
       if (path != _speedTrackPath) {
+        // Anderer Song -> "Song wiederholen" endet (gilt nur für den Song, bei dem es an war)
+        if (_speedTrackPath != null && loopMode.value == LoopMode.one) loopMode.value = LoopMode.off;
         _speedTrackPath = path;
         final st = AppSettings.instance;
         if (st.musicSpeedPct.value != 100) st.setInt(st.musicSpeedPct, 100);
