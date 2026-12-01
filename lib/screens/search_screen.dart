@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
 import '../models/track.dart';
@@ -16,10 +18,16 @@ class SearchScreen extends StatefulWidget {
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
+/// Ein Suchtreffer = ein Song (auch wenn er in mehreren Playlists steckt).
+class _Hit {
+  final Track track; // abspielbare Datei
+  final List<(int id, String name, int trackId)> places; // Playlists, in denen der Song ist
+  _Hit(this.track, this.places);
+}
+
 class _SearchScreenState extends State<SearchScreen> {
   final _controller = TextEditingController();
-  List<Track> _results = [];
-  List<Map<String, dynamic>> _rows = []; // gleiche Reihenfolge wie _results, mit pl_id / pl_name
+  List<_Hit> _hits = [];
   String _query = '';
 
   @override
@@ -31,61 +39,129 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _onChanged(String q) async {
     _query = q;
     if (q.trim().isEmpty) {
-      setState(() {
-        _results = [];
-        _rows = [];
-      });
+      setState(() => _hits = []);
       return;
     }
     final rows = await DatabaseHelper.instance.searchTracksInPlaylists(q.trim());
     if (!mounted || q != _query) return;
-    setState(() {
-      _rows = rows;
-      _results = rows.map(Track.fromMap).toList();
-    });
+    setState(() => _hits = _group(rows));
+  }
+
+  /// Doppelte zusammenfassen (gleicher Song in mehreren Playlists oder als Kopie in mehreren Ordnern)
+  /// und Einträge ohne vorhandene Datei weglassen – die ließen sich nicht abspielen.
+  List<_Hit> _group(List<Map<String, dynamic>> rows) {
+    final exists = <String, bool>{};
+    final byKey = <String, _Hit>{};
+    final order = <String>[];
+    for (final r in rows) {
+      final t = Track.fromMap(r);
+      final ok = exists.putIfAbsent(t.filePath, () => File(t.filePath).existsSync());
+      if (!ok) continue;
+      final key = '${t.title.trim().toLowerCase()}|${t.artist.trim().toLowerCase()}';
+      var hit = byKey[key];
+      if (hit == null) {
+        hit = _Hit(t, []);
+        byKey[key] = hit;
+        order.add(key);
+      }
+      final plId = r['pl_id'] as int?;
+      if (plId != null && !hit.places.any((p) => p.$1 == plId)) {
+        hit.places.add((plId, (r['pl_name'] as String?) ?? '', t.id ?? -1));
+      }
+    }
+    return [for (final k in order) byKey[k]!];
+  }
+
+  /// Bevorzugt die Playlist, die gerade läuft.
+  (int, String, int)? _bestPlace(_Hit h) {
+    if (h.places.isEmpty) return null;
+    final cur = AudioPlayerService.instance.currentPlaylistId;
+    return h.places.firstWhere((p) => p.$1 == cur, orElse: () => h.places.first);
   }
 
   /// Direkt abspielen – innerhalb seiner Playlist, danach geht es dort normal weiter.
   Future<void> _playResult(int i) async {
-    final r = _rows[i];
-    final plId = r['pl_id'] as int?;
-    final t = _results[i];
+    final h = _hits[i];
     final s = AudioPlayerService.instance;
-    if (plId == null) {
-      await s.playPlaylist([t], 0, playlistName: 'Suche');
+    final place = _bestPlace(h);
+    if (place == null) {
+      await s.playPlaylist([h.track], 0, playlistName: 'Suche');
       return;
     }
+    final (plId, plName, trackId) = place;
     final rows = await loadSortedPlaylistTracks(plId);
     final tracks = rows.map(Track.fromMap).toList();
-    final idx = tracks.indexWhere((x) => x.id == t.id);
+    var idx = tracks.indexWhere((x) => x.id == trackId);
+    if (idx < 0) idx = tracks.indexWhere((x) => x.id == h.track.id);
+    if (idx < 0) {
+      await s.playPlaylist([h.track], 0, playlistName: 'Suche');
+      return;
+    }
     final pl = await DatabaseHelper.instance.getPlaylist(plId);
     await s.playPlaylist(
       tracks,
-      idx < 0 ? 0 : idx,
+      idx,
       playlistId: plId,
-      playlistName: (r['pl_name'] as String?) ?? '',
+      playlistName: plName,
       coverPath: pl?['cover_path'] as String?,
     );
   }
 
   /// Treffer antippen: zur Playlist springen, genau an die Stelle des Songs.
-  void _openResult(int i) {
-    final r = _rows[i];
-    final plId = r['pl_id'] as int?;
-    final t = _results[i];
-    if (plId == null) {
-      // Song gehört zu keiner Playlist mehr -> direkt abspielen
-      AudioPlayerService.instance.playPlaylist([t], 0, playlistName: 'Suche');
+  /// Steckt der Song in mehreren Playlists, wird gefragt, in welche.
+  Future<void> _openResult(int i) async {
+    final h = _hits[i];
+    if (h.places.isEmpty) {
+      AudioPlayerService.instance.playPlaylist([h.track], 0, playlistName: 'Suche');
       return;
+    }
+    var place = h.places.first;
+    if (h.places.length > 1) {
+      final chosen = await showModalBottomSheet<(int, String, int)>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        builder: (ctx) => SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+                  child: Text('In welcher Playlist?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                ),
+                for (final p in h.places)
+                  ListTile(
+                    leading: const Icon(Icons.queue_music, color: AppColors.textSecondary),
+                    title: Text(p.$2),
+                    onTap: () => Navigator.pop(ctx, p),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (chosen == null || !mounted) return;
+      place = chosen;
     }
     FocusScope.of(context).unfocus();
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PlaylistScreen(
-        playlistId: plId,
-        playlistName: (r['pl_name'] as String?) ?? '',
-        focusTrackId: t.id,
+        playlistId: place.$1,
+        playlistName: place.$2,
+        focusTrackId: place.$3,
       ),
     ));
+  }
+
+  String _subtitle(_Hit h) {
+    final a = h.track.artist;
+    if (h.places.isEmpty) return 'Song • $a';
+    final names = h.places.map((p) => p.$2).toList();
+    if (names.length <= 2) return '$a • in ${names.join(', ')}';
+    return '$a • in ${names.take(2).join(', ')} +${names.length - 2}';
   }
 
   @override
@@ -134,7 +210,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
             const SizedBox(height: 8),
             Expanded(
-              child: _results.isEmpty
+              child: _hits.isEmpty
                   ? Center(
                       child: Text(
                         _query.trim().isEmpty ? 'Suche nach Titel, Künstler oder Album' : 'Keine Treffer',
@@ -145,10 +221,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       valueListenable: s.changes,
                       builder: (context, _, __) => ListView.builder(
                         padding: const EdgeInsets.only(bottom: 16),
-                        itemCount: _results.length,
+                        itemCount: _hits.length,
                         itemBuilder: (context, i) {
-                          final t = _results[i];
-                          final isCurrent = s.currentTrack?.id == t.id;
+                          final h = _hits[i];
+                          final t = h.track;
+                          final isCurrent = s.currentTrack?.id == t.id ||
+                              h.places.any((p) => p.$3 == s.currentTrack?.id);
                           return InkWell(
                             onTap: () => _openResult(i),
                             child: Padding(
@@ -169,10 +247,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                               color: isCurrent ? AppColors.accentLight : Colors.white,
                                             )),
                                         const SizedBox(height: 2),
-                                        Text(
-                                            _rows[i]['pl_name'] != null
-                                                ? '${t.artist} • in ${_rows[i]['pl_name']}'
-                                                : 'Song • ${t.artist}',
+                                        Text(_subtitle(h),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
