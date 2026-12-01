@@ -63,6 +63,16 @@ jobs:
           mkdir -p build
           cp wecker/app/build/outputs/apk/release/app-release.apk build/wecker.apk
 
+      - name: Zinkenrechner bauen
+        id: zinken
+        continue-on-error: true
+        run: |
+          cp android/app/ci-debug.keystore zinken/ci-debug.keystore 2>/dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > zinken/local.properties
+          gradle -p zinken assembleRelease -PversionCode=$(( $(date +%s) / 60 )) --stacktrace
+          mkdir -p build
+          cp zinken/app/build/outputs/apk/release/app-release.apk build/zinkenrechner.apk
+
       - name: Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
@@ -74,3 +84,4 @@ jobs:
             build/app/outputs/flutter-apk/app-release.apk
             build/uhr-app.apk
             build/wecker.apk
+            build/zinkenrechner.apk
