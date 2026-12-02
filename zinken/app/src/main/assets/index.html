@@ -513,19 +513,34 @@ function doCalc(quiet){
 function summaryText(r){
   var s=r.t.full+' · Breite '+LU(r.B)+' · Dicke '+LU(r.dA)+' / '+LU(r.dB)+'\n';
   if(r.k) s+='Winkel 1:'+r.k+(r.k===SET.tplK?' (Schablone)':' (anderer Winkel)')+'\n';
-  s+='Aufteilung: '+r.formula+' Teile · Teilmaß '+LU(r.T)+'\n';
+  s+='Aufteilung: '+r.formula+' Teile · Teilmaß '+LU(r.T)+' · Zollstock schräg 0→'+zollstock(r).total+' cm, alle '+zollstock(r).cm+' cm\n';
   if(r.t.kind==='dt') s+='Schwalbenlänge '+LU(r.schwLen)+' · Zinkenlänge '+LU(r.zinkenLen)+' · Mittellinie '+LU(r.L/2)+'\n';
   else s+='Länge A '+LU(r.lenA)+' · Länge B '+LU(r.lenB)+'\n';
   s+='Teilstriche: '+r.ticks.map(L).join(' | ')+' '+U();
   return s;
 }
 
+/* Zollstock schräg: Teilmaß auf ganze cm AUFgerundet (Diagonale muss länger als die Breite sein) */
+function zollstock(r){ var cm=Math.max(1,Math.ceil(r.T/10 - 1e-9)); return {cm:cm, total:cm*r.parts}; }
+function zollSVG(r){
+  var z=zollstock(r), n=r.parts, W=320, H=112, x0=24, x1=296, y0=14, y1=78, d='#1b1208';
+  var g='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;margin-top:10px;display:block;background:#f3ebe0;border-radius:10px">';
+  g+='<rect x="'+x0+'" y="'+y0+'" width="'+(x1-x0)+'" height="'+(y1-y0)+'" fill="none" stroke="'+d+'" stroke-width="1.5"/>';
+  var ax=x0, ay=y1, bx=x1, by=y0, len=Math.hypot(bx-ax,by-ay), nx=(by-ay)/len*6, ny=-(bx-ax)/len*6;
+  g+='<polygon points="'+ax+','+ay+' '+bx+','+by+' '+(bx+nx).toFixed(1)+','+(by+ny).toFixed(1)+' '+(ax+nx).toFixed(1)+','+(ay+ny).toFixed(1)+'" fill="#f2d33a" stroke="'+d+'" stroke-width=".8"/>';
+  for(var i=1;i<n;i++){ var f=i/n, px=ax+(bx-ax)*f, py=ay+(by-ay)*f;
+    g+='<line x1="'+px.toFixed(1)+'" y1="'+py.toFixed(1)+'" x2="'+px.toFixed(1)+'" y2="'+y1+'" stroke="#c03020" stroke-width="1" stroke-dasharray="3 2"/>'; }
+  g+='<text x="'+(ax-4)+'" y="'+(ay+4)+'" font-size="12" font-weight="800" fill="'+d+'" text-anchor="end">0</text>';
+  g+='<text x="'+(bx+4)+'" y="'+(by+4)+'" font-size="12" font-weight="800" fill="'+d+'">'+z.total+'</text>';
+  g+='<text x="'+(W/2)+'" y="'+(H-12)+'" font-size="15" font-weight="800" fill="'+d+'" text-anchor="middle">0 → '+z.total+' cm  ·  alle '+z.cm+' cm</text>';
+  return g+'</svg>';
+}
 /* ---- Ergebnis ---- */
 function resultHTML(r){
   var t=r.t, h='';
   r.warn.forEach(function(w){ h+='<div class="warn">⚠️ '+w+'</div>'; });
   // Aufteilung + Winkel
-  h+='<div class="aufteil"><div class="f1">'+r.formula+' Teile</div><div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>';
+  h+='<div class="aufteil"><div class="f1">'+r.formula+' Teile</div><div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>'+zollSVG(r);
   if(r.k){
     if(r.k===SET.tplK) h+='<div class="chipA ok">✔ Schablone 1:'+r.k+'</div>';
     else h+='<div class="chipA warn">⚠ Anderer Winkel 1:'+num(r.k)+' · '+num(r.ang.toFixed(1))+'°</div>'+angleHelpSVG(r.k);
