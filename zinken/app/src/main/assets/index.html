@@ -167,7 +167,6 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
       <summary>Weitere Optionen</summary>
       <div class="grid2" style="margin-top:8px">
         <div id="lapRow"><label class="f">Vorholz (mm)</label><input id="zLap" type="text" inputmode="decimal" placeholder="auto ≈ ¼ Dicke"></div>
-        <div><label class="f">Überstand (mm)</label><input id="zOver" type="text" inputmode="decimal"></div>
       </div>
     </details>
     <button class="pri" id="btnCalc" style="width:100%;margin-top:12px">Berechnen</button>
@@ -220,8 +219,6 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
     <div class="set"><div class="lbl">Aufteilung Schwalbenschwanz</div><div class="sub">Wie die Brettbreite auf der Mittellinie geteilt wird</div>
       <div class="seg" data-set="ratio"><button data-v="1">Schwalben × 2 + 1</button><button data-v="2">Schwalben × 3 + 1</button></div>
       <div class="hint">× 2 + 1: Schwalben und Zinken auf der Mittellinie gleich breit.<br>× 3 + 1: Schwalben doppelt so breit wie Zinken.</div></div>
-    <div class="set" style="margin-bottom:0"><div class="lbl">Überstand zum Verputzen (mm)</div><div class="sub">Wird bei durchgehenden Zinken auf die Länge gerechnet</div>
-      <input id="setOver" type="text" inputmode="decimal"></div>
   </div>
 </section>
 </main>
@@ -255,8 +252,8 @@ function suggestCount(type, B, d, setRatio){
   if(!(B>0) || !(d>0)) return null;
   if(t.kind==='dt'){
     var ra = ratioOf(type, setRatio);
-    if(ra===1){ // Teilmaß ≈ Holzdicke, ungerade Teilezahl
-      var p = Math.round(B/d); if(p%2===0) p++; return Math.max(1,(p-1)/2);
+    if(ra===1){ // Teilmaß ≈ halbe Holzdicke, ungerade Teilezahl (z.B. 12 cm / 2 cm -> 13 Teile -> 6 Schwalben)
+      var p = Math.round(2*B/d); if(p%2===0) p++; return Math.max(1,(p-1)/2);
     }
     return Math.max(1, Math.floor(B / ((ra===3 ? 2 : 1.5) * d)));
   }
@@ -270,7 +267,7 @@ function suggestCount(type, B, d, setRatio){
 function calcZinken(o){
   // o: {type,B,dA,dB,n,k,lap,over,ratio}  – alle Längen in mm
   var t = TYPES[o.type];
-  var B=+o.B, dA=+o.dA, dB=+(o.dB||o.dA), over=+(o.over||0), k=+o.k||8;
+  var B=+o.B, dA=+o.dA, dB=+(o.dB||o.dA), over=0, k=+o.k||8;
   var res = {type:o.type, t:t, B:B, dA:dA, dB:dB, warn:[], input:o};
   if(!(B>0) || !(dA>0) || !(dB>0)) { res.err = 'Bitte Breite und Dicke eingeben.'; return res; }
   var n = +o.n || suggestCount(o.type, B, dA, o.ratio);
@@ -377,13 +374,11 @@ function renderSettings(){
     var key=g.dataset.set;
     g.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', String(SET[key])===b.dataset.v); });
   });
-  $('setOver').value = SET.over;
   $('tplInfo').textContent = 'Schablone 1:'+SET.tplK+' = '+(Math.atan(1/SET.tplK)*180/Math.PI).toFixed(1)+'°';
   var u=SET.inUnit;
   $('lblB').textContent='Brettbreite ('+u+')';
   $('zB').placeholder = u==='cm' ? 'z.B. 18' : 'z.B. 180';
   $('zDA').placeholder = u==='cm' ? 'z.B. 1,8' : 'z.B. 18';
-  if(!$('zOver').value) $('zOver').placeholder=String(SET.over);
   $('angTpl').textContent='✔ Schablone 1:'+SET.tplK;
   renderTypes();
 }
@@ -397,7 +392,7 @@ document.querySelectorAll('[data-set]').forEach(function(g){
     }
     saveSet(); renderSettings(); if(zState.last) doCalc(true); };
 });
-$('setOver').oninput=function(){ var v=parseFloat(this.value.replace(',','.')); if(v>=0){ SET.over=v; saveSet(); } };
+
 
 /* ===================== Projekte / Speicher ===================== */
 var state = {
@@ -484,8 +479,7 @@ function curK(){ return zState.angMode==='tpl' ? SET.tplK : zState.ownK; }
 function pf(id){ return parseFloat(String($(id).value).replace(',','.')); }
 function readZ(){
   var f=inF(), dA=pf('zDA')*f, dB=$('zDB').value ? pf('zDB')*f : dA;
-  var ov=$('zOver').value!=='' ? pf('zOver') : SET.over;
-  return {type:zState.type, B:pf('zB')*f, dA:dA, dB:dB, n:parseInt($('zN').value,10)||0, k:curK(), lap:pf('zLap')||0, over:ov||0, ratio:SET.ratio};
+  return {type:zState.type, B:pf('zB')*f, dA:dA, dB:dB, n:parseInt($('zN').value,10)||0, k:curK(), lap:pf('zLap')||0, over:0, ratio:SET.ratio};
 }
 $('btnSuggest').onclick=function(){
   var o=readZ(); var n=suggestCount(o.type,o.B,o.dA,SET.ratio);
@@ -494,7 +488,7 @@ $('btnSuggest').onclick=function(){
   doCalc();
 };
 $('btnCalc').onclick=function(){ doCalc(); };
-['zB','zN','zDA','zDB','zLap','zOver'].forEach(function(id){ $(id).addEventListener('input', function(){ if(zState.last) doCalc(true); }); });
+['zB','zN','zDA','zDB','zLap'].forEach(function(id){ $(id).addEventListener('input', function(){ if(zState.last) doCalc(true); }); });
 
 function doCalc(quiet){
   var r=calcZinken(readZ());
@@ -810,7 +804,7 @@ function onItemClick(e){
   if(a.dataset.a==='open'){
     var d=en.data, f=inF(); zState.type=d.type;
     $('zB').value=Math.round(d.B/f*100)/100; $('zDA').value=Math.round(d.dA/f*100)/100; $('zDB').value=Math.round(d.dB/f*100)/100;
-    $('zN').value=d.n||''; $('zLap').value=d.lap||''; $('zOver').value=d.over;
+    $('zN').value=d.n||''; $('zLap').value=d.lap||'';
     if(d.k && d.k!==SET.tplK){ zState.angMode='own'; zState.ownK=d.k; } else zState.angMode='tpl';
     renderAng(); renderTypes(); showTab('zinken'); doCalc(); }
 }
