@@ -57,6 +57,7 @@ details.more summary{color:var(--dim);font-size:13px;padding:4px 0}
 .aufteil .f1{font-size:26px;font-weight:800;margin:2px 0 6px;letter-spacing:.5px}
 .aufteil .f2{font-size:16px}
 .aufteil .f2 b{font-size:22px;color:var(--acc)}
+.sg{font-size:15px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}.sg span{display:inline;color:var(--dim);font-size:13px;margin-right:4px}.sg b{color:var(--acc);font-size:18px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tile{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px}
 .tile span{display:block;font-size:11px;color:var(--dim);line-height:1.2;min-height:26px}
@@ -252,10 +253,8 @@ function suggestCount(type, B, d, setRatio){
   if(!(B>0) || !(d>0)) return null;
   if(t.kind==='dt'){
     var ra = ratioOf(type, setRatio);
-    if(ra===1){ // Teilmaß ≈ halbe Holzdicke, ungerade Teilezahl (z.B. 12 cm / 2 cm -> 13 Teile -> 6 Schwalben)
-      var p = Math.round(2*B/d); if(p%2===0) p++; return Math.max(1,(p-1)/2);
-    }
-    return Math.max(1, Math.floor(B / ((ra===3 ? 2 : 1.5) * d)));
+    // Schwalben = Holzbreite ÷ (1,5 × Holzstärke), abgerundet (Ari-gumi: ÷ (2 × Holzstärke))
+    return Math.max(1, Math.floor(B / ((ra===3 ? 2 : 1.5) * d) + 1e-9));
   }
   var target = d * t.fac;
   var n2 = Math.ceil(B / target - 1e-9);
@@ -534,7 +533,10 @@ function resultHTML(r){
   var t=r.t, h='';
   r.warn.forEach(function(w){ h+='<div class="warn">⚠️ '+w+'</div>'; });
   // Aufteilung + Winkel
-  h+='<div class="aufteil"><div class="f1">'+r.formula+' Teile</div><div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>'+zollSVG(r);
+  var sg='';
+  if(t.kind==='dt'){ var fac=(r.ratio===3?2:1.5), v=r.B/(fac*r.dA);
+    sg='<div class="sg"><span>Schwalben</span> '+L(r.B)+' ÷ ('+num(fac)+' × '+L(r.dA)+') = '+num(Math.round(v*100)/100)+' → <b>'+Math.max(1,Math.floor(v+1e-9))+'</b></div>'; }
+  h+='<div class="aufteil">'+sg+'<div class="f1">'+r.formula+' Teile</div><div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>'+zollSVG(r);
   if(r.k){
     if(r.k===SET.tplK) h+='<div class="chipA ok">✔ Schablone 1:'+r.k+'</div>';
     else h+='<div class="chipA warn">⚠ Anderer Winkel 1:'+num(r.k)+' · '+num(r.ang.toFixed(1))+'°</div>'+angleHelpSVG(r.k);
@@ -547,7 +549,10 @@ function resultHTML(r){
   if(t.lap) tl.push(['Vorholz', r.lap]);
   h+='<div class="tiles" style="margin-bottom:12px;grid-template-columns:repeat('+tl.length+',minmax(0,1fr))">'+tl.map(function(x){return '<div class="tile"><span>'+x[0]+'</span><b>'+L(x[1])+' <small>'+U()+'</small></b></div>';}).join('')+'</div>';
   // Anriss-Plan
-  h+='<div class="card"><div class="planwrap">'+drawPlan(r)+'</div></div>';
+  if(t.kind==='dt'){
+    h+='<div class="card"><h3 style="margin-top:0">① Schwalben – Brettfläche</h3><div class="planwrap">'+drawPlanDT(r,'S')+'</div></div>';
+    h+='<div class="card"><h3 style="margin-top:0">② Zinken – Stirnholz</h3><div class="planwrap">'+drawPlanDT(r,'Z')+'</div></div>';
+  } else h+='<div class="card"><div class="planwrap">'+drawPlan(r)+'</div></div>';
   // 3D
   h+='<div class="card"><div class="zoomwrap" onclick="this.classList.toggle(\'zoom\')">'+drawCorner(r,false)+'</div></div>';
   // Tabelle
@@ -606,6 +611,58 @@ function angleHelpSVG(k){
   return g+'</svg>';
 }
 /* ---- Grafik: Anriss-Plan (groß, scrollbar) ---- */
+/* ---- Anriss Schwalbenschwanz als technische Zeichnung: S = Schwalbenbrett Fläche, Z = Zinkenbrett Stirnholz ---- */
+function drawPlanDT(r, mode){
+  var B=r.B, px=Math.max(3.4, 320/B), padL=58, padR=20, W=Math.round(B*px+padL+padR);
+  var depth = mode==='S' ? r.L : r.dB;            // gezeichnete Tiefe in mm
+  var Dh = Math.max(depth*px, 130), sv=Dh/depth;  // Höhe (ggf. gestreckt)
+  var top=78, yA=top, yB=top+Dh;                  // yA = Hirnende bzw. außen, yB = Grundlinie bzw. innen
+  var pS = mode==='S' ? yA : yA + r.lap*sv;      // Beginn des Musters
+  var pE = mode==='S' ? yA + r.L*sv : yB;
+  var yM = (pS+pE)/2, H = yB + (mode==='S'?44:30);
+  function X(v){ return (padL+v*px).toFixed(1); }
+  var d='#1b1208', ink='#f3ebe0';
+  var g='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" xmlns="http://www.w3.org/2000/svg">';
+  g+='<defs><pattern id="pp'+mode+'" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="rgba(0,0,0,.4)" stroke-width="2"/></pattern>'+
+     '<marker id="am'+mode+'" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="'+ink+'"/></marker></defs>';
+  var wood = mode==='S' ? COL.aF : COL.bF;
+  if(mode==='S') g+='<rect x="'+X(0)+'" y="'+yA+'" width="'+(B*px).toFixed(1)+'" height="'+(yB-yA+26)+'" fill="'+wood+'"/>';
+  else g+='<rect x="'+X(0)+'" y="'+yA+'" width="'+(B*px).toFixed(1)+'" height="'+(yB-yA)+'" fill="'+wood+'"/>';
+  // Abfall (S: Zinken-Felder, Z: Schwalben-Felder)
+  var P=r.posMid;
+  for(var i=0;i<P.length-1;i++){
+    var isS=(i%2===1), waste = mode==='S' ? !isS : isS;
+    if(!waste) continue;
+    var pts=[[X(r.posEnd[i]),pS],[X(r.posEnd[i+1]),pS],[X(r.posBase[i+1]),pE],[X(r.posBase[i]),pE]].map(function(q){return q.join(',');}).join(' ');
+    g+='<polygon points="'+pts+'" fill="#4a2f1c"/><polygon points="'+pts+'" fill="url(#pp'+mode+')"/>';
+    g+='<text x="'+X((P[i]+P[i+1])/2)+'" y="'+(pE-8)+'" font-size="14" fill="'+ink+'" text-anchor="middle" font-weight="700">✕</text>';
+  }
+  // Schablonen-Linien (rot, durch die Teilpunkte)
+  for(var j=1;j<P.length-1;j++) g+='<line x1="'+X(r.posEnd[j])+'" y1="'+pS+'" x2="'+X(r.posBase[j])+'" y2="'+pE+'" stroke="#c03020" stroke-width="2"/>';
+  // Kanten
+  g+='<line x1="'+X(0)+'" y1="'+yA+'" x2="'+X(B)+'" y2="'+yA+'" stroke="'+d+'" stroke-width="3"/>';
+  if(mode==='S') g+='<line x1="'+X(0)+'" y1="'+pE+'" x2="'+X(B)+'" y2="'+pE+'" stroke="'+d+'" stroke-width="2"/>';
+  else { g+='<rect x="'+X(0)+'" y="'+yA+'" width="'+(B*px).toFixed(1)+'" height="'+(yB-yA)+'" fill="none" stroke="'+d+'" stroke-width="2"/>'; if(r.lap) g+='<line x1="'+X(0)+'" y1="'+pS+'" x2="'+X(B)+'" y2="'+pS+'" stroke="'+d+'" stroke-width="1.5"/>'; }
+  // Mittellinie + Teilpunkte
+  g+='<line x1="'+X(0)+'" y1="'+yM+'" x2="'+X(B)+'" y2="'+yM+'" stroke="#2a62c9" stroke-width="1.5" stroke-dasharray="8 4 2 4"/>';
+  r.ticks.forEach(function(v,ix){ var x=X(v);
+    g+='<circle cx="'+x+'" cy="'+yM+'" r="3" fill="#2a62c9"/>';
+    g+='<line x1="'+x+'" y1="'+(top-6)+'" x2="'+x+'" y2="'+(yA-2)+'" stroke="rgba(243,235,224,.3)"/>';
+    g+='<text transform="translate('+x+','+(top-10)+') rotate(-60)" font-size="12" fill="'+ink+'" font-weight="700">'+L(v)+'</text>'; });
+  // Maßketten links: Kante -> Mittellinie, Kante -> Grundlinie/innen
+  var m1=padL-14, m2=padL-34;
+  function vdim(x,y1,y2,lab){ return '<line x1="'+x+'" y1="'+y1+'" x2="'+x+'" y2="'+y2+'" stroke="'+ink+'" marker-start="url(#am'+mode+')" marker-end="url(#am'+mode+')"/>'+
+    '<text transform="translate('+(x-4)+','+((y1+y2)/2)+') rotate(-90)" font-size="12" font-weight="800" fill="'+ink+'" text-anchor="middle">'+lab+'</text>'; }
+  g+='<line x1="'+(m2-4)+'" y1="'+yA+'" x2="'+X(0)+'" y2="'+yA+'" stroke="rgba(243,235,224,.4)"/><line x1="'+(m1-4)+'" y1="'+yM+'" x2="'+X(0)+'" y2="'+yM+'" stroke="rgba(243,235,224,.4)"/><line x1="'+(m2-4)+'" y1="'+pE+'" x2="'+X(0)+'" y2="'+pE+'" stroke="rgba(243,235,224,.4)"/>';
+  g+=vdim(m1, mode==='S'?yA:pS, yM, L((pE-pS)/2/sv));
+  g+=vdim(m2, yA, pE, L((pE-yA)/sv));
+  // Beschriftung
+  var lb = mode==='S' ? ['Hirnende','Grundlinie'] : ['außen','innen'];
+  g+='<text x="'+X(B)+'" y="'+(yA-0)+'" dy="-4" font-size="11" fill="#b8a68f" text-anchor="end"></text>';
+  g+='<text x="'+(+X(B)+0)+'" y="'+(H-8)+'" font-size="11" fill="#b8a68f" text-anchor="end">oben: '+lb[0]+' · unten: '+lb[1]+'</text>';
+  g+='<text x="'+X(0)+'" y="'+(H-8)+'" font-size="11" fill="#2a62c9" font-weight="700">– · – Mittellinie</text>';
+  return g+'</svg>';
+}
 function drawPlan(r){
   var t=r.t, B=r.B, px=Math.max(3.4, 330/B), pad=26, W=Math.round(B*px+pad*2);
   var Lmm = t.kind==='dt' ? r.L : r.lenA;
