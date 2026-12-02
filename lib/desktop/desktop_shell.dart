@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -45,6 +44,7 @@ class _DesktopShellState extends State<DesktopShell> {
   int _tab = 0;
   _Panel _panel = _Panel.none;
   bool _big = false; // großer Player
+  bool _lyricsBig = false; // Lyrics groß
   double? _dragWidth; // Seitenleiste beim Ziehen
   final _navKeys = [GlobalKey<NavigatorState>(), GlobalKey<NavigatorState>(), GlobalKey<NavigatorState>()];
 
@@ -89,11 +89,22 @@ class _DesktopShellState extends State<DesktopShell> {
     _navKeys[_tab].currentState?.push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
   }
 
-  void _togglePanel(_Panel p) => setState(() => _panel = _panel == p ? _Panel.none : p);
+  void _togglePanel(_Panel p) => setState(() {
+        if (p == _Panel.lyrics && _lyricsBig) {
+          _lyricsBig = false;
+          _panel = _Panel.none;
+          return;
+        }
+        _panel = _panel == p ? _Panel.none : p;
+      });
   void _toggleBig() => setState(() => _big = !_big);
 
   /// Zurück: großer Player zu -> Dialog/Overlay zu -> Unterseite zurück
   bool _goBack() {
+    if (_lyricsBig) {
+      setState(() => _lyricsBig = false);
+      return true;
+    }
     if (_big) {
       setState(() => _big = false);
       return true;
@@ -285,7 +296,13 @@ class _DesktopShellState extends State<DesktopShell> {
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(10),
                                   child: _panel == _Panel.lyrics
-                                      ? _LyricsPanel(onClose: () => setState(() => _panel = _Panel.none))
+                                      ? _LyricsPanel(
+                                          onClose: () => setState(() => _panel = _Panel.none),
+                                          onToggleBig: () => setState(() {
+                                            _lyricsBig = true;
+                                            _panel = _Panel.none;
+                                          }),
+                                        )
                                       : _QueuePanel(onClose: () => setState(() => _panel = _Panel.none)),
                                 ),
                               ),
@@ -302,13 +319,31 @@ class _DesktopShellState extends State<DesktopShell> {
                           right: _panel == _Panel.none ? 0 : 368 + 8,
                           child: NowPlayingView(onClose: () => setState(() => _big = false)),
                         ),
+                      // Lyrics groß: ebenfalls über allem außer der Leiste unten
+                      if (_lyricsBig)
+                        Positioned.fill(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: _LyricsPanel(
+                                big: true,
+                                onClose: () => setState(() => _lyricsBig = false),
+                                onToggleBig: () => setState(() {
+                                  _lyricsBig = false;
+                                  _panel = _Panel.lyrics;
+                                }),
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
                 const LoopBanner(),
                 DesktopPlayerBar(
                   big: _big,
-                  lyricsOpen: _panel == _Panel.lyrics,
+                  lyricsOpen: _panel == _Panel.lyrics || _lyricsBig,
                   queueOpen: _panel == _Panel.queue,
                   onBig: _toggleBig,
                   onLyrics: () => _togglePanel(_Panel.lyrics),
@@ -621,12 +656,14 @@ class _PanelFrame extends StatelessWidget {
   final String title;
   final VoidCallback onClose;
   final Widget child;
-  const _PanelFrame({required this.title, required this.onClose, required this.child});
+  final Widget? action;
+  final Color? color;
+  const _PanelFrame({required this.title, required this.onClose, required this.child, this.action, this.color});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.surface,
+      color: color ?? AppColors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -635,6 +672,7 @@ class _PanelFrame extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                if (action != null) action!,
                 IconButton(tooltip: 'Schließen', icon: const Icon(Icons.close), onPressed: onClose),
               ],
             ),
@@ -648,13 +686,21 @@ class _PanelFrame extends StatelessWidget {
 
 class _LyricsPanel extends StatelessWidget {
   final VoidCallback onClose;
-  const _LyricsPanel({required this.onClose});
+  final VoidCallback onToggleBig;
+  final bool big;
+  const _LyricsPanel({required this.onClose, required this.onToggleBig, this.big = false});
 
   @override
   Widget build(BuildContext context) {
     return _PanelFrame(
       title: 'Lyrics',
       onClose: onClose,
+      color: big ? AppColors.topBar : null,
+      action: IconButton(
+        tooltip: big ? 'Verkleinern (Esc)' : 'Groß anzeigen',
+        icon: Icon(big ? Icons.close_fullscreen : Icons.open_in_full),
+        onPressed: onToggleBig,
+      ),
       child: CurrentTrackLyrics(
         builder: (context, track, lyrics, loading, reload) {
           if (track == null) {
@@ -669,6 +715,19 @@ class _LyricsPanel extends StatelessWidget {
                   const Text('Keine Lyrics gefunden', style: TextStyle(color: AppColors.textSecondary)),
                   TextButton(onPressed: reload, child: const Text('Nochmal suchen')),
                 ],
+              ),
+            );
+          }
+          if (big) {
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: LyricsView(
+                  lyrics: lyrics,
+                  fontSize: 34,
+                  alignment: 0.4,
+                  padding: const EdgeInsets.fromLTRB(40, 24, 40, 200),
+                ),
               ),
             );
           }
@@ -791,20 +850,12 @@ class NowPlayingView extends StatefulWidget {
   State<NowPlayingView> createState() => _NowPlayingViewState();
 }
 
-class _NowPlayingViewState extends State<NowPlayingView> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker;
-  double _phase = 0;
-  Duration _last = Duration.zero;
+class _NowPlayingViewState extends State<NowPlayingView> {
   bool _meter = false;
 
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((elapsed) {
-      final dt = (elapsed - _last).inMicroseconds / 1e6;
-      _last = elapsed;
-      setState(() => _phase += dt * 2.4);
-    });
     _syncWave();
     AppSettings.instance.pcWave.addListener(_syncWave);
   }
@@ -814,11 +865,9 @@ class _NowPlayingViewState extends State<NowPlayingView> with SingleTickerProvid
     if (on && !_meter) {
       LevelMeter.instance.acquire();
       _meter = true;
-      if (!_ticker.isActive) _ticker.start();
     } else if (!on && _meter) {
       LevelMeter.instance.release();
       _meter = false;
-      _ticker.stop();
     }
     if (mounted) setState(() {});
   }
@@ -827,7 +876,6 @@ class _NowPlayingViewState extends State<NowPlayingView> with SingleTickerProvid
   void dispose() {
     AppSettings.instance.pcWave.removeListener(_syncWave);
     if (_meter) LevelMeter.instance.release();
-    _ticker.dispose();
     super.dispose();
   }
 
@@ -881,14 +929,35 @@ class _NowPlayingViewState extends State<NowPlayingView> with SingleTickerProvid
                       ),
                     ),
                   ),
+                  // Klick aufs Cover = Play/Pause
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Transport.instance.toggle(),
+                    child: MouseRegion(cursor: SystemMouseCursors.click, child: const SizedBox.expand()),
+                  ),
                   if (st.pcWave.value)
-                    ValueListenableBuilder<List<double>>(
-                      valueListenable: LevelMeter.instance.history,
-                      builder: (context, hist, _) => CustomPaint(
-                        painter: _WavePainter(hist, _phase),
-                        size: Size.infinite,
+                    IgnorePointer(
+                      child: ValueListenableBuilder<List<double>>(
+                        valueListenable: LevelMeter.instance.bands,
+                        builder: (context, bands, _) => CustomPaint(
+                          painter: _WavePainter(bands),
+                          size: Size.infinite,
+                        ),
                       ),
                     ),
+                  // Pause-Symbol in der Mitte, solange pausiert
+                  IgnorePointer(
+                    child: StreamBuilder<bool>(
+                      stream: s.player.playingStream,
+                      builder: (context, snap) => AnimatedOpacity(
+                        opacity: (snap.data ?? false) ? 0 : 1,
+                        duration: const Duration(milliseconds: 200),
+                        child: const Center(
+                          child: Icon(Icons.pause_circle_filled, size: 96, color: Colors.white38),
+                        ),
+                      ),
+                    ),
+                  ),
                   Positioned(
                     left: 40,
                     right: 40,
@@ -935,65 +1004,79 @@ class _NowPlayingViewState extends State<NowPlayingView> with SingleTickerProvid
   }
 }
 
-/// Wellenmuster: in der Mitte der neueste Pegel, nach außen die älteren.
-/// Ohne Ton eine gerade, gestrichelte Linie.
+/// Wellenmuster: gestrichelte Linie, die sich nach oben ausbeult.
+/// Mitte = tiefe Töne, nach außen höhere Töne (spiegelbildlich). Lauter = größere Beule.
+/// Ohne Ton: gerade gestrichelte Linie.
 class _WavePainter extends CustomPainter {
-  final List<double> hist;
-  final double phase;
-  _WavePainter(this.hist, this.phase);
+  final List<double> bands;
+  _WavePainter(this.bands);
 
-  double _amp(double x, double w) {
-    final cx = w / 2;
-    final d = ((x - cx).abs() / cx).clamp(0.0, 1.0);
-    final f = d * (hist.length - 1);
-    final i = f.floor();
-    final j = min(i + 1, hist.length - 1);
-    final v = hist[i] + (hist[j] - hist[i]) * (f - i);
-    return v * (1 - d * 0.55); // außen etwas flacher
+  double _value(double u) {
+    // u: 0 (Mitte) .. 1 (Rand)
+    final f = u * (bands.length - 1);
+    final i = f.floor().clamp(0, bands.length - 1);
+    final j = min(i + 1, bands.length - 1);
+    final v = bands[i] + (bands[j] - bands[i]) * (f - i);
+    final edge = pow(cos(u * pi / 2), 0.7).toDouble(); // zum Rand hin flach auslaufen
+    return v * edge;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final cy = size.height * 0.48;
-    final maxA = size.height * 0.22;
-    const step = 3.0;
-    const dash = 14.0;
-    const gap = 9.0;
+    final margin = size.width * 0.06;
+    final left = margin, right = size.width - margin;
+    final cx = size.width / 2;
+    final half = (right - left) / 2;
+    final base = size.height * 0.62;
+    final maxH = size.height * 0.38;
+
+    // Punkte der Linie
+    final pts = <Offset>[];
+    for (double x = left; x <= right; x += 2) {
+      final u = ((x - cx).abs() / half).clamp(0.0, 1.0);
+      pts.add(Offset(x, base - _value(u) * maxH));
+    }
+
+    // gestrichelt entlang der (gebogenen) Linie
+    const dash = 12.0, gap = 8.0;
+    final path = Path();
+    var on = true;
+    var left2 = dash;
+    path.moveTo(pts.first.dx, pts.first.dy);
+    for (var k = 1; k < pts.length; k++) {
+      var a = pts[k - 1];
+      final b = pts[k];
+      var seg = (b - a).distance;
+      while (seg > 0) {
+        final take = min(seg, left2);
+        final t = take / max(seg, 1e-6);
+        final p = Offset(a.dx + (b.dx - a.dx) * t, a.dy + (b.dy - a.dy) * t);
+        if (on) {
+          path.lineTo(p.dx, p.dy);
+        } else {
+          path.moveTo(p.dx, p.dy);
+        }
+        seg -= take;
+        left2 -= take;
+        a = p;
+        if (left2 <= 0) {
+          on = !on;
+          left2 = on ? dash : gap;
+        }
+      }
+    }
 
     final glow = Paint()
-      ..color = AppColors.accentLight.withValues(alpha: 0.28)
-      ..strokeWidth = 9
+      ..color = AppColors.accentLight.withValues(alpha: 0.35)
+      ..strokeWidth = 10
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
     final line = Paint()
-      ..color = Colors.white.withValues(alpha: 0.92)
-      ..strokeWidth = 2.6
+      ..color = Colors.white.withValues(alpha: 0.95)
+      ..strokeWidth = 3
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
-
-    final path = Path();
-    var drawing = false;
-    for (double x = 0; x <= w; x += step) {
-      final a = _amp(x, w);
-      final quiet = a < 0.02;
-      // stille Stellen: Strichlinie (Lücken auslassen)
-      final inGap = quiet && ((x + phase * 18) % (dash + gap)) > dash;
-      if (inGap) {
-        drawing = false;
-        continue;
-      }
-      final y = cy +
-          sin(x * 0.035 + phase * 3) * a * maxA * 0.75 +
-          sin(x * 0.011 - phase * 1.7) * a * maxA * 0.35;
-      if (!drawing) {
-        path.moveTo(x, y);
-        drawing = true;
-      } else {
-        path.lineTo(x, y);
-      }
-    }
     canvas.drawPath(path, glow);
     canvas.drawPath(path, line);
   }
