@@ -41,6 +41,10 @@ class AppSettings {
   /// PC: Lautstärke-Regler in der Player-Leiste (0–100)
   final desktopVolumePct = ValueNotifier<int>(80);
 
+  // Handy -> PC
+  final syncMusicRoot = ValueNotifier<String>(''); // PC: Musik-Ordner
+  final syncLastIp = ValueNotifier<String>(''); // Handy: zuletzt benutzte PC-Adresse
+
   // ---------- Kopfhörer-Steuerung (Ski-Modus) ----------
   /// Funktion überhaupt anbieten (Schalter im Player sichtbar)?
   final headsetFeature = ValueNotifier<bool>(false);
@@ -109,6 +113,8 @@ class AppSettings {
     'sleep_presets': sleepPresets,
     'book_speed_recent': bookSpeedRecent,
     'favorite_ids': favoriteIds,
+    'sync_music_root': syncMusicRoot,
+    'sync_last_ip': syncLastIp,
     'music_speed_presets': musicSpeedPresets,
   };
 

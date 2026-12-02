@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../services/audiobook_service.dart';
 import '../services/cover_service.dart';
@@ -5,6 +6,7 @@ import '../services/media_handler.dart';
 import '../services/music_scanner.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
+import 'sync_screen.dart';
 import '../widgets/common.dart';
 import 'book_player_screen.dart' show speedOptions;
 
@@ -78,6 +80,22 @@ class SettingsScreen extends StatelessWidget {
               subtitle: 'Nur bei Musik. Aus = einfarbig blau.',
               notifier: st.carCoverBackground,
             ),
+
+            const _Header('Handy ↔ PC'),
+            if (Platform.isAndroid)
+              _ActionTile(
+                icon: Icons.computer,
+                title: 'Auf den PC übertragen',
+                subtitle: 'Playlists mit Reihenfolge, Abschnitten und neuen MP3s per WLAN an Kobalt am PC',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncSendScreen())),
+              )
+            else
+              _ActionTile(
+                icon: Icons.phone_android,
+                title: 'Vom Handy übernehmen',
+                subtitle: 'Playlists vom Handy genau so auf den PC holen',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncReceiveScreen())),
+              ),
 
             const _Header('Song-Vorschau'),
             const Padding(
