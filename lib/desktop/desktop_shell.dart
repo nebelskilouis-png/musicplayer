@@ -99,6 +99,11 @@ class _DesktopShellState extends State<DesktopShell> {
       });
   void _toggleBig() => setState(() => _big = !_big);
 
+  void _toggleLyricsBig() => setState(() {
+        _lyricsBig = !_lyricsBig;
+        if (_lyricsBig && _panel == _Panel.lyrics) _panel = _Panel.none;
+      });
+
   /// Zurück: großer Player zu -> Dialog/Overlay zu -> Unterseite zurück
   bool _goBack() {
     if (_lyricsBig) {
@@ -199,6 +204,10 @@ class _DesktopShellState extends State<DesktopShell> {
     }
     if (ctrl && k == LogicalKeyboardKey.keyP) {
       _toggleBig();
+      return true;
+    }
+    if (ctrl && shift && k == LogicalKeyboardKey.keyK) {
+      _toggleLyricsBig();
       return true;
     }
     if (ctrl && k == LogicalKeyboardKey.keyK) {
@@ -344,6 +353,8 @@ class _DesktopShellState extends State<DesktopShell> {
                 DesktopPlayerBar(
                   big: _big,
                   lyricsOpen: _panel == _Panel.lyrics || _lyricsBig,
+                  lyricsBig: _lyricsBig,
+                  onLyricsBig: _toggleLyricsBig,
                   queueOpen: _panel == _Panel.queue,
                   onBig: _toggleBig,
                   onLyrics: () => _togglePanel(_Panel.lyrics),
@@ -1161,6 +1172,8 @@ String _fmt(Duration d) {
 class DesktopPlayerBar extends StatefulWidget {
   final bool big;
   final bool lyricsOpen;
+  final bool lyricsBig;
+  final VoidCallback onLyricsBig;
   final bool queueOpen;
   final VoidCallback onBig;
   final VoidCallback onLyrics;
@@ -1169,6 +1182,8 @@ class DesktopPlayerBar extends StatefulWidget {
     super.key,
     required this.big,
     required this.lyricsOpen,
+    required this.lyricsBig,
+    required this.onLyricsBig,
     required this.queueOpen,
     required this.onBig,
     required this.onLyrics,
@@ -1339,8 +1354,12 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
                                 fontWeight: FontWeight.w800,
                                 color: st.musicSpeedPct.value == 100 ? AppColors.textSecondary : AppColors.accentLight)),
                       ),
-                    if (!book && st.pcBarLyrics.value)
-                      _barToggle(Icons.lyrics_outlined, 'Lyrics (Strg+K)', widget.lyricsOpen, widget.onLyrics),
+                    if (!book && st.pcBarLyrics.value) ...[
+                      _barToggle(Icons.lyrics_outlined, 'Lyrics am Rand (Strg+K)', widget.lyricsOpen && !widget.lyricsBig,
+                          widget.onLyrics),
+                      _barToggle(Icons.fit_screen_outlined, 'Lyrics groß (Strg+Shift+K)', widget.lyricsBig,
+                          widget.onLyricsBig),
+                    ],
                     if (st.pcBarQueue.value)
                       _barToggle(Icons.queue_music, 'Warteschlange (Strg+Q)', widget.queueOpen, widget.onQueue),
                     _barToggle(widget.big ? Icons.close_fullscreen : Icons.open_in_full,
