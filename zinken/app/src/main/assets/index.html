@@ -648,7 +648,7 @@ function drawPlanDT(r, mode){
   r.ticks.forEach(function(v,ix){ var x=X(v);
     g+='<circle cx="'+x+'" cy="'+yM+'" r="3" fill="#2a62c9"/>';
     g+='<line x1="'+x+'" y1="'+(top-6)+'" x2="'+x+'" y2="'+(yA-2)+'" stroke="rgba(243,235,224,.3)"/>';
-    g+='<text transform="translate('+x+','+(top-10)+') rotate(-60)" font-size="12" fill="'+ink+'" font-weight="700">'+L(v)+'</text>'; });
+    g+='<text x="'+x+'" y="'+(top-12)+'" font-size="13" fill="'+ink+'" font-weight="800" text-anchor="middle">'+(ix*zollstock(r).cm)+'</text>'; });
   // Maßketten links: Kante -> Mittellinie, Kante -> Grundlinie/innen
   var m1=padL-14, m2=padL-34;
   function vdim(x,y1,y2,lab){ return '<line x1="'+x+'" y1="'+y1+'" x2="'+x+'" y2="'+y2+'" stroke="'+ink+'" marker-start="url(#am'+mode+')" marker-end="url(#am'+mode+')"/>'+
@@ -660,7 +660,7 @@ function drawPlanDT(r, mode){
   var lb = mode==='S' ? ['Hirnende','Grundlinie'] : ['außen','innen'];
   g+='<text x="'+X(B)+'" y="'+(yA-0)+'" dy="-4" font-size="11" fill="#b8a68f" text-anchor="end"></text>';
   g+='<text x="'+(+X(B)+0)+'" y="'+(H-8)+'" font-size="11" fill="#b8a68f" text-anchor="end">oben: '+lb[0]+' · unten: '+lb[1]+'</text>';
-  g+='<text x="'+X(0)+'" y="'+(H-8)+'" font-size="11" fill="#2a62c9" font-weight="700">– · – Mittellinie</text>';
+  g+='<text x="'+X(0)+'" y="'+(H-8)+'" font-size="11" fill="#2a62c9" font-weight="700">– · – Mittellinie · Zahlen oben = Zollstock (cm)</text>';
   return g+'</svg>';
 }
 function drawPlan(r){
@@ -701,7 +701,7 @@ function drawPlan(r){
     var x=X(v);
     g+='<line x1="'+x+'" y1="'+(refY-7)+'" x2="'+x+'" y2="'+(refY+7)+'" stroke="#c03020" stroke-width="2"/>';
     g+='<line x1="'+x+'" y1="'+(top-6)+'" x2="'+x+'" y2="'+(refY-7)+'" stroke="rgba(243,235,224,.25)" stroke-width="1"/>';
-    g+='<text transform="translate('+x+','+(top-10)+') rotate(-60)" font-size="12" fill="#f3ebe0" font-weight="'+(ix===0||ix===r.ticks.length-1?'400':'700')+'">'+L(v)+'</text>';
+    g+='<text x="'+x+'" y="'+(top-12)+'" font-size="13" fill="#f3ebe0" font-weight="800" text-anchor="middle">'+(ix*zollstock(r).cm)+'</text>';
   });
   // Teilnummern
   for(var n=0;n<r.ticks.length-1;n++){ var cx=(r.ticks[n]+r.ticks[n+1])/2; g+='<text x="'+X(cx)+'" y="'+(refY+ (t.kind==='dt'?20:24))+'" font-size="10" fill="#1b1208" text-anchor="middle" opacity=".7">'+(n+1)+'</text>'; }
