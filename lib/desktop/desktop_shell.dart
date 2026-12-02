@@ -868,11 +868,12 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   void initState() {
     super.initState();
     _syncWave();
-    AppSettings.instance.pcWave.addListener(_syncWave);
+    AppSettings.instance.pcBigMode.addListener(_syncWave);
   }
 
   void _syncWave() {
-    final on = AppSettings.instance.pcWave.value;
+    final m = AppSettings.instance.pcBigMode.value;
+    final on = m == 0 || m == 2;
     if (on && !_meter) {
       LevelMeter.instance.acquire();
       _meter = true;
@@ -885,7 +886,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
 
   @override
   void dispose() {
-    AppSettings.instance.pcWave.removeListener(_syncWave);
+    AppSettings.instance.pcBigMode.removeListener(_syncWave);
     if (_meter) LevelMeter.instance.release();
     super.dispose();
   }
@@ -895,7 +896,25 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     final s = AudioPlayerService.instance;
     final st = AppSettings.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([s.changes, CoverService.instance.version, st.pcCoverBlur, AudiobookService.instance.changes]),
+      listenable: Listenable.merge([
+        s.changes,
+        CoverService.instance.version,
+        st.pcCoverBlur,
+        AudiobookService.instance.changes,
+        st.pcBigMode,
+        st.pcWaveHeight,
+        st.pcWavePos,
+        st.pcWaveWidth,
+        st.pcWaveThick,
+        st.pcWaveDash,
+        st.pcWaveGap,
+        st.pcWaveColor,
+        st.pcWaveGlow,
+        st.pcWaveCenter,
+        st.pcWaveDir,
+        st.pcLyricsAround,
+        st.pcLyricsSize,
+      ]),
       builder: (context, _) {
         final book = Transport.instance.isBook;
         final t = s.currentTrack;
@@ -946,13 +965,23 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                     onTap: () => Transport.instance.toggle(),
                     child: MouseRegion(cursor: SystemMouseCursors.click, child: const SizedBox.expand()),
                   ),
-                  if (st.pcWave.value)
+                  if (st.pcBigMode.value == 0 || st.pcBigMode.value == 2)
                     IgnorePointer(
                       child: ValueListenableBuilder<List<double>>(
                         valueListenable: LevelMeter.instance.bands,
                         builder: (context, bands, _) => CustomPaint(
-                          painter: _WavePainter(bands),
+                          painter: _WavePainter(bands, _WaveStyle.fromSettings()),
                           size: Size.infinite,
+                        ),
+                      ),
+                    ),
+                  if (!book && (st.pcBigMode.value == 1 || st.pcBigMode.value == 2))
+                    IgnorePointer(
+                      child: Align(
+                        alignment: st.pcBigMode.value == 1 ? const Alignment(0, -0.15) : const Alignment(0, -0.55),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 48),
+                          child: _BigLyrics(maxHeight: box.maxHeight * (st.pcBigMode.value == 1 ? 0.7 : 0.45)),
                         ),
                       ),
                     ),
@@ -1015,16 +1044,45 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   }
 }
 
-/// Wellenmuster: gestrichelte Linie, die sich nach oben ausbeult.
-/// Mitte = tiefe Töne, nach außen höhere Töne (spiegelbildlich). Lauter = größere Beule.
-/// Ohne Ton: gerade gestrichelte Linie.
+class _WaveStyle {
+  final double height, pos, width, thick, dash, gap;
+  final Color color;
+  final bool glow;
+  final bool bassCenter;
+  final int dir;
+  const _WaveStyle(this.height, this.pos, this.width, this.thick, this.dash, this.gap, this.color, this.glow,
+      this.bassCenter, this.dir);
+
+  factory _WaveStyle.fromSettings() {
+    final st = AppSettings.instance;
+    final ci = st.pcWaveColor.value.clamp(0, waveColorValues.length - 1);
+    return _WaveStyle(
+      st.pcWaveHeight.value / 100,
+      st.pcWavePos.value / 100,
+      st.pcWaveWidth.value / 100,
+      st.pcWaveThick.value.toDouble(),
+      st.pcWaveDash.value.toDouble(),
+      st.pcWaveGap.value.toDouble(),
+      Color(waveColorValues[ci]),
+      st.pcWaveGlow.value,
+      st.pcWaveCenter.value == 0,
+      st.pcWaveDir.value,
+    );
+  }
+}
+
+/// Linie, die sich mit dem Ton ausbeult (einstellbar).
+/// Mitte = tiefe Töne (oder Höhen), nach außen gespiegelt die anderen. Lauter = größere Beule.
+/// Ohne Ton: gerade (gestrichelte) Linie.
 class _WavePainter extends CustomPainter {
   final List<double> bands;
-  _WavePainter(this.bands);
+  final _WaveStyle st;
+  _WavePainter(this.bands, this.st);
 
   double _value(double u) {
     // u: 0 (Mitte) .. 1 (Rand)
-    final f = u * (bands.length - 1);
+    final uu = st.bassCenter ? u : 1 - u;
+    final f = uu * (bands.length - 1);
     final i = f.floor().clamp(0, bands.length - 1);
     final j = min(i + 1, bands.length - 1);
     final v = bands[i] + (bands[j] - bands[i]) * (f - i);
@@ -1032,34 +1090,24 @@ class _WavePainter extends CustomPainter {
     return v * edge;
   }
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final margin = size.width * 0.06;
-    final left = margin, right = size.width - margin;
-    final cx = size.width / 2;
-    final half = (right - left) / 2;
-    final base = size.height * 0.62;
-    final maxH = size.height * 0.38;
-
-    // Punkte der Linie
-    final pts = <Offset>[];
-    for (double x = left; x <= right; x += 2) {
-      final u = ((x - cx).abs() / half).clamp(0.0, 1.0);
-      pts.add(Offset(x, base - _value(u) * maxH));
-    }
-
-    // gestrichelt entlang der (gebogenen) Linie
-    const dash = 12.0, gap = 8.0;
+  Path _dashed(List<Offset> pts) {
     final path = Path();
-    var on = true;
-    var left2 = dash;
+    if (pts.isEmpty) return path;
     path.moveTo(pts.first.dx, pts.first.dy);
+    if (st.dash <= 0) {
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      return path;
+    }
+    var on = true;
+    var rest = st.dash;
     for (var k = 1; k < pts.length; k++) {
       var a = pts[k - 1];
       final b = pts[k];
       var seg = (b - a).distance;
       while (seg > 0) {
-        final take = min(seg, left2);
+        final take = min(seg, rest);
         final t = take / max(seg, 1e-6);
         final p = Offset(a.dx + (b.dx - a.dx) * t, a.dy + (b.dy - a.dy) * t);
         if (on) {
@@ -1068,32 +1116,137 @@ class _WavePainter extends CustomPainter {
           path.moveTo(p.dx, p.dy);
         }
         seg -= take;
-        left2 -= take;
+        rest -= take;
         a = p;
-        if (left2 <= 0) {
+        if (rest <= 0) {
           on = !on;
-          left2 = on ? dash : gap;
+          rest = on ? st.dash : max(1.0, st.gap);
         }
       }
     }
+    return path;
+  }
 
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width * st.width;
+    final left = (size.width - w) / 2, right = left + w;
+    final cx = size.width / 2;
+    final half = w / 2;
+    final base = size.height * st.pos;
+    final maxH = size.height * st.height;
+
+    final up = <Offset>[];
+    final down = <Offset>[];
+    for (double x = left; x <= right; x += 2) {
+      final u = ((x - cx).abs() / half).clamp(0.0, 1.0);
+      final v = _value(u) * maxH;
+      switch (st.dir) {
+        case 1:
+          up.add(Offset(x, base - v / 2));
+          down.add(Offset(x, base + v / 2));
+        case 2:
+          up.add(Offset(x, base + v));
+        default:
+          up.add(Offset(x, base - v));
+      }
+    }
+
+    final line = Paint()
+      ..color = st.color.withValues(alpha: 0.95)
+      ..strokeWidth = st.thick
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
     final glow = Paint()
-      ..color = AppColors.accentLight.withValues(alpha: 0.35)
-      ..strokeWidth = 10
+      ..color = st.color.withValues(alpha: 0.35)
+      ..strokeWidth = st.thick * 3.3
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-    final line = Paint()
-      ..color = Colors.white.withValues(alpha: 0.95)
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(path, glow);
-    canvas.drawPath(path, line);
+    for (final pts in [up, down]) {
+      if (pts.isEmpty) continue;
+      final path = _dashed(pts);
+      if (st.glow) canvas.drawPath(path, glow);
+      canvas.drawPath(path, line);
+    }
   }
 
   @override
   bool shouldRepaint(_WavePainter old) => true;
+}
+
+/// Lyrics im großen Player: aktuelle Zeile groß, ein paar davor/danach blasser, läuft mit.
+class _BigLyrics extends StatelessWidget {
+  final double maxHeight;
+  const _BigLyrics({required this.maxHeight});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AudioPlayerService.instance;
+    final st = AppSettings.instance;
+    return CurrentTrackLyrics(
+      builder: (context, track, lyrics, loading, reload) {
+        if (lyrics == null || !lyrics.isSynced) return const SizedBox.shrink();
+        final lines = lyrics.synced;
+        return StreamBuilder<Duration>(
+          stream: s.player.positionStream,
+          builder: (context, _) {
+            final pos = s.musicPosition + const Duration(milliseconds: 200);
+            var idx = -1;
+            for (var i = 0; i < lines.length; i++) {
+              if (lines[i].time <= pos) {
+                idx = i;
+              } else {
+                break;
+              }
+            }
+            final around = st.pcLyricsAround.value;
+            final size = st.pcLyricsSize.value.toDouble();
+            final children = <Widget>[];
+            for (var k = idx - around; k <= idx + around; k++) {
+              final d = (k - idx).abs();
+              final txt = (k >= 0 && k < lines.length) ? lines[k].text.trim() : '';
+              final cur = k == idx;
+              children.add(Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  txt.isEmpty && cur ? '♪' : txt,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: cur ? size : size * 0.62,
+                    fontWeight: cur ? FontWeight.w900 : FontWeight.w600,
+                    color: Colors.white.withValues(alpha: cur ? 1 : (0.55 - d * 0.12).clamp(0.15, 0.55)),
+                    height: 1.15,
+                    shadows: const [Shadow(blurRadius: 14, color: Colors.black)],
+                  ),
+                ),
+              ));
+            }
+            return ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: 1000),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 280),
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween(begin: const Offset(0, 0.08), end: Offset.zero).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: Column(
+                  key: ValueKey(idx),
+                  mainAxisSize: MainAxisSize.min,
+                  children: children,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------

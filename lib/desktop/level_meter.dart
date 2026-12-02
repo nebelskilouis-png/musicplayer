@@ -201,10 +201,17 @@ class LevelMeter {
     } else {
       target = List.filled(bandCount, 0);
     }
-    // zackig: sehr schnell hoch, zügig runter
+    final st = AppSettings.instance;
+    final sens = st.pcWaveSens.value / 100.0;
+    final (up, down) = switch (st.pcWaveSpeed.value) {
+      0 => (0.25, 0.08),
+      1 => (0.5, 0.18),
+      3 => (1.0, 0.6),
+      _ => (0.85, 0.35),
+    };
     for (var b = 0; b < bandCount; b++) {
-      final t = target[b];
-      _cur[b] += (t - _cur[b]) * (t > _cur[b] ? 0.85 : 0.35);
+      final t = (target[b] * sens).clamp(0.0, 1.0);
+      _cur[b] += (t - _cur[b]) * (t > _cur[b] ? up : down);
       if (_cur[b] < 0.01) _cur[b] = 0;
     }
     bands.value = List.of(_cur);

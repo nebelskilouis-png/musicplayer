@@ -47,7 +47,25 @@ class AppSettings {
   final pcBarLyrics = ValueNotifier<bool>(true); // Lyrics-Knopf in der Leiste
   final pcBarQueue = ValueNotifier<bool>(true); // Warteschlange-Knopf in der Leiste
   final pcBarSpeed = ValueNotifier<bool>(false); // Tempo-Knopf in der Leiste
-  final pcWave = ValueNotifier<bool>(true); // Wellenmuster im großen Player
+  final pcWave = ValueNotifier<bool>(true); // (alt) – ersetzt durch pcBigMode
+  /// Großer Player: 0 = Linie, 1 = Lyrics, 2 = beides, 3 = nichts
+  final pcBigMode = ValueNotifier<int>(0);
+  // Linie
+  final pcWaveHeight = ValueNotifier<int>(38); // max. Ausschlag in % der Höhe
+  final pcWavePos = ValueNotifier<int>(62); // Höhe der Linie in % (oben = 0)
+  final pcWaveWidth = ValueNotifier<int>(88); // Breite in %
+  final pcWaveThick = ValueNotifier<int>(3); // Strichstärke px
+  final pcWaveDash = ValueNotifier<int>(12); // Strichlänge (0 = durchgezogen)
+  final pcWaveGap = ValueNotifier<int>(8); // Lücke
+  final pcWaveColor = ValueNotifier<int>(0); // siehe waveColors
+  final pcWaveGlow = ValueNotifier<bool>(true);
+  final pcWaveSens = ValueNotifier<int>(100); // Empfindlichkeit %
+  final pcWaveSpeed = ValueNotifier<int>(2); // 0 ruhig, 1 normal, 2 zackig, 3 sehr zackig
+  final pcWaveCenter = ValueNotifier<int>(0); // 0 Mitte = Bass, 1 Mitte = Höhen
+  final pcWaveDir = ValueNotifier<int>(0); // 0 nach oben, 1 oben + unten, 2 nach unten
+  // Lyrics im großen Player
+  final pcLyricsAround = ValueNotifier<int>(2); // Zeilen davor/danach
+  final pcLyricsSize = ValueNotifier<int>(36); // Schriftgröße aktuelle Zeile
   final pcWaveReal = ValueNotifier<bool>(true); // Welle reagiert auf den echten Ton (parec)
   final pcCoverBlur = ValueNotifier<bool>(false); // Cover im großen Player unscharf
   final pcMouseBack = ValueNotifier<bool>(true); // Zurück-Taste der Maus
@@ -103,6 +121,7 @@ class AppSettings {
     'pc_bar_speed': pcBarSpeed,
     'pc_wave': pcWave,
     'pc_wave_real': pcWaveReal,
+    'pc_wave_glow': pcWaveGlow,
     'pc_cover_blur': pcCoverBlur,
     'pc_mouse_back': pcMouseBack,
   };
@@ -127,6 +146,20 @@ class AppSettings {
     'preview_seconds': previewSeconds,
     'desktop_volume_pct': desktopVolumePct,
     'pc_sidebar_width': pcSidebarWidth,
+    'pc_big_mode': pcBigMode,
+    'pc_wave_height': pcWaveHeight,
+    'pc_wave_pos': pcWavePos,
+    'pc_wave_width': pcWaveWidth,
+    'pc_wave_thick': pcWaveThick,
+    'pc_wave_dash': pcWaveDash,
+    'pc_wave_gap': pcWaveGap,
+    'pc_wave_color': pcWaveColor,
+    'pc_wave_sens': pcWaveSens,
+    'pc_wave_speed': pcWaveSpeed,
+    'pc_wave_center': pcWaveCenter,
+    'pc_wave_dir': pcWaveDir,
+    'pc_lyrics_around': pcLyricsAround,
+    'pc_lyrics_size': pcLyricsSize,
   };
 
   late final Map<String, ValueNotifier<String>> _strings = {
@@ -244,6 +277,10 @@ class AppSettings {
     DatabaseHelper.instance.setSetting(key, value);
   }
 }
+
+/// Farben für die Linie im großen Player (Index = gespeicherter Wert)
+const waveColorNames = ['Weiß', 'Kobalt-Blau', 'Hellblau', 'Türkis', 'Violett', 'Pink', 'Orange', 'Grün'];
+const waveColorValues = [0xFFFFFFFF, 0xFF1E50E0, 0xFF5B8CFF, 0xFF2EE6D6, 0xFFA66BFF, 0xFFFF5FA2, 0xFFFF9A3C, 0xFF4CE07A];
 
 String formatSpeed(int pct) {
   final v = pct / 100;
