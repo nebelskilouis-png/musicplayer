@@ -5,95 +5,65 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Zinken & Maße</title>
 <style>
-:root{--bg:#1b1712;--card:#272019;--card2:#31281f;--line:#4a3c2d;--txt:#f3ebe0;--dim:#b8a68f;--acc:#e0a050;--acc2:#c9783a;--woodA:#e8c48c;--woodB:#a8683a;--ok:#7bbf6a;--warn:#e0b040}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#1b1712;--card:#272019;--card2:#31281f;--line:#4a3c2d;--txt:#f3ebe0;--dim:#b8a68f;--acc:#e0a050;--ok:#7bbf6a;--okbg:#1f3320;--warn:#e0b040;--day:#6aa6d6;--daybg:#17283a;--proj:#7bbf6a;--projbg:#1d3020}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Roboto,sans-serif;font-size:16px}
-header{position:sticky;top:0;z-index:5;background:#15110d;border-bottom:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center}
-header .lbl{font-size:12px;color:var(--dim)}
+header{position:sticky;top:0;z-index:5;background:#15110d;border-bottom:3px solid var(--day);padding:8px 12px;display:flex;gap:8px;align-items:center}
+header.proj{border-bottom-color:var(--proj)}
+header select{font-weight:700}
 select,input,textarea{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;width:100%}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--acc);border-color:transparent}
 button{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:15px;font-weight:600}
 button:active{transform:scale(.97)}
 button.pri{background:var(--acc);color:#1b1208;border-color:var(--acc)}
 button.small{padding:7px 10px;font-size:13px}
+.icon-btn{flex:none;width:46px;height:46px;padding:0;font-size:20px}
 main{padding:12px 12px 90px}
 .tab{display:none}.tab.on{display:block}
 h2{font-size:19px;margin:4px 0 12px}
 h3{font-size:15px;margin:16px 0 8px;color:var(--acc)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .row{display:flex;gap:8px;align-items:center}
 .row>*{flex:1}
 label.f{display:block;font-size:12px;color:var(--dim);margin-bottom:4px}
-.types{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.type{border:2px solid var(--line);border-radius:12px;padding:8px;background:var(--card2);text-align:center;font-size:13px;line-height:1.2}
-.type svg{width:100%;height:58px;display:block;margin-bottom:4px}
-.type.sel{border-color:var(--acc);background:#3a2c1c}
-.type small{color:var(--dim);display:block;font-size:11px}
-.jp{font-size:10px;background:#8a2e2e;color:#fff;border-radius:6px;padding:1px 5px;margin-left:3px}
-.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{flex:1;border:0;border-radius:0;background:var(--card2)}
-.seg button.on{background:var(--acc);color:#1b1208}
-table{width:100%;border-collapse:collapse;font-size:14px}
-td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
-td.v{text-align:right;font-weight:700;color:var(--acc);white-space:nowrap}
-.warn{background:#3d3214;border:1px solid var(--warn);color:#f5dc9a;border-radius:10px;padding:8px 10px;font-size:14px;margin:8px 0}
-.hint{font-size:12px;color:var(--dim);margin-top:6px}
-.pos{font-family:ui-monospace,monospace;font-size:13px;line-height:1.6;color:var(--txt);word-break:break-word}
-svg.draw{width:100%;height:auto;background:#1f1913;border-radius:10px;border:1px solid var(--line)}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#15110d;border-top:1px solid var(--line);z-index:6;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;border-radius:0;background:none;color:var(--dim);padding:9px 2px 10px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px}
-nav button svg{width:24px;height:24px}
-nav button.on{color:var(--acc)}
-/* Rechner */
-.disp{background:#120e0a;border-radius:12px;padding:12px;text-align:right;margin-bottom:10px;min-height:96px}
-.disp .ex{color:var(--dim);font-size:18px;min-height:24px;word-break:break-all}
-.disp .res{font-size:38px;font-weight:700;word-break:break-all}
-.disp .res.tap{color:var(--acc)}
-.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.keys button{font-size:22px;padding:16px 0}
-.keys .op{background:#3d2f20;color:var(--acc)}
-.keys .eq{background:var(--acc);color:#1b1208}
-.hist{font-size:14px;color:var(--dim);margin-top:10px}
-.hist div{padding:6px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
-.hist b{color:var(--txt)}
-/* Notiz */
-textarea{min-height:240px;resize:vertical;line-height:1.5}
-/* Liste */
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
-.chip{white-space:nowrap;border-radius:20px;padding:6px 12px;font-size:13px}
-.chip.on{background:var(--acc);color:#1b1208;border-color:var(--acc)}
-.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
-.item .hd{display:flex;gap:10px;align-items:center}
-.item .ic{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
-.item .t{flex:1;min-width:0}
-.item .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item .t small{color:var(--dim);font-size:12px}
-.item .body{display:none;margin-top:10px;white-space:pre-wrap;font-size:14px}
-.item.open .body{display:block}
-.ic.note{background:#2e4a5a}.ic.zinken{background:#5a3e22}.ic.calc{background:#3c4a2a}
-.empty{color:var(--dim);text-align:center;padding:30px 10px}
-#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#f3ebe0;color:#1b1208;padding:10px 16px;border-radius:20px;font-weight:600;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:20;max-width:90%}
-#toast.on{opacity:1}
-.newproj{display:none;margin-top:8px}
-.newproj.on{display:flex}
 .grp{font-size:12px;color:var(--dim);margin:2px 0 6px}
 .grp~.grp{margin-top:12px}
-.types{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.type{padding:6px 4px;font-size:12px}
-.type svg{height:46px}
+.types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.type{border:2px solid var(--line);border-radius:12px;padding:6px 4px;background:var(--card2);text-align:center}
+.type svg{width:100%;height:46px;display:block;margin-bottom:4px}
 .type b{display:block;font-size:12px;line-height:1.15}
+.type.sel{border-color:var(--acc);background:#3a2c1c}
 .tname{font-weight:700;color:var(--acc);margin-bottom:10px;font-size:15px}
 .tname small{color:var(--dim);font-weight:400;display:block;font-size:12px;margin-top:2px}
-.nrow{display:flex;gap:6px}.nrow input{flex:1;min-width:0}.nrow button{flex:none;padding:0 12px;font-size:18px}
+.nrow{display:flex;gap:6px}.nrow input{flex:1}.nrow button{flex:none;padding:0 12px;font-size:18px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;background:var(--card2);font-size:14px;padding:10px 6px}
+.seg button.on{background:var(--acc);color:#1b1208}
+.chipsK{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.chipsK button{padding:8px 12px}
+.chipsK button.on{background:var(--acc);color:#1b1208}
 details.more{margin-top:10px}
 details.more summary{color:var(--dim);font-size:13px;padding:4px 0}
-.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
-.tile{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px}
-.tile span{display:block;font-size:12px;color:var(--dim)}
-.tile b{font-size:22px;color:var(--txt)}
-.tile b small{font-size:13px;color:var(--dim);font-weight:600}
-.tile.big{grid-column:span 2;display:flex;justify-content:space-between;align-items:baseline}
+.banner{border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:15px;line-height:1.35}
+.banner b{font-size:16px}
+.banner.ok{background:var(--okbg);border:1px solid var(--ok)}
+.banner.warn{background:#3d3214;border:1px solid var(--warn)}
+.banner.day{background:var(--daybg);border:1px solid var(--day)}
+.banner.proj{background:var(--projbg);border:1px solid var(--proj)}
+.warn{background:#3d3214;border:1px solid var(--warn);color:#f5dc9a;border-radius:10px;padding:8px 10px;font-size:14px;margin:0 0 8px}
+.aufteil{background:#3a2c1c;border:2px solid var(--acc);border-radius:14px;padding:12px;text-align:center;margin-bottom:12px}
+.aufteil span{display:block;font-size:12px;color:var(--dim)}
+.aufteil .f1{font-size:26px;font-weight:800;margin:2px 0 6px;letter-spacing:.5px}
+.aufteil .f2{font-size:16px}
+.aufteil .f2 b{font-size:22px;color:var(--acc)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px}
+.tile span{display:block;font-size:11px;color:var(--dim);line-height:1.2;min-height:26px}
+.tile b{font-size:18px}
+.tile b small{font-size:12px;color:var(--dim);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
 table.m th{font-size:12px;color:var(--dim);font-weight:600;text-align:right}
 table.m th:first-child{text-align:left}
 table.m td{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -102,21 +72,64 @@ table.m td.hl{color:var(--acc);font-weight:700}
 details.anr summary{font-weight:700;color:var(--acc);padding:6px 0;font-size:15px}
 .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--dim);margin-top:8px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
-.steps{margin:0;padding-left:20px;font-size:14px;line-height:1.5}
+.steps{margin:0;padding-left:22px;font-size:15px;line-height:1.5}
+.steps li{margin-bottom:6px}
+.steps b{color:var(--acc)}
+.hint{font-size:12px;color:var(--dim);margin-top:6px}
+svg.draw{width:100%;height:auto;background:#1f1913;border-radius:10px;border:1px solid var(--line);display:block}
+.planwrap{overflow-x:auto;border-radius:10px;border:1px solid var(--line);background:#1f1913}
+.planwrap svg{display:block}
 .zoomwrap{overflow-x:auto;border-radius:10px}.zoomwrap.zoom svg{width:260%;max-width:none}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#15110d;border-top:1px solid var(--line);z-index:6;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;background:none;color:var(--dim);padding:9px 2px 10px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--acc)}
+.disp{background:#120e0a;border-radius:12px;padding:12px;text-align:right;margin-bottom:10px;min-height:96px}
+.disp .ex{color:var(--dim);font-size:18px;min-height:24px;word-break:break-all}
+.disp .res{font-size:38px;font-weight:700;word-break:break-all}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.keys button{font-size:22px;padding:16px 0}
+.keys .op{background:#3d2f20;color:var(--acc)}
+.keys .eq{background:var(--acc);color:#1b1208}
+.hist{font-size:14px;color:var(--dim);margin-top:10px}
+.hist div{padding:6px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
+.hist b{color:var(--txt)}
+textarea{min-height:240px;resize:vertical;line-height:1.5}
+.item{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.item .hd{display:flex;gap:10px;align-items:center}
+.item .ic{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+.item .t{flex:1}
+.item .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .t small{color:var(--dim);font-size:12px}
+.item .body{display:none;margin-top:10px;white-space:pre-wrap;font-size:14px}
+.item.open .body{display:block}
+.ic.zinken{background:#5a3e22}.ic.calc{background:#3c4a2a}.ic.note{background:#2e4a5a}
+.pcard{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--proj);border-radius:12px;padding:12px;margin-bottom:10px}
+.pcard .hd{display:flex;align-items:center;gap:10px}
+.pcard .hd .t{flex:1}
+.pcard .hd b{font-size:16px}
+.pcard small{color:var(--dim);font-size:12px;display:block}
+.pcard .body{display:none;margin-top:10px}
+.pcard.open .body{display:block}
+.pre{white-space:pre-wrap;font-size:14px;background:var(--card2);border-radius:10px;padding:8px 10px;color:var(--txt);max-height:180px;overflow:auto}
+.empty{color:var(--dim);text-align:center;padding:24px 10px}
+#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#f3ebe0;color:#1b1208;padding:10px 16px;border-radius:20px;font-weight:600;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:20;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+.newproj{display:none;padding:8px 12px 0}
+.newproj.on{display:flex}
+.set{margin-bottom:16px}
+.set .lbl{font-weight:700;margin-bottom:4px}
+.set .sub{font-size:12px;color:var(--dim);margin-bottom:8px}
 </style>
 </head>
 <body>
-<header>
-  <div style="flex:1">
-    <div class="lbl">Aktives Projekt</div>
-    <select id="projSel"></select>
-  </div>
-  <button id="projAdd" style="margin-top:16px">＋</button>
+<header id="hdr">
+  <select id="projSel" style="flex:1"></select>
+  <button class="icon-btn" id="setBtn" title="Einstellungen">⚙️</button>
 </header>
-<div class="row newproj" id="newProjRow" style="padding:0 12px">
-  <input id="newProjName" placeholder="Projektname (z.B. Schublade Kommode)">
-  <button class="pri" style="flex:none" id="newProjOk">OK</button>
+<div class="row newproj" id="newProjRow">
+  <input id="newProjName" placeholder="Name des neuen Projekts">
+  <button class="pri" style="flex:none" id="newProjOk">Anlegen</button>
 </div>
 
 <main>
@@ -131,23 +144,29 @@ details.anr summary{font-weight:700;color:var(--acc);padding:6px 0;font-size:15p
   <div class="card">
     <div class="tname" id="tName"></div>
     <div class="grid2">
-      <div><label class="f">Brettbreite (mm)</label><input id="zB" type="number" inputmode="decimal" placeholder="z.B. 180"></div>
+      <div><label class="f" id="lblB">Brettbreite</label><input id="zB" type="text" inputmode="decimal"></div>
       <div><label class="f" id="lblN">Anzahl Schwalben</label>
         <div class="nrow"><input id="zN" type="number" inputmode="numeric" placeholder="auto"><button id="btnSuggest" title="Anzahl vorschlagen">💡</button></div></div>
-      <div><label class="f" id="lblDA">Dicke Schwalbenbrett</label><input id="zDA" type="number" inputmode="decimal" placeholder="z.B. 18"></div>
-      <div><label class="f" id="lblDB">Dicke Zinkenbrett</label><input id="zDB" type="number" inputmode="decimal" placeholder="= wie links"></div>
+      <div><label class="f" id="lblDA">Dicke Schwalbenbrett</label><input id="zDA" type="text" inputmode="decimal"></div>
+      <div><label class="f" id="lblDB">Dicke Zinkenbrett</label><input id="zDB" type="text" inputmode="decimal" placeholder="= wie links"></div>
     </div>
-    <div id="woodRow" style="margin-top:10px">
-      <div class="seg" id="woodSeg">
-        <button data-w="hart" class="on">Hartholz 1:8</button>
-        <button data-w="weich">Weichholz 1:6</button>
+    <div id="angRow" style="margin-top:12px">
+      <label class="f">Winkel</label>
+      <div class="seg" id="angSeg">
+        <button data-m="tpl" class="on" id="angTpl">✔ Schablone</button>
+        <button data-m="own">Anderer Winkel</button>
+      </div>
+      <div class="chipsK" id="angOwn" style="display:none">
+        <span style="color:var(--dim);font-size:14px">Neigung 1 :</span>
+        <button data-k="6">6</button><button data-k="7">7</button><button data-k="8">8</button>
+        <input id="zK" type="text" inputmode="decimal" placeholder="eig." style="width:70px;flex:none;padding:8px">
       </div>
     </div>
     <details class="more">
       <summary>Weitere Optionen</summary>
       <div class="grid2" style="margin-top:8px">
-        <div id="lapRow"><label class="f">Vorholz (mm)</label><input id="zLap" type="number" inputmode="decimal" placeholder="auto ≈ ¼ Dicke"></div>
-        <div><label class="f">Überstand (mm)</label><input id="zOver" type="number" inputmode="decimal" value="0.5"></div>
+        <div id="lapRow"><label class="f">Vorholz (mm)</label><input id="zLap" type="text" inputmode="decimal" placeholder="auto ≈ ¼ Dicke"></div>
+        <div><label class="f">Überstand (mm)</label><input id="zOver" type="text" inputmode="decimal"></div>
       </div>
     </details>
     <button class="pri" id="btnCalc" style="width:100%;margin-top:12px">Berechnen</button>
@@ -163,9 +182,8 @@ details.anr summary{font-weight:700;color:var(--acc);padding:6px 0;font-size:15p
   </div>
   <div class="keys" id="keys"></div>
   <div class="row" style="margin-top:10px">
-    <button id="cCopy">📋 Ergebnis kopieren</button>
+    <button id="cCopy">📋 Kopieren</button>
     <button id="cToNote">→ Notiz</button>
-    <button id="cSave">💾 Sichern</button>
   </div>
   <div class="hint" id="cHint"></div>
   <div class="hist" id="cHist"></div>
@@ -173,24 +191,37 @@ details.anr summary{font-weight:700;color:var(--acc);padding:6px 0;font-size:15p
 
 <!-- ===== NOTIZ ===== -->
 <section class="tab" id="t-note">
-  <h2>Tagesnotiz</h2>
-  <textarea id="note" placeholder="Maße zwischendurch notieren…&#10;z.B. Korpus 600 x 400 x 350"></textarea>
-  <div class="hint">🗑 Wird jeden Tag automatisch geleert. Wichtiges vorher sichern.</div>
-  <div style="margin-top:10px"><input id="noteTitle" placeholder="Titel (optional)"></div>
-  <div class="row" style="margin-top:8px">
-    <button class="pri" id="noteSave">💾 Maße sichern</button>
-    <button id="noteClear">Leeren</button>
-  </div>
+  <div id="noteBanner"></div>
+  <textarea id="note"></textarea>
+  <div id="noteActions"></div>
+  <div id="projItems"></div>
 </section>
 
-<!-- ===== GESPEICHERT ===== -->
-<section class="tab" id="t-saved">
-  <h2>Gespeichert</h2>
-  <input id="search" placeholder="🔎 Suchen…" style="margin-bottom:8px">
-  <div class="chips" id="chips"></div>
-  <div id="list"></div>
-  <h3>Projekte verwalten</h3>
+<!-- ===== PROJEKTE ===== -->
+<section class="tab" id="t-proj">
+  <h2>Projekte</h2>
+  <input id="search" placeholder="🔎 In Projekten suchen…" style="margin-bottom:10px">
+  <button class="pri" id="projNew" style="width:100%;margin-bottom:12px">＋ Neues Projekt</button>
   <div id="projList"></div>
+</section>
+
+<!-- ===== EINSTELLUNGEN ===== -->
+<section class="tab" id="t-set">
+  <h2>Einstellungen</h2>
+  <div class="card">
+    <div class="set"><div class="lbl">Holzmaße eingeben in</div><div class="sub">Breite und Dicke im Zinkenrechner</div>
+      <div class="seg" data-set="inUnit"><button data-v="cm">cm</button><button data-v="mm">mm</button></div></div>
+    <div class="set"><div class="lbl">Ergebnisse anzeigen in</div><div class="sub">Anriss-Maße, Teilmaß, Längen</div>
+      <div class="seg" data-set="outUnit"><button data-v="mm">mm</button><button data-v="cm">cm</button></div></div>
+    <div class="set"><div class="lbl">Meine Schwalbenschwanz-Schablone</div><div class="sub">Gilt für alle Schwalbenschwanz- und Teufelszinken</div>
+      <div class="chipsK" data-set="tplK" style="margin-top:0"><span style="color:var(--dim);font-size:14px">1 :</span><button data-v="5">5</button><button data-v="6">6</button><button data-v="7">7</button><button data-v="8">8</button><button data-v="9">9</button></div>
+      <div class="hint" id="tplInfo"></div></div>
+    <div class="set"><div class="lbl">Aufteilung Schwalbenschwanz</div><div class="sub">Wie die Brettbreite auf der Mittellinie geteilt wird</div>
+      <div class="seg" data-set="ratio"><button data-v="1">Schwalben × 2 + 1</button><button data-v="2">Schwalben × 3 + 1</button></div>
+      <div class="hint">× 2 + 1: Schwalben und Zinken auf der Mittellinie gleich breit.<br>× 3 + 1: Schwalben doppelt so breit wie Zinken.</div></div>
+    <div class="set" style="margin-bottom:0"><div class="lbl">Überstand zum Verputzen (mm)</div><div class="sub">Wird bei durchgehenden Zinken auf die Länge gerechnet</div>
+      <input id="setOver" type="text" inputmode="decimal"></div>
+  </div>
 </section>
 </main>
 
@@ -198,63 +229,60 @@ details.anr summary{font-weight:700;color:var(--acc);padding:6px 0;font-size:15p
   <button data-t="zinken" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20V4h4l2 5h2l2-5h2l2 5h2l2-5v16z"/></svg>Zinken</button>
   <button data-t="calc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 11h2M14 11h2M8 15h2M14 15h2M8 19h2M14 19h2"/></svg>Rechner</button>
   <button data-t="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v12l-4 4H4z"/><path d="M16 20v-4h4M8 9h8M8 13h5"/></svg>Notiz</button>
-  <button data-t="saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Gespeichert</button>
+  <button data-t="proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h7l2 2h9v11H3z"/></svg>Projekte</button>
 </nav>
 <div id="toast"></div>
 
 <script>
+{
 //CALC-START
-/* ===================== Zinken-Berechnung (reine Funktionen) ===================== */
+/* ===================== Zinken-Berechnung (reine Funktionen, alles in mm) ===================== */
 var TYPES = {
-  offen:   {name:'Offen', full:'Schwalbenschwanz offen', sub:'durchgehende Zinkung', kind:'dt', ratio:2, lap:false, grp:'eu'},
-  halb:    {name:'Halbverdeckt', full:'Schwalbenschwanz halbverdeckt', sub:'z.B. Schubkastenfront', kind:'dt', ratio:2, lap:true, grp:'eu'},
+  offen:   {name:'Offen', full:'Schwalbenschwanz offen', sub:'durchgehende Zinkung', kind:'dt', lap:false, grp:'eu'},
+  halb:    {name:'Halbverdeckt', full:'Schwalbenschwanz halbverdeckt', sub:'z.B. Schubkastenfront', kind:'dt', lap:true, grp:'eu'},
   finger:  {name:'Fingerzinken', full:'Fingerzinken', sub:'gerade Zinken', kind:'fz', fac:1, grp:'eu'},
-  ari:     {name:'Ari-gumi', full:'Ari-gumi', sub:'jap. Schwalbenschwanz, schlanke Zinken 1:3', kind:'dt', ratio:3, lap:false, jp:true, grp:'jp'},
-  hako:    {name:'Hako-gumi', full:'Hako-gumi', sub:'jap. feine Fingerzinken', kind:'fz', fac:0.75, jp:true, grp:'jp'},
-  kakushi: {name:'Kakushi-ari', full:'Kakushi-ari', sub:'jap. verdeckt auf Gehrung', kind:'dt', ratio:2, lap:true, miter:true, jp:true, grp:'jp'},
-  teufel:  {name:'Teufelszinken', full:'Teufelszinken', sub:'Sonnenaufgang-Zinken: auf beiden Seiten Schwalben, diagonal (45°) gefügt', kind:'tz', fac:1.2, jp:true, grp:'jp'}
+  ari:     {name:'Ari-gumi', full:'Ari-gumi', sub:'jap. Schwalbenschwanz, schlanke Zinken (Schwalbe 3 Teile)', kind:'dt', ratio:3, lap:false, grp:'jp'},
+  hako:    {name:'Hako-gumi', full:'Hako-gumi', sub:'jap. feine Fingerzinken', kind:'fz', fac:0.75, grp:'jp'},
+  kakushi: {name:'Kakushi-ari', full:'Kakushi-ari', sub:'jap. verdeckt auf Gehrung', kind:'dt', lap:true, miter:true, grp:'jp'},
+  teufel:  {name:'Teufelszinken', full:'Teufelszinken', sub:'Sonnenaufgang-Zinken: auf beiden Seiten Schwalben, diagonal (45°) gefügt', kind:'tz', fac:1.2, grp:'jp'}
 };
-
 function r1(x){ return Math.round(x*10)/10; }
+function ratioOf(type, setRatio){ var t=TYPES[type]; return t.ratio || setRatio || 1; }
 
-/* Vorschlag Anzahl Schwalben bzw. Teile */
-function suggestCount(type, B, d){
+function suggestCount(type, B, d, setRatio){
   var t = TYPES[type];
   if(!(B>0) || !(d>0)) return null;
   if(t.kind==='dt'){
-    // Berufsschul-Regel: Schwalben = B / (1,5 · d), abrunden. Japanisch (1:3) schlanker -> B / (2 · d)
-    var n = Math.floor(B / ((t.ratio===3 ? 2 : 1.5) * d));
-    return Math.max(1, n);
-  } else {
-    // Finger-/Teufelszinken: B / Zielbreite, auf ungerade Zahl aufrunden
-    var target = d * t.fac;
-    var n2 = Math.ceil(B / target - 1e-9);
-    if(n2 % 2 === 0) n2++;
-    while(B / n2 > target + 1e-9) n2 += 2;
-    return Math.max(3, n2);
+    var ra = ratioOf(type, setRatio);
+    if(ra===1){ // Teilmaß ≈ Holzdicke, ungerade Teilezahl
+      var p = Math.round(B/d); if(p%2===0) p++; return Math.max(1,(p-1)/2);
+    }
+    return Math.max(1, Math.floor(B / ((ra===3 ? 2 : 1.5) * d)));
   }
+  var target = d * t.fac;
+  var n2 = Math.ceil(B / target - 1e-9);
+  if(n2 % 2 === 0) n2++;
+  while(B / n2 > target + 1e-9) n2 += 2;
+  return Math.max(3, n2);
 }
 
 function calcZinken(o){
-  // o: {type,B,dA,dB,n,wood,lap,over}
+  // o: {type,B,dA,dB,n,k,lap,over,ratio}  – alle Längen in mm
   var t = TYPES[o.type];
-  var B = +o.B, dA = +o.dA, dB = +(o.dB || o.dA), over = +(o.over||0);
+  var B=+o.B, dA=+o.dA, dB=+(o.dB||o.dA), over=+(o.over||0), k=+o.k||8;
   var res = {type:o.type, t:t, B:B, dA:dA, dB:dB, warn:[], input:o};
   if(!(B>0) || !(dA>0) || !(dB>0)) { res.err = 'Bitte Breite und Dicke eingeben.'; return res; }
-  var n = +o.n || suggestCount(o.type, B, dA);
+  var n = +o.n || suggestCount(o.type, B, dA, o.ratio);
   res.n = n;
-
   if(t.kind==='dt'){
-    var k = o.wood==='weich' ? 6 : 8;
-    if(t.ratio===3) k = o.wood==='weich' ? 6 : 7;
+    var ra = ratioOf(o.type, o.ratio);
     var lap = 0;
     if(t.lap){ lap = (+o.lap>0) ? +o.lap : Math.max(3, Math.round(dB/4)); }
     if(lap >= dB){ res.err = 'Vorholz muss kleiner als die Dicke des Zinkenbretts sein.'; return res; }
-    var L = dB - lap;                 // Schwalbenlänge
-    var parts = n*t.ratio + (n+1);    // Teile an der Mittellinie
-    var T = B / parts, S = t.ratio * T;
-    var off = L / k;                  // Breitenänderung pro Flanke über L
-    res.k=k; res.L=L; res.lap=lap; res.T=T; res.S=S; res.off=off; res.ang=Math.atan(1/k)*180/Math.PI; res.parts=parts;
+    var L = dB - lap, parts = n*(ra+1) + 1, T = B/parts, S = ra*T, off = L/k;
+    res.k=k; res.ratio=ra; res.L=L; res.lap=lap; res.T=T; res.S=S; res.off=off; res.ang=Math.atan(1/k)*180/Math.PI; res.parts=parts;
+    res.formula = n+' × '+(ra+1)+' + 1 = '+parts;
+    res.formulaTxt = 'Schwalben × '+(ra+1)+' + 1';
     res.zinkenLen = t.lap ? dA : dA + over;
     res.schwLen = t.lap ? L : L + over;
     res.sWide=S+off; res.sNarrow=S-off; res.zWide=T+off; res.zNarrow=T-off; res.rWide=T+off/2; res.rNarrow=T-off/2;
@@ -262,60 +290,48 @@ function calcZinken(o){
     for(var i=0;i<n;i++){ x+=T; pos.push(x); x+=S; pos.push(x); }
     pos.push(B);
     res.posMid = pos;
-    // Hirnende Schwalbenbrett: Schwalben breit; Grundlinie: Schwalben schmal
     var end=[0], base=[0];
     for(var j=1;j<pos.length-1;j++){
-      var leftOfS = (j%2===1);
+      var leftOfS=(j%2===1);
       end.push(leftOfS ? pos[j]-off/2 : pos[j]+off/2);
       base.push(leftOfS ? pos[j]+off/2 : pos[j]-off/2);
     }
     end.push(B); base.push(B);
     res.posEnd=end; res.posBase=base;
+    // Teilstriche (jedes Teil einzeln) auf der Mittellinie
+    var tp=[]; for(var u=0;u<=parts;u++) tp.push(u*T); res.ticks=tp;
     if(res.zNarrow < 3) res.warn.push('Zinken an der schmalsten Stelle nur '+r1(res.zNarrow)+' mm – weniger Schwalben wählen.');
     if(res.sNarrow < 4) res.warn.push('Schwalben sehr schmal ('+r1(res.sNarrow)+' mm) – weniger Schwalben wählen.');
-    res.tiles = [['Schwalben', n], ['Zinken', n+1], ['Teilung', r1(T),'mm'], ['Neigung','1:'+k, res.ang.toFixed(1)+'°']];
-    res.widths = [['Schwalbe', S, res.sWide, res.sNarrow], ['Zinken', T, res.zNarrow, res.zWide], ['Randzinken', T, res.rNarrow, res.rWide]];
-    res.lens = [['Schwalbenlänge', res.schwLen], ['Zinkenlänge', res.zinkenLen], ['Mittellinie bei', L/2]];
-    if(t.lap) res.lens.push(['Vorholz', lap]);
-    res.extra = t.miter ? ['Beide Bretter an der Außenkante auf 45° Gehrung, Vorholz bleibt stehen – von außen ist nichts zu sehen.'] : [];
   } else if(t.kind==='fz'){
     if(n<2){ res.err='Mindestens 2 Teile.'; return res; }
-    var b = B / n;
-    res.b=b; res.fA=Math.ceil(n/2); res.fB=Math.floor(n/2);
-    res.lenA = dB + over; res.lenB = dA + over;
+    var b=B/n;
+    res.b=b; res.T=b; res.parts=n; res.fA=Math.ceil(n/2); res.fB=Math.floor(n/2);
+    res.lenA=dB+over; res.lenB=dA+over;
     var p=[]; for(var q=0;q<=n;q++) p.push(q*b);
-    res.posMid=p;
+    res.posMid=p; res.ticks=p;
+    res.formula = String(n);
+    res.formulaTxt = '';
     if(b > dA*1.6) res.warn.push('Finger breiter als 1,6 × Holzdicke – mehr Teile wählen.');
     if(b < 4) res.warn.push('Finger nur '+r1(b)+' mm breit – weniger Teile wählen.');
-    if(n%2===0) res.warn.push('Gerade Anzahl: Brett A und B sehen an den Kanten unterschiedlich aus. Üblich ist eine ungerade Zahl.');
-    res.tiles = [['Teile gesamt', n], ['Finger A / B', res.fA+' / '+res.fB], ['Fingerbreite', r1(b),'mm'], ['Fingerlänge', r1(res.lenA),'mm']];
-    res.lens = [['Fingerlänge Brett A', res.lenA], ['Fingerlänge Brett B', res.lenB]];
-    res.extra=[];
-  } else { // Teufelszinken
+    if(n%2===0) res.warn.push('Gerade Anzahl: die beiden Kanten sehen unterschiedlich aus. Üblich ist eine ungerade Zahl.');
+  } else {
     if(n<3){ res.err='Mindestens 3 Teile.'; return res; }
-    var k2 = o.wood==='weich' ? 6 : 8;
-    var bt = B / n, e = dA / k2;
-    res.k=k2; res.b=bt; res.e=e; res.ang=Math.atan(1/k2)*180/Math.PI;
+    var bt=B/n, e=dA/k;
+    res.k=k; res.b=bt; res.T=bt; res.e=e; res.ang=Math.atan(1/k)*180/Math.PI; res.parts=n;
     res.fA=Math.ceil(n/2); res.fB=Math.floor(n/2);
-    res.lenA = dB + over; res.lenB = dA + over;
-    var pt=[]; for(var u=0;u<=n;u++) pt.push(u*bt);
-    res.posMid=pt;
-    // Grundlinie: auf Fläche A werden die A-Finger schmaler (Schwalbe), auf Fläche B die B-Finger
-    function shifted(owner){ var a=[0]; for(var j=1;j<n;j++){ var rightIsOwner = ((j%2===0)===(owner==='A')); a.push(pt[j] + (rightIsOwner ? e : -e)); } a.push(B); return a; }
-    res.baseA = shifted('A'); res.baseB = shifted('B');
+    res.lenA=dB+over; res.lenB=dA+over;
+    var pt=[]; for(var w=0;w<=n;w++) pt.push(w*bt);
+    res.posMid=pt; res.ticks=pt;
+    function shifted(owner){ var a=[0]; for(var j=1;j<n;j++){ var rightIsOwner=((j%2===0)===(owner==='A')); a.push(pt[j]+(rightIsOwner?e:-e)); } a.push(B); return a; }
+    res.baseA=shifted('A'); res.baseB=shifted('B');
+    res.formula = String(n);
+    res.formulaTxt = '';
     if(Math.abs(dA-dB)>0.01) res.warn.push('Für Teufelszinken beide Bretter gleich dick machen – sonst klappt das diagonale Zusammenschieben nicht.');
     if(bt-2*e < 4) res.warn.push('Finger an der Grundlinie nur '+r1(bt-2*e)+' mm – weniger Teile wählen.');
-    res.tiles = [['Teile gesamt', n], ['Finger A / B', res.fA+' / '+res.fB], ['Teilung außen', r1(bt),'mm'], ['Neigung','1:'+k2, res.ang.toFixed(1)+'°']];
-    res.widths = [['Finger A (Fläche A)', bt, bt, bt-2*e], ['Finger B (Fläche A)', bt, bt, bt+2*e], ['Randfinger', bt, bt, bt-e]];
-    res.lens = [['Fingerlänge Brett A', res.lenA], ['Fingerlänge Brett B', res.lenB]];
-    res.extra = ['An der Außenkante sind alle Teile gleich breit ('+r1(bt)+' mm).',
-      'Flanken auf beiden Flächen mit der Schmiege 1:'+k2+' anreißen – auf Fläche B gegenläufig.',
-      'Die Flanken laufen im Hirnholz diagonal (45°). Zusammenschieben ebenfalls diagonal unter 45°.'];
   }
   return res;
 }
 
-/* Taschenrechner-Auswertung (nur Zahlen & Operatoren) */
 function evalExpr(s){
   var e = String(s).replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/,/g,'.');
   e = e.replace(/(\d+(?:\.\d+)?)%/g,'($1/100)');
@@ -328,113 +344,150 @@ function evalExpr(s){
 }
 //CALC-END
 
-/* ===================== Speicher ===================== */
+/* ===================== Grundlagen ===================== */
 var LS = {
   get:function(k,d){ try{ var v=localStorage.getItem(k); return v==null?d:JSON.parse(v);}catch(e){return d;} },
   set:function(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
 };
+function $(id){ return document.getElementById(id); }
 function today(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function fmtDate(ts){ var d=new Date(ts); return d.toLocaleDateString('de-DE')+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); }
-function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 function num(x){ return String(x).replace('.',','); }
-function $(id){ return document.getElementById(id); }
+function toast(msg){ var t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove('on');},2000); }
+function copyText(txt){
+  try{ if(window.Android && Android.copy){ Android.copy(txt); toast('Kopiert: '+txt.slice(0,40)); return; } }catch(e){}
+  if(navigator.clipboard){ navigator.clipboard.writeText(txt).then(function(){toast('Kopiert');},function(){fallbackCopy(txt);}); } else fallbackCopy(txt);
+}
+function fallbackCopy(txt){ var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); toast('Kopiert');}catch(e){toast('Kopieren nicht möglich');} ta.remove(); }
 
+/* ===================== Einstellungen ===================== */
+var SET = Object.assign({inUnit:'cm', outUnit:'mm', tplK:8, ratio:1, over:0.5}, LS.get('zr_settings',{}));
+function saveSet(){ LS.set('zr_settings', SET); }
+function inF(){ return SET.inUnit==='cm' ? 10 : 1; }          // Eingabe -> mm
+function U(){ return SET.outUnit; }
+function L(mmv){ // Länge formatiert in Ausgabe-Einheit (ohne Einheit)
+  if(SET.outUnit==='cm') return num(Math.round(mmv*10)/100);
+  return num(r1(mmv));
+}
+function LU(mmv){ return L(mmv)+' '+U(); }
+function renderSettings(){
+  document.querySelectorAll('[data-set]').forEach(function(g){
+    var key=g.dataset.set;
+    g.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', String(SET[key])===b.dataset.v); });
+  });
+  $('setOver').value = SET.over;
+  $('tplInfo').textContent = 'Schablone 1:'+SET.tplK+' = '+(Math.atan(1/SET.tplK)*180/Math.PI).toFixed(1)+'°';
+  var u=SET.inUnit;
+  $('lblB').textContent='Brettbreite ('+u+')';
+  $('zB').placeholder = u==='cm' ? 'z.B. 18' : 'z.B. 180';
+  $('zDA').placeholder = u==='cm' ? 'z.B. 1,8' : 'z.B. 18';
+  if(!$('zOver').value) $('zOver').placeholder=String(SET.over);
+  $('angTpl').textContent='✔ Schablone 1:'+SET.tplK;
+  renderTypes();
+}
+document.querySelectorAll('[data-set]').forEach(function(g){
+  g.onclick=function(e){ var b=e.target.closest('button[data-v]'); if(!b) return;
+    var key=g.dataset.set, old=SET[key], v=b.dataset.v;
+    SET[key] = (key==='tplK'||key==='ratio') ? +v : v;
+    if(key==='inUnit' && old!==v){ // vorhandene Eingaben umrechnen
+      var f = v==='cm' ? 0.1 : 10;
+      ['zB','zDA','zDB'].forEach(function(id){ var x=parseFloat(String($(id).value).replace(',','.')); if(x>0) $(id).value = Math.round(x*f*100)/100; });
+    }
+    saveSet(); renderSettings(); if(zState.last) doCalc(true); };
+});
+$('setOver').oninput=function(){ var v=parseFloat(this.value.replace(',','.')); if(v>=0){ SET.over=v; saveSet(); } };
+
+/* ===================== Projekte / Speicher ===================== */
 var state = {
   projects: LS.get('zr_projects', []),
   active: LS.get('zr_active', ''),
-  saved: LS.get('zr_saved', [])
+  saved: LS.get('zr_saved', []),
+  pnotes: LS.get('zr_pnotes', {})
 };
-function persist(){ LS.set('zr_projects',state.projects); LS.set('zr_active',state.active); LS.set('zr_saved',state.saved); }
-
-function toast(msg){ var t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove('on');},1800); }
-function copyText(txt){
-  try{ if(window.Android && Android.copy){ Android.copy(txt); toast('Kopiert: '+txt); return; } }catch(e){}
-  if(navigator.clipboard){ navigator.clipboard.writeText(txt).then(function(){toast('Kopiert: '+txt);},function(){fallbackCopy(txt);}); }
-  else fallbackCopy(txt);
-}
-function fallbackCopy(txt){ var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); toast('Kopiert: '+txt);}catch(e){toast('Kopieren nicht möglich');} ta.remove(); }
-
+if(state.active && state.projects.indexOf(state.active)<0) state.active='';
+function persist(){ LS.set('zr_projects',state.projects); LS.set('zr_active',state.active); LS.set('zr_saved',state.saved); LS.set('zr_pnotes',state.pnotes); }
 function addSaved(entry){
-  entry.id = Date.now()+'-'+Math.random().toString(36).slice(2,6);
-  entry.ts = Date.now();
-  if(entry.project===undefined) entry.project = state.active || '';
-  state.saved.unshift(entry); persist(); renderList();
+  entry.id=Date.now()+'-'+Math.random().toString(36).slice(2,6); entry.ts=Date.now();
+  entry.project=state.active;
+  state.saved.unshift(entry); persist();
 }
+function itemsOf(p){ return state.saved.filter(function(e){ return e.project===p; }); }
 
-/* ===================== Projekte ===================== */
-function renderProjects(){
-  var s=$('projSel'); var h='<option value="">— kein Projekt —</option>';
-  state.projects.forEach(function(p){ h+='<option'+(p===state.active?' selected':'')+'>'+esc(p)+'</option>'; });
+function renderHeader(){
+  var s=$('projSel'), h='<option value="">📅 Tagesnotiz (ohne Projekt)</option>';
+  state.projects.forEach(function(p){ h+='<option value="'+esc(p)+'">📁 '+esc(p)+'</option>'; });
+  h+='<option value="__new">＋ Neues Projekt…</option>';
   s.innerHTML=h; s.value=state.active;
-  var pl=''; state.projects.forEach(function(p,i){
-    var c=state.saved.filter(function(e){return e.project===p;}).length;
-    pl+='<div class="item"><div class="hd"><div class="t"><b>📁 '+esc(p)+'</b><small>'+c+' Einträge</small></div><button class="small" data-delproj="'+i+'">Löschen</button></div></div>';
-  });
-  $('projList').innerHTML = pl || '<div class="hint">Noch keine Projekte. Oben mit ＋ anlegen.</div>';
+  $('hdr').classList.toggle('proj', !!state.active);
 }
-$('projSel').onchange=function(){ state.active=this.value; persist(); updateCalcHint(); toast(state.active?'Projekt: '+state.active:'Kein Projekt aktiv'); };
-$('projAdd').onclick=function(){ $('newProjRow').classList.toggle('on'); $('newProjName').focus(); };
+function setActive(p){ state.active=p; persist(); renderHeader(); renderNote(); updateCalcHint(); renderProj(); }
+$('projSel').onchange=function(){
+  if(this.value==='__new'){ this.value=state.active; openNewProj(); return; }
+  setActive(this.value);
+  toast(state.active ? '📁 Projekt: '+state.active+' – alles wird dauerhaft gespeichert' : '📅 Tagesmodus – nichts wird dauerhaft gespeichert');
+};
+function openNewProj(){ $('newProjRow').classList.add('on'); $('newProjName').focus(); }
 $('newProjOk').onclick=function(){
   var n=$('newProjName').value.trim(); if(!n) return;
-  if(state.projects.indexOf(n)<0) state.projects.push(n);
-  state.active=n; persist(); $('newProjName').value=''; $('newProjRow').classList.remove('on');
-  renderProjects(); renderList(); updateCalcHint(); toast('Projekt aktiv: '+n);
+  if(state.projects.indexOf(n)<0) state.projects.unshift(n);
+  $('newProjName').value=''; $('newProjRow').classList.remove('on');
+  setActive(n); toast('📁 Projekt angelegt: '+n);
 };
 $('newProjName').onkeydown=function(e){ if(e.key==='Enter') $('newProjOk').click(); };
-$('projList').onclick=function(e){
-  var b=e.target.closest('[data-delproj]'); if(!b) return;
-  if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='Sicher? Einträge bleiben'; setTimeout(function(){ if(b.isConnected){b.dataset.arm='';b.textContent='Löschen';} },3000); return; }
-  var p=state.projects[+b.dataset.delproj];
-  state.projects.splice(+b.dataset.delproj,1);
-  state.saved.forEach(function(x){ if(x.project===p) x.project=''; });
-  if(state.active===p) state.active='';
-  persist(); renderProjects(); renderList(); updateCalcHint();
-};
+$('projNew').onclick=openNewProj;
 
 /* ===================== Navigation ===================== */
-$('nav').onclick=function(e){
-  var b=e.target.closest('button'); if(!b) return;
-  document.querySelectorAll('nav button').forEach(function(x){x.classList.toggle('on',x===b);});
-  document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x.id==='t-'+b.dataset.t);});
-  if(b.dataset.t==='saved') renderList();
-  if(b.dataset.t==='note') checkNoteDay();
+function showTab(t){
+  document.querySelectorAll('nav button').forEach(function(x){x.classList.toggle('on',x.dataset.t===t);});
+  document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x.id==='t-'+t);});
+  if(t==='note') renderNote();
+  if(t==='proj') renderProj();
   window.scrollTo(0,0);
-};
+}
+$('nav').onclick=function(e){ var b=e.target.closest('button'); if(b) showTab(b.dataset.t); };
+$('setBtn').onclick=function(){ showTab($('t-set').classList.contains('on') ? 'zinken' : 'set'); };
 
 /* ===================== Zinken UI ===================== */
-var zState = { type:'offen', wood:'hart', last:null };
+var zState = { type:'offen', angMode:'tpl', ownK:6, last:null };
 var COL = {aF:'#e8c48c', aE:'#d4a866', aS:'#b98f55', bF:'#a8683a', bE:'#8d5229', bS:'#6e3f1f', line:'rgba(0,0,0,.35)'};
-
-/* Mini-Icons: gleiche Zeichnung wie das Ergebnis, nur klein */
 var ICON_N = {offen:3, halb:3, finger:5, ari:3, hako:7, kakushi:3, teufel:5};
-function iconSVG(k){
-  var r = calcZinken({type:k, B:100, dA:14, dB:14, n:ICON_N[k], wood:'weich', over:0, lap:4});
-  return drawCorner(r, true);
-}
-
+function iconSVG(k){ return drawCorner(calcZinken({type:k, B:100, dA:14, dB:14, n:ICON_N[k], k:6, over:0, lap:4, ratio:1}), true); }
+var iconCache={};
 function renderTypes(){
   var eu='', jp='';
   Object.keys(TYPES).forEach(function(k){ var t=TYPES[k];
-    var h='<div class="type'+(k===zState.type?' sel':'')+'" data-k="'+k+'">'+iconSVG(k)+'<b>'+t.name+'</b></div>';
+    if(!iconCache[k]) iconCache[k]=iconSVG(k);
+    var h='<div class="type'+(k===zState.type?' sel':'')+'" data-k="'+k+'">'+iconCache[k]+'<b>'+t.name+'</b></div>';
     if(t.grp==='eu') eu+=h; else jp+=h; });
   $('typesEU').innerHTML=eu; $('typesJP').innerHTML=jp;
-  var t=TYPES[zState.type];
+  var t=TYPES[zState.type], u=SET.inUnit;
   $('tName').innerHTML = esc(t.full)+'<small>'+esc(t.sub)+'</small>';
   $('lblN').textContent = t.kind==='dt' ? 'Anzahl Schwalben' : 'Anzahl Teile';
-  $('lblDA').textContent = t.kind==='dt' ? 'Dicke Schwalbenbrett' : 'Dicke Brett A';
-  $('lblDB').textContent = t.kind==='dt' ? 'Dicke Zinkenbrett' : 'Dicke Brett B';
-  $('woodRow').style.display = t.kind==='fz' ? 'none' : '';
+  $('lblDA').textContent = (t.kind==='dt' ? 'Dicke Schwalbenbrett' : 'Dicke Brett A')+' ('+u+')';
+  $('lblDB').textContent = (t.kind==='dt' ? 'Dicke Zinkenbrett' : 'Dicke Brett B')+' ('+u+')';
+  $('angRow').style.display = t.kind==='fz' ? 'none' : '';
   $('lapRow').style.display = t.lap ? '' : 'none';
-  var hb=$('woodSeg').querySelectorAll('button');
-  hb[0].textContent = (t.ratio===3) ? 'Hartholz 1:7' : 'Hartholz 1:8';
 }
-function onTypeClick(e){ var d=e.target.closest('.type'); if(!d) return; zState.type=d.dataset.k; $('zN').value=''; renderTypes(); if(zState.last) doCalc(true); }
+function onTypeClick(e){ var d=e.target.closest('.type'); if(!d) return; zState.type=d.dataset.k; $('zN').value=''; zState.angMode='tpl'; renderAng(); renderTypes(); if(zState.last) doCalc(true); }
 $('typesEU').onclick=onTypeClick; $('typesJP').onclick=onTypeClick;
-$('woodSeg').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; zState.wood=b.dataset.w; this.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);}); if(zState.last) doCalc(true); };
+$('angSeg').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; zState.angMode=b.dataset.m; renderAng(); if(zState.last) doCalc(true); };
+$('angOwn').onclick=function(e){ var b=e.target.closest('button[data-k]'); if(!b) return; zState.ownK=+b.dataset.k; $('zK').value=''; renderAng(); if(zState.last) doCalc(true); };
+$('zK').oninput=function(){ var v=parseFloat(this.value.replace(',','.')); if(v>=2&&v<=20){ zState.ownK=v; renderAng(true); if(zState.last) doCalc(true);} };
+function renderAng(keepInput){
+  $('angSeg').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.m===zState.angMode); });
+  $('angOwn').style.display = zState.angMode==='own' ? 'flex' : 'none';
+  $('angOwn').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', +b.dataset.k===zState.ownK); });
+}
+function curK(){ return zState.angMode==='tpl' ? SET.tplK : zState.ownK; }
 function pf(id){ return parseFloat(String($(id).value).replace(',','.')); }
-function readZ(){ return {type:zState.type, B:pf('zB'), dA:pf('zDA'), dB:($('zDB').value?pf('zDB'):pf('zDA')), n:parseInt($('zN').value,10)||0, wood:zState.wood, lap:pf('zLap')||0, over:pf('zOver')||0}; }
+function readZ(){
+  var f=inF(), dA=pf('zDA')*f, dB=$('zDB').value ? pf('zDB')*f : dA;
+  var ov=$('zOver').value!=='' ? pf('zOver') : SET.over;
+  return {type:zState.type, B:pf('zB')*f, dA:dA, dB:dB, n:parseInt($('zN').value,10)||0, k:curK(), lap:pf('zLap')||0, over:ov||0, ratio:SET.ratio};
+}
 $('btnSuggest').onclick=function(){
-  var o=readZ(); var n=suggestCount(o.type,o.B,o.dA);
+  var o=readZ(); var n=suggestCount(o.type,o.B,o.dA,SET.ratio);
   if(!n){ toast('Erst Breite + Dicke eingeben'); return; }
   $('zN').value=n; toast('Vorschlag: '+n+(TYPES[o.type].kind==='dt'?' Schwalben':' Teile'));
   doCalc();
@@ -446,170 +499,256 @@ function doCalc(quiet){
   var r=calcZinken(readZ());
   if(r.err){ if(!quiet) $('zRes').innerHTML='<div class="warn">'+r.err+'</div>'; return; }
   zState.last=r;
-  if(!$('zN').value) $('zN').placeholder='auto ('+r.n+')';
-  $('zRes').innerHTML=resultHTML(r)+'<div class="card"><div class="row"><input id="zTitle" placeholder="Titel (z.B. Schublade links)"><button class="pri" style="flex:none" id="zSave">💾 Sichern</button></div></div>';
+  $('zN').placeholder='auto ('+r.n+')';
+  var saveLbl = state.active ? '💾 In „'+esc(state.active)+'“ speichern' : '📅 In Tagesnotiz';
+  $('zRes').innerHTML=resultHTML(r)+'<div class="card"><input id="zTitle" placeholder="Titel (z.B. Schublade links)" style="margin-bottom:8px"><button class="pri" style="width:100%" id="zSave">'+saveLbl+'</button>'+(state.active?'':'<div class="hint">Tagesnotiz wird morgen geleert. Für dauerhaft oben ein Projekt wählen.</div>')+'</div>';
   $('zSave').onclick=function(){
-    var title=$('zTitle').value.trim()||(r.t.full+' '+num(r.B)+' mm');
-    addSaved({type:'zinken', title:title, text:summaryText(r), data:r.input});
-    toast('Zinken gespeichert'+(state.active?' → '+state.active:''));
+    var title=$('zTitle').value.trim()||(r.t.full+' '+LU(r.B));
+    if(state.active){ addSaved({type:'zinken', title:title, text:summaryText(r), data:r.input}); toast('💾 Gespeichert in '+state.active); }
+    else { appendDay('— '+title+' —\n'+summaryText(r)); toast('📅 In Tagesnotiz eingefügt'); }
   };
   if(!quiet) $('zRes').scrollIntoView({behavior:'smooth'});
 }
-function mm(v){ return num(r1(v)); }
 function summaryText(r){
-  var s=r.t.full+' · B '+num(r.B)+' mm · Dicke '+num(r.dA)+'/'+num(r.dB)+' mm\n';
-  r.tiles.forEach(function(x){ s+=x[0]+': '+num(x[1])+(x[2]&&x[2]!==undefined?' '+x[2]:'')+'\n'; });
-  if(r.widths) r.widths.forEach(function(w){ s+=w[0]+': Mitte '+mm(w[1])+' / Hirnende '+mm(w[2])+' / Grundlinie '+mm(w[3])+' mm\n'; });
-  r.lens.forEach(function(l){ s+=l[0]+': '+mm(l[1])+' mm\n'; });
-  s+='Teilung: '+r.posMid.map(mm).join(' | ');
+  var s=r.t.full+' · Breite '+LU(r.B)+' · Dicke '+LU(r.dA)+' / '+LU(r.dB)+'\n';
+  if(r.k) s+='Winkel 1:'+r.k+(r.k===SET.tplK?' (Schablone)':' (anderer Winkel)')+'\n';
+  s+='Aufteilung: '+r.formula+' Teile · Teilmaß '+LU(r.T)+'\n';
+  if(r.t.kind==='dt') s+='Schwalbenlänge '+LU(r.schwLen)+' · Zinkenlänge '+LU(r.zinkenLen)+' · Mittellinie '+LU(r.L/2)+'\n';
+  else s+='Länge A '+LU(r.lenA)+' · Länge B '+LU(r.lenB)+'\n';
+  s+='Teilstriche: '+r.ticks.map(L).join(' | ')+' '+U();
   return s;
 }
+
+/* ---- Ergebnis ---- */
 function resultHTML(r){
-  var h='<div class="card">';
+  var t=r.t, h='';
   r.warn.forEach(function(w){ h+='<div class="warn">⚠️ '+w+'</div>'; });
-  h+='<div class="tiles">'+r.tiles.map(function(x){ return '<div class="tile"><span>'+x[0]+'</span><b>'+num(x[1])+(x[2]?' <small>'+x[2]+'</small>':'')+'</b></div>'; }).join('')+'</div>';
-  h+='<div class="zoomwrap" onclick="this.classList.toggle(\'zoom\')">'+drawCorner(r,false)+'</div>';
-  h+='<div class="legend"><span>🔍 Antippen = Zoom</span><span><i style="background:'+COL.aF+'"></i>'+(r.t.kind==='dt'?'Schwalbenbrett':'Brett A')+'</span><span><i style="background:'+COL.bF+'"></i>'+(r.t.kind==='dt'?'Zinkenbrett':'Brett B')+'</span><span>schraffiert = Hirnholz</span></div>';
-  h+='</div>';
 
-  h+='<div class="card"><h3 style="margin-top:0">Längen</h3><table class="m">'+r.lens.map(function(l){return '<tr><td>'+l[0]+'</td><td class="hl">'+mm(l[1])+' mm</td></tr>';}).join('')+'</table>';
-  if(r.widths){
-    var tz = r.t.kind==='tz';
-    h+='<h3>Breiten (mm)</h3><table class="m"><tr><th></th>'+(tz?'<th>Außenkante</th><th>Grundlinie</th>':'<th>Mitte</th><th>Hirnende</th><th>Grundl.</th>')+'</tr>'+
-      r.widths.map(function(w){ return '<tr><td>'+w[0]+'</td><td class="hl">'+mm(w[1])+'</td>'+(tz?'':'<td>'+mm(w[2])+'</td>')+'<td>'+mm(w[3])+'</td></tr>'; }).join('')+'</table>';
+  // 1) Winkel klar
+  if(r.k){
+    if(r.k===SET.tplK) h+='<div class="banner ok"><b>✔ Schwalbenschwanz-Winkel</b><br>Deine Schablone 1:'+r.k+' verwenden.</div>';
+    else h+='<div class="banner warn"><b>⚠ Anderer Winkel: 1:'+num(r.k)+' ('+num(r.ang.toFixed(1))+'°)</b><br>Deine Schablone (1:'+SET.tplK+') passt hier nicht. So reißt du den Winkel an:'+angleHelpSVG(r.k)+'</div>';
   }
-  var tips=[];
-  if(r.k) tips.push('Schmiege auf 1:'+r.k+' = '+r.ang.toFixed(1)+'° stellen.');
-  tips=tips.concat(r.extra||[]);
-  tips.push('Riss stehen lassen, im Abfall sägen.');
-  h+='<h3>Hinweise</h3><ul class="steps">'+tips.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul></div>';
 
-  // Anriss-Tabelle
-  h+='<div class="card"><details class="anr"><summary>Anriss-Maße von links</summary><table class="m"><tr><th>#</th>';
-  var cols, rows=[];
+  // 2) Aufteilung groß
+  h+='<div class="aufteil"><span>Aufteilung'+(t.kind==='dt'?' ('+r.formulaTxt+')':'')+'</span><div class="f1">'+r.formula+' Teile</div>'+
+     '<div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>'+
+     '<span style="margin-top:4px">'+(t.kind==='dt'?'auf der Mittellinie abtragen':'an der Kante abtragen')+' · Breite '+LU(r.B)+' ÷ '+r.parts+'</span></div>';
+
+  // 3) Längen
+  var tl = t.kind==='dt'
+    ? [[t.lap?'Schwalbenlänge':'Grundlinie Schwalbenbrett', r.schwLen],[t.lap?'Zinkenlänge':'Grundlinie Zinkenbrett', r.zinkenLen],['Mittellinie (v. Hirnende)', r.L/2]]
+    : [['Grundlinie Brett A', r.lenA],['Grundlinie Brett B', r.lenB],[t.kind==='tz'?'Teilmaß außen':'Fingerbreite', r.T]];
+  h+='<div class="card"><div class="tiles">'+tl.map(function(x){return '<div class="tile"><span>'+x[0]+'</span><b>'+L(x[1])+' <small>'+U()+'</small></b></div>';}).join('')+'</div></div>';
+
+  // 4) Anriss-Plan
+  h+='<div class="card"><h3 style="margin-top:0">Anriss-Plan '+(t.kind==='dt'?'Schwalbenbrett':'Brett A')+'</h3><div class="planwrap">'+drawPlan(r)+'</div>'+
+     '<div class="legend"><span><i style="background:'+COL.aF+'"></i>'+(t.kind==='dt'?'Schwalbe':'Finger A')+' (bleibt)</span><span><i style="background:#5a3a22"></i>Abfall ✕</span><span>⟷ wischen</span></div></div>';
+
+  // 5) Schritte
+  h+='<div class="card"><h3 style="margin-top:0">So reißt du an</h3><ol class="steps">'+steps(r).map(function(x){return '<li>'+x+'</li>';}).join('')+'</ol></div>';
+
+  // 6) 3D
+  h+='<div class="card"><h3 style="margin-top:0">So sieht es fertig aus</h3><div class="zoomwrap" onclick="this.classList.toggle(\'zoom\')">'+drawCorner(r,false)+'</div>'+
+     '<div class="legend"><span><i style="background:'+COL.aF+'"></i>'+(t.kind==='dt'?'Schwalbenbrett':'Brett A')+'</span><span><i style="background:'+COL.bF+'"></i>'+(t.kind==='dt'?'Zinkenbrett':'Brett B')+'</span><span>schraffiert = Hirnholz</span><span>🔍 antippen</span></div></div>';
+
+  // 7) Tabelle
+  h+='<div class="card"><details class="anr"><summary>Alle Maße als Tabelle</summary>'+tableHTML(r)+'</details></div>';
+  return h;
+}
+function steps(r){
+  var t=r.t, k=r.k, tpl = k ? (k===SET.tplK ? 'Schablone 1:'+k : 'Schmiege auf 1:'+num(k)+' (siehe oben)') : '';
+  if(t.kind==='dt'){
+    var s=[];
+    s.push('Streichmaß auf <b>'+LU(r.schwLen)+'</b> → Grundlinie am Schwalbenbrett rundum anreißen.');
+    s.push('Mittellinie bei <b>'+LU(r.L/2)+'</b> vom Hirnende anreißen.');
+    s.push('Auf der Mittellinie <b>'+r.parts+' Teile à '+LU(r.T)+'</b> abtragen (Maße im Plan, von links).');
+    s.push('An jedem Strich die <b>'+tpl+'</b> anlegen. Schwalben werden zum Hirnende <b>breiter</b>. Randzinken nur innen schräg.');
+    s.push('Risse aufs Hirnholz überwinkeln, Abfall mit ✕ markieren.');
+    s.push('Schwalben sägen (Riss stehen lassen), Abfall ausstemmen.');
+    if(t.lap){
+      s.push('Zinkenbrett: Vorholz <b>'+LU(r.lap)+'</b> von außen stehen lassen, Tiefe im Hirnholz <b>'+LU(r.L)+'</b>.');
+      s.push('Zinkenbrett innen: Grundlinie auf <b>'+LU(r.zinkenLen)+'</b>.');
+    } else s.push('Zinkenbrett: Grundlinie auf <b>'+LU(r.zinkenLen)+'</b>, Schwalben darauf übertragen.');
+    if(t.miter) s.push('Beide Außenkanten auf <b>45° Gehrung</b> – von außen ist nichts zu sehen.');
+    return s;
+  }
+  if(t.kind==='fz') return [
+    'Grundlinie Brett A auf <b>'+LU(r.lenA)+'</b>, Brett B auf <b>'+LU(r.lenB)+'</b> anreißen.',
+    'Von links <b>'+r.n+' Teile à '+LU(r.b)+'</b> abtragen (Maße im Plan).',
+    'Mit dem Winkel überwinkeln. Brett A: Teile 2, 4, 6 … sind Abfall ✕. Brett B: Teile 1, 3, 5 … sind Abfall.',
+    'Im Abfall sägen, ausstemmen, zusammenstecken.'];
+  return [
+    'Beide Bretter <b>gleich dick</b>. Grundlinie Brett A auf <b>'+LU(r.lenA)+'</b>, Brett B auf <b>'+LU(r.lenB)+'</b>.',
+    'An der Außenkante (Hirnende) <b>'+r.n+' Teile à '+LU(r.b)+'</b> abtragen.',
+    'Fläche A: <b>'+tpl+'</b> an jedem Strich anlegen, Finger A werden zur Grundlinie <b>schmaler</b> (Schwalbe).',
+    'Fläche B: genauso, aber <b>gegenläufig</b> – dort werden die Finger von B zur Grundlinie schmaler.',
+    'Hirnholz: Schräge ebenfalls mit der <b>'+tpl+'</b> quer über die Dicke anreißen und die Risse beider Flächen verbinden.',
+    'Teile <b>diagonal (45°)</b> ineinanderschieben.'];
+}
+function tableHTML(r){
+  var h='<table class="m"><tr><th>#</th>', cols, rows=[];
   if(r.t.kind==='dt'){ cols=['Mittellinie','Hirnende','Grundlinie']; for(var i=1;i<r.posMid.length-1;i++) rows.push([r.posMid[i],r.posEnd[i],r.posBase[i]]); }
   else if(r.t.kind==='tz'){ cols=['Außenkante','Grundl. A','Grundl. B']; for(var j=1;j<r.posMid.length-1;j++) rows.push([r.posMid[j],r.baseA[j],r.baseB[j]]); }
   else { cols=['Strich']; for(var q=1;q<r.posMid.length-1;q++) rows.push([r.posMid[q]]); }
   h+=cols.map(function(c){return '<th>'+c+'</th>';}).join('')+'</tr>';
-  h+=rows.map(function(rw,ix){ return '<tr><td>'+(ix+1)+'</td>'+rw.map(function(v,ci){return '<td'+(ci===0?' class="hl"':'')+'>'+mm(v)+'</td>';}).join('')+'</tr>'; }).join('');
-  h+='</table><div class="hint">Alle Maße in mm, gemessen von der linken Brettkante.</div></details></div>';
+  h+=rows.map(function(rw,ix){ return '<tr><td>'+(ix+1)+'</td>'+rw.map(function(v,ci){return '<td'+(ci===0?' class="hl"':'')+'>'+L(v)+'</td>';}).join('')+'</tr>'; }).join('');
+  h+='</table><div class="hint">Maße in '+U()+' von der linken Kante.</div>';
+  if(r.t.kind==='dt'){
+    h+='<table class="m" style="margin-top:10px"><tr><th></th><th>Mitte</th><th>Hirnende</th><th>Grundl.</th></tr>'+
+      [['Schwalbe',r.S,r.sWide,r.sNarrow],['Zinken',r.T,r.zNarrow,r.zWide],['Randzinken',r.T,r.rNarrow,r.rWide]].map(function(w){return '<tr><td>'+w[0]+'</td><td class="hl">'+L(w[1])+'</td><td>'+L(w[2])+'</td><td>'+L(w[3])+'</td></tr>';}).join('')+'</table>';
+  }
   return h;
 }
 
-/* ---- 3D-Eckansicht (Schrägbild) ----
-   Koordinaten: w = Breite (nach rechts), v = Länge Brett A (nach unten), d = Tiefe (nach hinten)
-   Brett A steht vorne (Fläche d=0), Brett B liegt oben und läuft nach hinten. */
+/* ---- Grafik: Winkel anreißen (Schmiege einstellen) ---- */
+function angleHelpSVG(k){
+  var W=320, H=230, ax=70, ay=46, ld=150, lw=ld/k, by=ay+ld, ex=ax+lw*(175/ld), ey=ay+175;
+  var down=num(r1(k*10)), deg=num((Math.atan(1/k)*180/Math.PI).toFixed(1));
+  var g='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;margin-top:8px;background:#1f1913;border-radius:10px">';
+  g+='<rect x="10" y="'+ay+'" width="'+(W-20)+'" height="'+(H-ay-8)+'" fill="#e8c48c"/>';
+  g+='<text x="12" y="'+(ay-26)+'" font-size="11" fill="#b8a68f">Kante (Hirnende)</text>';
+  g+='<rect x="'+(ax-30)+'" y="'+(ay-12)+'" width="60" height="11" rx="3" fill="#6b4325"/>';
+  g+='<line x1="'+ax+'" y1="'+ay+'" x2="'+ax+'" y2="'+by+'" stroke="#1b1208" stroke-dasharray="5 4" stroke-width="1.5"/>';
+  g+='<line x1="'+ax+'" y1="'+by+'" x2="'+(ax+lw)+'" y2="'+by+'" stroke="#1b1208" stroke-dasharray="5 4" stroke-width="1.5"/>';
+  g+='<line x1="'+ax+'" y1="'+ay+'" x2="'+ex.toFixed(1)+'" y2="'+ey+'" stroke="#c03020" stroke-width="3.5"/>';
+  g+='<circle cx="'+ax+'" cy="'+ay+'" r="4" fill="#c03020"/>';
+  g+='<text x="'+(ax-6)+'" y="'+(ay+ld/2)+'" font-size="14" fill="#1b1208" text-anchor="end" font-weight="800">'+down+'</text>';
+  g+='<text x="'+(ax-6)+'" y="'+(ay+ld/2+15)+'" font-size="12" fill="#1b1208" text-anchor="end">mm</text>';
+  g+='<text x="'+(ax+lw/2)+'" y="'+(by+18)+'" font-size="13" fill="#1b1208" text-anchor="middle" font-weight="800">10 mm</text>';
+  var tx=122, ty=ay+26, lines=[['1.',' Anschlag an die Kante'],['2.',' senkrecht '+down+' mm'],['3.',' 10 mm zur Seite'],['4.',' mit Startpunkt verbinden'],['→',' Schmiege-Blatt anlegen']];
+  lines.forEach(function(l,i){ g+='<text x="'+tx+'" y="'+(ty+i*22)+'" font-size="12" fill="#1b1208"><tspan font-weight="800">'+l[0]+'</tspan>'+l[1]+'</text>'; });
+  g+='<text x="'+tx+'" y="'+(ty+5*22+8)+'" font-size="12" fill="#5a3e22">oder '+deg+'° (Winkelmesser)</text>';
+  return g+'</svg>';
+}
+/* ---- Grafik: Anriss-Plan (groß, scrollbar) ---- */
+function drawPlan(r){
+  var t=r.t, B=r.B, px=Math.max(3.4, 330/B), pad=26, W=Math.round(B*px+pad*2);
+  var Lmm = t.kind==='dt' ? r.L : r.lenA;
+  var Lh = Math.max(Lmm*px, 110), str = Lh/(Lmm*px);
+  var top=86, y0=top, y1=top+Lh, H=y1+70;
+  function X(v){ return (pad+v*px).toFixed(1); }
+  var g='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" xmlns="http://www.w3.org/2000/svg">';
+  g+='<defs><pattern id="pl" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="rgba(0,0,0,.35)" stroke-width="2"/></pattern></defs>';
+  // Brett unterhalb der Grundlinie
+  g+='<rect x="'+X(0)+'" y="'+y1+'" width="'+(B*px).toFixed(1)+'" height="40" fill="'+COL.aF+'" opacity=".55"/>';
+  var segs=[]; // {pts:[[x,y]..], keep:bool, label}
+  if(t.kind==='dt'){
+    var p=r.posMid, e=r.off*px/2*1; // halbe Breitenänderung pro Flanke an den Enden
+    for(var i=0;i<p.length-1;i++){
+      var a=p[i], b=p[i+1], isS=(i%2===1);
+      var aT=r.posEnd[i], bT=r.posEnd[i+1], aB=r.posBase[i], bB=r.posBase[i+1];
+      segs.push({keep:isS, pts:[[X(aT),y0],[X(bT),y0],[X(bB),y1],[X(aB),y1]], cx:(a+b)/2, lab:isS?('S'+((i+1)/2)):''});
+    }
+  } else if(t.kind==='fz'){
+    for(var f=0;f<r.n;f++){ var a2=r.posMid[f], b2=r.posMid[f+1]; segs.push({keep:f%2===0, pts:[[X(a2),y0],[X(b2),y0],[X(b2),y1],[X(a2),y1]], cx:(a2+b2)/2, lab:f%2===0?'A':''}); }
+  } else {
+    for(var f2=0;f2<r.n;f2++){ var a3=r.posMid[f2], b3=r.posMid[f2+1]; segs.push({keep:f2%2===0, pts:[[X(a3),y0],[X(b3),y0],[X(r.baseA[f2+1]),y1],[X(r.baseA[f2]),y1]], cx:(a3+b3)/2, lab:f2%2===0?'A':''}); }
+  }
+  segs.forEach(function(s){
+    var pts=s.pts.map(function(q){return q.join(',');}).join(' ');
+    if(s.keep) g+='<polygon points="'+pts+'" fill="'+COL.aF+'" stroke="#1b1208" stroke-width="1.5"/>';
+    else { g+='<polygon points="'+pts+'" fill="#5a3a22"/><polygon points="'+pts+'" fill="url(#pl)"/><polygon points="'+pts+'" fill="none" stroke="#1b1208" stroke-width="1.5"/>';
+      g+='<text x="'+X(s.cx)+'" y="'+(y1-8)+'" font-size="14" fill="#f3ebe0" text-anchor="middle" font-weight="700">✕</text>'; }
+    if(s.lab) g+='<text x="'+X(s.cx)+'" y="'+(y1-10)+'" font-size="13" fill="#1b1208" text-anchor="middle" font-weight="800">'+s.lab+'</text>';
+  });
+  // Referenzlinie (Mittellinie bei SS, sonst Kante)
+  var refY = t.kind==='dt' ? (y0+y1)/2 : y0;
+  if(t.kind==='dt') g+='<line x1="'+X(0)+'" y1="'+refY+'" x2="'+X(B)+'" y2="'+refY+'" stroke="#c03020" stroke-width="1.5" stroke-dasharray="6 4"/>';
+  // Teilstriche + Maße (alle Teile)
+  r.ticks.forEach(function(v,ix){
+    var x=X(v);
+    g+='<line x1="'+x+'" y1="'+(refY-7)+'" x2="'+x+'" y2="'+(refY+7)+'" stroke="#c03020" stroke-width="2"/>';
+    g+='<line x1="'+x+'" y1="'+(top-6)+'" x2="'+x+'" y2="'+(refY-7)+'" stroke="rgba(243,235,224,.25)" stroke-width="1"/>';
+    g+='<text transform="translate('+x+','+(top-10)+') rotate(-60)" font-size="12" fill="#f3ebe0" font-weight="'+(ix===0||ix===r.ticks.length-1?'400':'700')+'">'+L(v)+'</text>';
+  });
+  // Teilnummern
+  for(var n=0;n<r.ticks.length-1;n++){ var cx=(r.ticks[n]+r.ticks[n+1])/2; g+='<text x="'+X(cx)+'" y="'+(refY+ (t.kind==='dt'?20:24))+'" font-size="10" fill="#1b1208" text-anchor="middle" opacity=".7">'+(n+1)+'</text>'; }
+  // Beschriftung Linien
+  g+='<text x="'+X(0)+'" y="'+(y1+56)+'" font-size="11" fill="#b8a68f">Grundlinie '+LU(t.kind==='dt'?r.schwLen:r.lenA)+(str>1.05?' · Höhe gestreckt':'')+'</text>';
+  if(t.kind==='dt') g+='<text x="'+X(B)+'" y="'+(y1+56)+'" font-size="11" fill="#c03020" text-anchor="end">– – Mittellinie: hier abtragen</text>';
+  else g+='<text x="'+X(B)+'" y="'+(y1+56)+'" font-size="11" fill="#c03020" text-anchor="end">Kante: hier abtragen</text>';
+  g+='<text x="'+X(0)+'" y="'+(y0-4+0)+'" font-size="0"></text>';
+  g+='</svg>';
+  return g;
+}
+
+/* ---- 3D-Eckansicht (Schrägbild) ---- */
 function drawCorner(r, mini){
   var W = mini ? 120 : 340, pad = mini ? 4 : 14;
   var tA=r.dA, tB=r.dB, B=r.B;
-  var LA = tB + Math.max(tB*1.6, B*0.22);   // sichtbare Länge Brett A
-  var LB = tA + Math.max(tA*2.2, B*0.3);    // sichtbare Tiefe Brett B
+  var LA = tB + Math.max(tB*1.6, B*0.22), LB = tA + Math.max(tA*2.2, B*0.3);
   var cx=0.5*Math.cos(Math.PI/6), cy=0.5*Math.sin(Math.PI/6);
   var s = (W-2*pad)/(B + LB*cx);
-  var labelH = mini?0:34;
-  var H = pad*2 + (LA + LB*cy)*s + labelH;
-  if(mini) H = Math.max(H, 40);
+  var H = pad*2 + (LA + LB*cy)*s + (mini?0:34);
   var top = pad + LB*cy*s;
   function P(w,v,d){ return [(pad+(w+d*cx)*s).toFixed(1),(top+(v-d*cy)*s).toFixed(1)]; }
-  function poly(pts,fill,extra){ return '<polygon points="'+pts.map(function(p){return p.join(',');}).join(' ')+'" fill="'+fill+'"'+(extra||'')+'/>'; }
-  function hatch(pts,id){ return poly(pts,'url(#'+id+')'); }
-  var uid = 'h'+Math.random().toString(36).slice(2,7);
+  function pts(a){ return a.map(function(p){return p.join(',');}).join(' '); }
+  function poly(a,fill){ return '<polygon points="'+pts(a)+'" fill="'+fill+'"/>'; }
+  var uid='h'+Math.random().toString(36).slice(2,7);
+  function hatch(a){ return poly(a,'url(#'+uid+')'); }
   var g='<svg class="'+(mini?'':'draw')+'" viewBox="0 0 '+W+' '+H.toFixed(0)+'" xmlns="http://www.w3.org/2000/svg">';
   g+='<defs><pattern id="'+uid+'" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke="rgba(0,0,0,.28)" stroke-width="1.2"/></pattern></defs>';
-  var t=r.t, lap = r.lap||0;
-
-  /* Wer belegt den Eckblock an der rechten Kante? */
-  var edgeOwner = 'B';
-  if(t.kind!=='dt') edgeOwner = ((r.n-1)%2===0) ? 'A' : 'B';
-
-  /* --- rechte Seitenfläche (w=B) --- */
-  var sideA=[P(B,tB,0),P(B,LA,0),P(B,LA,tA),P(B,tB,tA)];
-  var sideB=[P(B,0,tA),P(B,0,LB),P(B,tB,LB),P(B,tB,tA)];
-  var sideC=[P(B,0,0),P(B,0,tA),P(B,tB,tA),P(B,tB,0)];
-  g+=poly(sideA,COL.aS)+poly(sideB,COL.bS)+poly(sideC, edgeOwner==='A'?COL.aS:COL.bS);
-  if(t.miter){ g+='<line x1="'+P(B,0,0)[0]+'" y1="'+P(B,0,0)[1]+'" x2="'+P(B,tB,tA)[0]+'" y2="'+P(B,tB,tA)[1]+'" stroke="#000" stroke-opacity=".5"/>';
-    g+=poly([P(B,0,0),P(B,tB,tA),P(B,tB,0)],COL.aS); }
-
-  /* --- Deckfläche Brett B (v=0) --- */
+  var t=r.t, lap=r.lap||0;
+  var edgeOwner = t.kind==='dt' ? 'B' : (((r.n-1)%2===0) ? 'A' : 'B');
+  g+=poly([P(B,tB,0),P(B,LA,0),P(B,LA,tA),P(B,tB,tA)],COL.aS)+poly([P(B,0,tA),P(B,0,LB),P(B,tB,LB),P(B,tB,tA)],COL.bS)+poly([P(B,0,0),P(B,0,tA),P(B,tB,tA),P(B,tB,0)], edgeOwner==='A'?COL.aS:COL.bS);
+  if(t.miter) g+=poly([P(B,0,0),P(B,tB,tA),P(B,tB,0)],COL.aS)+'<line x1="'+P(B,0,0)[0]+'" y1="'+P(B,0,0)[1]+'" x2="'+P(B,tB,tA)[0]+'" y2="'+P(B,tB,tA)[1]+'" stroke="#000" stroke-opacity=".5"/>';
   g+=poly([P(0,0,0),P(B,0,0),P(B,0,LB),P(0,0,LB)],COL.bF);
   if(!mini) for(var gl=1;gl<5;gl++){ var gw=B*gl/5; g+='<line x1="'+P(gw,0,tA+2)[0]+'" y1="'+P(gw,0,tA+2)[1]+'" x2="'+P(gw,0,LB)[0]+'" y2="'+P(gw,0,LB)[1]+'" stroke="rgba(0,0,0,.12)"/>'; }
-  /* Hirnholz von A auf der Deckfläche (nur offene Zinkungen) */
   if(t.kind==='dt' && !t.lap){
-    for(var i=1;i<r.posEnd.length-1;i+=2){ var a=r.posEnd[i], b=r.posEnd[i+1];
-      var q=[P(a,0,0),P(b,0,0),P(b,0,tA),P(a,0,tA)]; g+=poly(q,COL.aE)+hatch(q,uid); }
+    for(var i=1;i<r.posEnd.length-1;i+=2){ var q=[P(r.posEnd[i],0,0),P(r.posEnd[i+1],0,0),P(r.posEnd[i+1],0,tA),P(r.posEnd[i],0,tA)]; g+=poly(q,COL.aE)+hatch(q); }
   } else if(t.kind==='fz'){
-    for(var f=0;f<r.n;f+=2){ var q2=[P(r.posMid[f],0,0),P(r.posMid[f+1],0,0),P(r.posMid[f+1],0,tA),P(r.posMid[f],0,tA)]; g+=poly(q2,COL.aE)+hatch(q2,uid); }
+    for(var f=0;f<r.n;f+=2){ var q2=[P(r.posMid[f],0,0),P(r.posMid[f+1],0,0),P(r.posMid[f+1],0,tA),P(r.posMid[f],0,tA)]; g+=poly(q2,COL.aE)+hatch(q2); }
   } else if(t.kind==='tz'){
-    // Auf Fläche B sind die B-Finger Schwalben (Außenkante b, Grundlinie schmal) -> A-Hirnholz dazwischen wird breiter
-    for(var f2=0;f2<r.n;f2+=2){ var q3=[P(r.posMid[f2],0,0),P(r.posMid[f2+1],0,0),P(r.baseB[f2+1],0,tA),P(r.baseB[f2],0,tA)]; g+=poly(q3,COL.aE)+hatch(q3,uid); }
+    for(var f2=0;f2<r.n;f2+=2){ var q3=[P(r.posMid[f2],0,0),P(r.posMid[f2+1],0,0),P(r.baseB[f2+1],0,tA),P(r.baseB[f2],0,tA)]; g+=poly(q3,COL.aE)+hatch(q3); }
   }
-  if(t.miter && !mini){ g+='<line x1="'+P(0,0,0)[0]+'" y1="'+P(0,0,0)[1]+'" x2="'+P(B,0,0)[0]+'" y2="'+P(B,0,0)[1]+'" stroke="#000" stroke-opacity=".5"/>'; }
-
-  /* --- Vorderfläche (d=0) --- */
   g+=poly([P(0,0,0),P(B,0,0),P(B,LA,0),P(0,LA,0)],COL.aF);
   if(!mini) for(var gl2=1;gl2<6;gl2++){ var gv=B*gl2/6; g+='<line x1="'+P(gv,tB+2,0)[0]+'" y1="'+P(gv,tB+2,0)[1]+'" x2="'+P(gv,LA,0)[0]+'" y2="'+P(gv,LA,0)[1]+'" stroke="rgba(0,0,0,.08)"/>'; }
   if(t.kind==='dt'){
     if(t.miter){
-      // verdeckt: nur gestrichelt andeuten
-      for(var m=1;m<r.posEnd.length-1;m+=2){ var aa=r.posEnd[m], bb=r.posEnd[m+1], a2=r.posBase[m], b2=r.posBase[m+1];
-        g+='<polygon points="'+[P(aa,lap,0),P(bb,lap,0),P(b2,tB,0),P(a2,tB,0)].map(function(p){return p.join(',');}).join(' ')+'" fill="none" stroke="#6b4325" stroke-dasharray="3 2" stroke-width="'+(mini?0.6:1)+'"/>'; }
+      for(var m=1;m<r.posEnd.length-1;m+=2) g+='<polygon points="'+pts([P(r.posEnd[m],lap,0),P(r.posEnd[m+1],lap,0),P(r.posBase[m+1],tB,0),P(r.posBase[m],tB,0)])+'" fill="none" stroke="#6b4325" stroke-dasharray="3 2" stroke-width="'+(mini?0.6:1)+'"/>';
     } else {
-      if(lap){ var lq=[P(0,0,0),P(B,0,0),P(B,lap,0),P(0,lap,0)]; g+=poly(lq,COL.bE)+hatch(lq,uid); }
-      // Zinken (B-Hirnholz) zwischen den Schwalben: an der Hirnkante schmal, an der Grundlinie breit
-      for(var z=0;z<r.posEnd.length-1;z+=2){
-        var zq=[P(r.posEnd[z],lap,0),P(r.posEnd[z+1],lap,0),P(r.posBase[z+1],tB,0),P(r.posBase[z],tB,0)];
-        g+=poly(zq,COL.bE)+hatch(zq,uid);
-      }
+      if(lap){ var lq=[P(0,0,0),P(B,0,0),P(B,lap,0),P(0,lap,0)]; g+=poly(lq,COL.bE)+hatch(lq); }
+      for(var z=0;z<r.posEnd.length-1;z+=2){ var zq=[P(r.posEnd[z],lap,0),P(r.posEnd[z+1],lap,0),P(r.posBase[z+1],tB,0),P(r.posBase[z],tB,0)]; g+=poly(zq,COL.bE)+hatch(zq); }
     }
   } else if(t.kind==='fz'){
-    for(var f3=1;f3<r.n;f3+=2){ var q4=[P(r.posMid[f3],0,0),P(r.posMid[f3+1],0,0),P(r.posMid[f3+1],tB,0),P(r.posMid[f3],tB,0)]; g+=poly(q4,COL.bE)+hatch(q4,uid); }
+    for(var f3=1;f3<r.n;f3+=2){ var q4=[P(r.posMid[f3],0,0),P(r.posMid[f3+1],0,0),P(r.posMid[f3+1],tB,0),P(r.posMid[f3],tB,0)]; g+=poly(q4,COL.bE)+hatch(q4); }
   } else {
-    for(var f4=1;f4<r.n;f4+=2){ var q5=[P(r.posMid[f4],0,0),P(r.posMid[f4+1],0,0),P(r.baseA[f4+1],tB,0),P(r.baseA[f4],tB,0)]; g+=poly(q5,COL.bE)+hatch(q5,uid); }
+    for(var f4=1;f4<r.n;f4+=2){ var q5=[P(r.posMid[f4],0,0),P(r.posMid[f4+1],0,0),P(r.baseA[f4+1],tB,0),P(r.baseA[f4],tB,0)]; g+=poly(q5,COL.bE)+hatch(q5); }
   }
-  // Kanten
   var ol='fill="none" stroke="'+COL.line+'" stroke-width="'+(mini?0.6:1)+'"';
-  g+='<polygon points="'+[P(0,0,0),P(B,0,0),P(B,LA,0),P(0,LA,0)].map(function(p){return p.join(',');}).join(' ')+'" '+ol+'/>';
-  g+='<polygon points="'+[P(0,0,0),P(0,0,LB),P(B,0,LB),P(B,LA*0+0,LB)].map(function(p){return p.join(',');}).join(' ')+'" '+ol+'/>';
-  g+='<polyline points="'+[P(B,0,LB),P(B,tB,LB),P(B,tB,tA),P(B,LA,tA),P(B,LA,0)].map(function(p){return p.join(',');}).join(' ')+'" '+ol+'/>';
-
+  g+='<polygon points="'+pts([P(0,0,0),P(B,0,0),P(B,LA,0),P(0,LA,0)])+'" '+ol+'/>';
+  g+='<polygon points="'+pts([P(0,0,0),P(0,0,LB),P(B,0,LB),P(B,0,0)])+'" '+ol+'/>';
+  g+='<polyline points="'+pts([P(B,0,LB),P(B,tB,LB),P(B,tB,tA),P(B,LA,tA),P(B,LA,0)])+'" '+ol+'/>';
   if(!mini){
-    // Nummern der Schwalben / Finger von A
-    var nums='';
-    if(t.kind==='dt'){ var c=0; for(var k=1;k<r.posMid.length-1;k+=2){ c++; var cxm=(r.posMid[k]+r.posMid[k+1])/2; var pp=P(cxm,tB,0); nums+='<text x="'+pp[0]+'" y="'+(+pp[1]+13)+'" font-size="11" text-anchor="middle" fill="#5a3e22" font-weight="700">'+c+'</text>'; } }
-    g+=nums;
-    // Maßlinie Breite
-    var y = (top + LA*s + 16).toFixed(1), x1=pad, x2=(pad+B*s).toFixed(1);
+    if(t.kind==='dt'){ var c=0; for(var k=1;k<r.posMid.length-1;k+=2){ c++; var pp=P((r.posMid[k]+r.posMid[k+1])/2,tB,0); g+='<text x="'+pp[0]+'" y="'+(+pp[1]+13)+'" font-size="11" text-anchor="middle" fill="#5a3e22" font-weight="700">'+c+'</text>'; } }
+    var y=(top+LA*s+16).toFixed(1), x1=pad, x2=(pad+B*s).toFixed(1);
     g+='<line x1="'+x1+'" y1="'+y+'" x2="'+x2+'" y2="'+y+'" stroke="#b8a68f"/><line x1="'+x1+'" y1="'+(y-4)+'" x2="'+x1+'" y2="'+(+y+4)+'" stroke="#b8a68f"/><line x1="'+x2+'" y1="'+(y-4)+'" x2="'+x2+'" y2="'+(+y+4)+'" stroke="#b8a68f"/>';
-    g+='<text x="'+((pad+B*s/2).toFixed(1))+'" y="'+(+y+14)+'" font-size="12" fill="#f3ebe0" text-anchor="middle">'+num(r1(B))+' mm</text>';
+    g+='<text x="'+((pad+B*s/2).toFixed(1))+'" y="'+(+y+14)+'" font-size="12" fill="#f3ebe0" text-anchor="middle">'+LU(B)+'</text>';
   }
-  g+='</svg>';
-  return g;
+  return g+'</svg>';
 }
 
 /* ===================== Taschenrechner ===================== */
 var cState={ex:'',res:'0',hist:LS.get('zr_hist',[]),justEq:false};
 var KEYS=['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','(','0',',',')','√','π','x²','='];
-(function(){ var h=''; KEYS.forEach(function(k){ var cls=('÷×−+%√πx²()'.indexOf(k)>=0||k==='x²')?'op':(k==='='?'eq':''); h+='<button class="'+cls+'" data-k="'+k+'">'+k+'</button>'; }); $('keys').innerHTML=h; })();
-$('keys').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; press(b.dataset.k); };
+(function(){ var h=''; KEYS.forEach(function(k){ var cls=('÷×−+%√π()'.indexOf(k)>=0||k==='x²')?'op':(k==='='?'eq':''); h+='<button class="'+cls+'" data-k="'+k+'">'+k+'</button>'; }); $('keys').innerHTML=h; })();
+$('keys').onclick=function(e){ var b=e.target.closest('button'); if(b) press(b.dataset.k); };
 function press(k){
   if(k==='C'){ cState.ex=''; cState.res='0'; }
   else if(k==='⌫'){ cState.ex=cState.ex.slice(0,-1); }
   else if(k==='='){
     if(!cState.ex) return;
     try{
-      var v=evalExpr(cState.ex); var vs=num(v);
-      var line=cState.ex+' = '+vs;
+      var v=evalExpr(cState.ex), vs=num(v), line=cState.ex+' = '+vs;
       cState.res=vs; cState.hist.unshift(line); cState.hist=cState.hist.slice(0,30); LS.set('zr_hist',cState.hist);
-      if(state.active){ addSaved({type:'calc',title:line,text:line,project:state.active}); toast('→ gespeichert in '+state.active); }
+      if(state.active){ addSaved({type:'calc',title:line,text:line}); toast('💾 → '+state.active); }
       cState.ex=String(v).replace('.',','); cState.justEq=true; renderCalc(); return;
     }catch(err){ cState.res='Fehler'; }
   }
-  else if(k==='x²'){ if(!cState.ex) return; cState.ex='('+cState.ex+')*('+cState.ex+')'; try{ cState.res=num(evalExpr(cState.ex)); }catch(e){} }
-  else if(k==='√'){ cState.ex+='√('; }
-  else {
-    if(cState.justEq && /[0-9,π(√]/.test(k)) cState.ex='';
-    cState.ex+=k;
-  }
+  else if(k==='x²'){ if(!cState.ex) return; cState.ex='('+cState.ex+')*('+cState.ex+')'; }
+  else if(k==='√'){ if(cState.justEq) cState.ex=''; cState.ex+='√('; }
+  else { if(cState.justEq && /[0-9,π(]/.test(k)) cState.ex=''; cState.ex+=k; }
   cState.justEq=false;
   try{ if(cState.ex) cState.res=num(evalExpr(cState.ex)); }catch(e){}
   renderCalc();
@@ -622,69 +761,110 @@ function renderCalc(){
 $('cRes').onclick=function(){ copyText(cState.res); };
 $('cCopy').onclick=function(){ copyText(cState.res); };
 $('cHist').onclick=function(e){ var d=e.target.closest('[data-v]'); if(d) copyText(d.dataset.v); };
-$('cToNote').onclick=function(){ checkNoteDay(); var n=$('note'); n.value+=(n.value&&!n.value.endsWith('\n')?'\n':'')+(cState.hist[0]&&cState.justEq?cState.hist[0]:cState.res); saveNote(); toast('In Notiz eingefügt'); };
-$('cSave').onclick=function(){ var line=cState.hist[0]||cState.res; addSaved({type:'calc',title:line,text:line}); toast('Gesichert'+(state.active?' → '+state.active:'')); };
-function updateCalcHint(){ $('cHint').textContent = state.active ? '📁 Jede Rechnung mit „=“ wird automatisch in „'+state.active+'“ gespeichert. Ergebnis antippen = kopieren.' : 'Tipp: Projekt oben wählen → Rechnungen werden automatisch gespeichert. Ergebnis antippen = kopieren.'; }
-
-/* ===================== Notiz (täglich leer) ===================== */
-function checkNoteDay(){
-  var n=LS.get('zr_note',{date:today(),text:''});
-  if(n.date!==today()){ n={date:today(),text:''}; LS.set('zr_note',n); }
-  if($('note').value!==n.text && document.activeElement!==$('note')) $('note').value=n.text;
-}
-function saveNote(){ LS.set('zr_note',{date:today(),text:$('note').value}); }
-$('note').oninput=saveNote;
-$('noteSave').onclick=function(){
-  var t=$('note').value.trim(); if(!t){ toast('Notiz ist leer'); return; }
-  addSaved({type:'note', title:$('noteTitle').value.trim()||('Maße '+new Date().toLocaleDateString('de-DE')), text:t});
-  $('noteTitle').value=''; toast('Maße gesichert'+(state.active?' → '+state.active:''));
+$('cToNote').onclick=function(){
+  var line = (cState.justEq && cState.hist[0]) ? cState.hist[0] : cState.res;
+  if(state.active){ var t=state.pnotes[state.active]||''; state.pnotes[state.active]=t+(t&&!t.endsWith('\n')?'\n':'')+line; persist(); toast('→ Projekt-Notiz '+state.active); }
+  else { appendDay(line); toast('→ Tagesnotiz'); }
 };
-$('noteClear').onclick=function(){ var b=this; if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='Wirklich?'; setTimeout(function(){b.dataset.arm='';b.textContent='Leeren';},2500); return; } $('note').value=''; saveNote(); b.dataset.arm=''; b.textContent='Leeren'; };
-setInterval(checkNoteDay, 60000);
-document.addEventListener('visibilitychange',function(){ if(!document.hidden) checkNoteDay(); });
+function updateCalcHint(){ $('cHint').textContent = state.active ? '📁 '+state.active+': jede Rechnung mit „=“ wird dauerhaft im Projekt gespeichert. Ergebnis antippen = kopieren.' : '📅 Tagesmodus: Rechnungen werden nicht gespeichert. „→ Notiz“ schreibt in die Tagesnotiz. Ergebnis antippen = kopieren.'; }
 
-/* ===================== Gespeichert-Liste ===================== */
-var filt='__all';
-function renderList(){
-  renderProjects();
-  var chips=[['__all','Alle'],['__none','Ohne Projekt']].concat(state.projects.map(function(p){return [p,'📁 '+p];}));
-  chips=chips.concat([['__t:zinken','🪚 Zinken'],['__t:note','📝 Notizen'],['__t:calc','🧮 Rechnungen']]);
-  $('chips').innerHTML=chips.map(function(c){return '<button class="chip'+(c[0]===filt?' on':'')+'" data-f="'+esc(c[0])+'">'+esc(c[1])+'</button>';}).join('');
-  var q=($('search').value||'').toLowerCase();
-  var items=state.saved.filter(function(e){
-    if(filt==='__none' && e.project) return false;
-    if(filt.indexOf('__t:')===0 && e.type!==filt.slice(4)) return false;
-    if(filt.indexOf('__')!==0 && e.project!==filt) return false;
-    if(q && (e.title+' '+e.text+' '+e.project).toLowerCase().indexOf(q)<0) return false;
-    return true;
-  });
-  var ic={note:'📝',zinken:'🪚',calc:'🧮'};
-  $('list').innerHTML = items.length ? items.map(function(e){
-    return '<div class="item" data-id="'+e.id+'"><div class="hd"><div class="ic '+e.type+'">'+ic[e.type]+'</div><div class="t"><b>'+esc(e.title)+'</b><small>'+fmtDate(e.ts)+(e.project?' · 📁 '+esc(e.project):'')+'</small></div></div>'+
-      '<div class="body">'+esc(e.text)+'<div class="draww"></div><div class="row" style="margin-top:10px"><button class="small" data-a="copy">📋 Kopieren</button>'+(e.type==='zinken'?'<button class="small" data-a="open">Im Rechner öffnen</button>':'')+'<select class="small" data-a="move" style="padding:6px;font-size:13px"><option value="">Projekt…</option><option value="__none">— keins —</option>'+state.projects.map(function(p){return '<option>'+esc(p)+'</option>';}).join('')+'</select><button class="small" data-a="del">🗑</button></div></div></div>';
-  }).join('') : '<div class="empty">Noch nichts gespeichert.</div>';
+/* ===================== Notiz: Tag ODER Projekt ===================== */
+function dayNote(){ var n=LS.get('zr_note',{date:today(),text:''}); if(n.date!==today()){ n={date:today(),text:''}; LS.set('zr_note',n); } return n; }
+function appendDay(txt){ var n=dayNote(); n.text += (n.text&&!n.text.endsWith('\n')?'\n':'')+txt; LS.set('zr_note',n); if(!state.active) $('note').value=n.text; }
+function renderNote(){
+  var ta=$('note');
+  if(!state.active){
+    $('noteBanner').innerHTML='<div class="banner day"><b>📅 Tagesnotiz</b><br>Unabhängig von Projekten. Wird jeden Tag automatisch geleert.</div>';
+    if(document.activeElement!==ta) ta.value=dayNote().text;
+    ta.placeholder='Maße zwischendurch notieren…\nz.B. Korpus 60 x 40 x 35';
+    var opts=state.projects.map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+'</option>';}).join('');
+    $('noteActions').innerHTML='<div class="row" style="margin-top:8px"><select id="moveSel"><option value="">In Projekt übernehmen…</option>'+opts+'<option value="__new">＋ Neues Projekt</option></select><button style="flex:none" id="dayClear">Leeren</button></div><div class="hint">Übernommener Text wird dauerhaft in der Projekt-Notiz gespeichert.</div>';
+    $('moveSel').onchange=function(){
+      var p=this.value; if(!p) return;
+      if(p==='__new'){ this.value=''; openNewProj(); return; }
+      var txt=ta.value.trim(); if(!txt){ toast('Tagesnotiz ist leer'); this.value=''; return; }
+      var o=state.pnotes[p]||''; state.pnotes[p]=o+(o?'\n\n':'')+'— '+new Date().toLocaleDateString('de-DE')+' —\n'+txt; persist();
+      toast('📁 In „'+p+'“ übernommen'); this.value='';
+    };
+    $('dayClear').onclick=function(){ var b=this; if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='Wirklich?'; setTimeout(function(){ if(b.isConnected){b.dataset.arm='';b.textContent='Leeren';} },2500); return; } ta.value=''; LS.set('zr_note',{date:today(),text:''}); b.dataset.arm=''; b.textContent='Leeren'; };
+    $('projItems').innerHTML='';
+  } else {
+    var p=state.active;
+    $('noteBanner').innerHTML='<div class="banner proj"><b>📁 Projekt: '+esc(p)+'</b><br>Alles hier wird dauerhaft gespeichert. Zurück zur Tagesnotiz: oben „Tagesnotiz“ wählen.</div>';
+    if(document.activeElement!==ta) ta.value=state.pnotes[p]||'';
+    ta.placeholder='Maße und Notizen zum Projekt…';
+    $('noteActions').innerHTML='<div class="hint">✔ Wird automatisch gespeichert.</div>';
+    var items=itemsOf(p);
+    $('projItems').innerHTML='<h3>Im Projekt gespeichert ('+items.length+')</h3>'+(items.length?items.map(itemHTML).join(''):'<div class="empty">Noch keine Zinken oder Rechnungen. Im Zinkenrechner „Speichern“ tippen oder im Rechner „=“.</div>');
+  }
 }
-$('search').oninput=renderList;
-$('chips').onclick=function(e){ var c=e.target.closest('[data-f]'); if(!c) return; filt=c.dataset.f; renderList(); };
-$('list').onclick=function(e){
+$('note').oninput=function(){
+  if(state.active){ state.pnotes[state.active]=this.value; persist(); }
+  else LS.set('zr_note',{date:today(),text:this.value});
+};
+setInterval(function(){ if(!state.active && $('t-note').classList.contains('on')) renderNote(); }, 60000);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden && !state.active) renderNote(); });
+window.checkNoteDay=function(){ if(!state.active) renderNote(); };
+
+/* ===================== Einträge & Projekte-Liste ===================== */
+var ICN={note:'📝',zinken:'🪚',calc:'🧮'};
+function itemHTML(e){
+  return '<div class="item" data-id="'+e.id+'"><div class="hd"><div class="ic '+e.type+'">'+ICN[e.type]+'</div><div class="t"><b>'+esc(e.title)+'</b><small>'+fmtDate(e.ts)+'</small></div></div>'+
+    '<div class="body">'+esc(e.text)+'<div class="draww"></div><div class="row" style="margin-top:10px"><button class="small" data-a="copy">📋 Kopieren</button>'+(e.type==='zinken'?'<button class="small" data-a="open">Im Rechner öffnen</button>':'')+'<button class="small" data-a="del">🗑 Löschen</button></div></div></div>';
+}
+function onItemClick(e){
   var it=e.target.closest('.item'); if(!it) return;
   var en=state.saved.find(function(x){return x.id===it.dataset.id;}); if(!en) return;
   var a=e.target.closest('[data-a]');
   if(!a){ if(e.target.closest('.body')) return; it.classList.toggle('open');
-    if(it.classList.contains('open') && en.type==='zinken'){ var r=calcZinken(en.data); if(!r.err) it.querySelector('.draww').innerHTML='<div style="margin-top:8px">'+drawCorner(r,false)+'</div>'; }
+    if(it.classList.contains('open') && en.type==='zinken'){ var r=calcZinken(Object.assign({k:SET.tplK,ratio:SET.ratio},en.data)); if(!r.err) it.querySelector('.draww').innerHTML='<div style="margin-top:8px">'+drawCorner(r,false)+'</div>'; }
     return; }
-  var act=a.dataset.a;
-  if(act==='copy') copyText(en.text);
-  if(act==='del'){ if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Löschen?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑';} },2500); return; }
-    state.saved=state.saved.filter(function(x){return x.id!==en.id;}); persist(); renderList(); }
-  if(act==='open'){ var d=en.data; zState.type=d.type; zState.wood=d.wood||'hart'; $('zB').value=d.B; $('zDA').value=d.dA; $('zDB').value=d.dB; $('zN').value=d.n||''; $('zLap').value=d.lap||''; zState.last=null; $('zOver').value=d.over;
-    document.querySelectorAll('#woodSeg button').forEach(function(x){x.classList.toggle('on',x.dataset.w===zState.wood);});
-    renderTypes(); document.querySelector('nav button[data-t="zinken"]').click(); doCalc(); }
+  if(a.dataset.a==='copy') copyText(en.text);
+  if(a.dataset.a==='del'){ if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Sicher?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑 Löschen';} },2500); return; }
+    state.saved=state.saved.filter(function(x){return x.id!==en.id;}); persist(); renderNote(); renderProj(); }
+  if(a.dataset.a==='open'){
+    var d=en.data, f=inF(); zState.type=d.type;
+    $('zB').value=Math.round(d.B/f*100)/100; $('zDA').value=Math.round(d.dA/f*100)/100; $('zDB').value=Math.round(d.dB/f*100)/100;
+    $('zN').value=d.n||''; $('zLap').value=d.lap||''; $('zOver').value=d.over;
+    if(d.k && d.k!==SET.tplK){ zState.angMode='own'; zState.ownK=d.k; } else zState.angMode='tpl';
+    renderAng(); renderTypes(); showTab('zinken'); doCalc(); }
+}
+$('projItems').onclick=onItemClick;
+function renderProj(){
+  var q=($('search').value||'').toLowerCase(), h='';
+  var groups=state.projects.slice();
+  var orphans=itemsOf('');
+  groups.forEach(function(p,ix){
+    var items=itemsOf(p), note=state.pnotes[p]||'';
+    if(q && (p+' '+note+' '+items.map(function(e){return e.title+' '+e.text;}).join(' ')).toLowerCase().indexOf(q)<0) return;
+    var last=items.length?items[0].ts:0;
+    h+='<div class="pcard'+(p===state.active?' open':'')+'" data-p="'+esc(p)+'"><div class="hd"><div class="t"><b>📁 '+esc(p)+'</b><small>'+items.filter(function(e){return e.type==='zinken';}).length+' Zinken · '+items.filter(function(e){return e.type==='calc';}).length+' Rechnungen'+(note?' · Notiz':'')+(last?' · '+fmtDate(last):'')+'</small></div>'+
+      (p===state.active?'<span style="color:var(--proj);font-size:12px;font-weight:700">AKTIV</span>':'<button class="small" data-pa="act">Öffnen</button>')+'</div>'+
+      '<div class="body">'+(note?'<div class="pre">'+esc(note)+'</div>':'<div class="hint">Keine Notiz.</div>')+
+      '<div style="margin-top:8px">'+items.map(itemHTML).join('')+'</div>'+
+      '<div class="row" style="margin-top:8px"><button class="small" data-pa="copy">📋 Alles kopieren</button><button class="small" data-pa="del">🗑 Projekt löschen</button></div></div></div>';
+  });
+  if(orphans.length) h+='<div class="pcard" data-p=""><div class="hd"><div class="t"><b>Ältere Einträge ohne Projekt</b><small>'+orphans.length+' Einträge</small></div></div><div class="body">'+orphans.map(itemHTML).join('')+'</div></div>';
+  $('projList').innerHTML = h || '<div class="empty">Noch keine Projekte.<br>Oben „Neues Projekt“ antippen.</div>';
+}
+$('search').oninput=renderProj;
+$('projList').onclick=function(e){
+  var pc=e.target.closest('.pcard'); if(!pc) return;
+  if(e.target.closest('.item')){ onItemClick(e); return; }
+  var p=pc.dataset.p, a=e.target.closest('[data-pa]');
+  if(!a){ pc.classList.toggle('open'); return; }
+  if(a.dataset.pa==='act'){ setActive(p); showTab('note'); toast('📁 Projekt: '+p); }
+  if(a.dataset.pa==='copy'){ copyText('Projekt: '+p+'\n\n'+(state.pnotes[p]||'')+'\n\n'+itemsOf(p).map(function(x){return x.text;}).join('\n\n')); }
+  if(a.dataset.pa==='del'){
+    if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Mit allen Einträgen löschen?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑 Projekt löschen';} },3000); return; }
+    state.projects=state.projects.filter(function(x){return x!==p;}); state.saved=state.saved.filter(function(x){return x.project!==p;}); delete state.pnotes[p];
+    if(state.active===p) state.active=''; persist(); renderHeader(); renderProj(); updateCalcHint(); toast('Projekt gelöscht');
+  }
 };
-$('list').onchange=function(e){ var s=e.target.closest('[data-a="move"]'); if(!s||!s.value) return; var it=s.closest('.item'); var en=state.saved.find(function(x){return x.id===it.dataset.id;}); en.project = s.value==='__none'?'':s.value; persist(); renderList(); toast('Verschoben'); };
 
 /* ===================== Start ===================== */
-renderTypes(); renderProjects(); renderCalc(); updateCalcHint(); checkNoteDay(); renderList();
+renderHeader(); renderSettings(); renderAng(); renderCalc(); updateCalcHint(); renderNote();
+}
 </script>
 </body>
 </html>
