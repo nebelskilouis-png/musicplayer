@@ -120,6 +120,7 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 .set{margin-bottom:16px}
 .set .lbl{font-weight:700;margin-bottom:4px}
 .set .sub{font-size:12px;color:var(--dim);margin-bottom:8px}
+.chipA{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:20px;font-weight:700;font-size:14px}.chipA.ok{background:var(--okbg);border:1px solid var(--ok);color:#bfe8b4}.chipA.warn{background:#3d3214;border:1px solid var(--warn);color:#f5dc9a}
 </style>
 </head>
 <body>
@@ -501,7 +502,7 @@ function doCalc(quiet){
   zState.last=r;
   $('zN').placeholder='auto ('+r.n+')';
   var saveLbl = state.active ? '💾 In „'+esc(state.active)+'“ speichern' : '📅 In Tagesnotiz';
-  $('zRes').innerHTML=resultHTML(r)+'<div class="card"><input id="zTitle" placeholder="Titel (z.B. Schublade links)" style="margin-bottom:8px"><button class="pri" style="width:100%" id="zSave">'+saveLbl+'</button>'+(state.active?'':'<div class="hint">Tagesnotiz wird morgen geleert. Für dauerhaft oben ein Projekt wählen.</div>')+'</div>';
+  $('zRes').innerHTML=resultHTML(r)+'<div class="card"><input id="zTitle" placeholder="Titel (z.B. Schublade links)" style="margin-bottom:8px"><button class="pri" style="width:100%" id="zSave">'+saveLbl+'</button>'+'</div>';
   $('zSave').onclick=function(){
     var title=$('zTitle').value.trim()||(r.t.full+' '+LU(r.B));
     if(state.active){ addSaved({type:'zinken', title:title, text:summaryText(r), data:r.input}); toast('💾 Gespeichert in '+state.active); }
@@ -523,68 +524,26 @@ function summaryText(r){
 function resultHTML(r){
   var t=r.t, h='';
   r.warn.forEach(function(w){ h+='<div class="warn">⚠️ '+w+'</div>'; });
-
-  // 1) Winkel klar
+  // Aufteilung + Winkel
+  h+='<div class="aufteil"><div class="f1">'+r.formula+' Teile</div><div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>';
   if(r.k){
-    if(r.k===SET.tplK) h+='<div class="banner ok"><b>✔ Schwalbenschwanz-Winkel</b><br>Deine Schablone 1:'+r.k+' verwenden.</div>';
-    else h+='<div class="banner warn"><b>⚠ Anderer Winkel: 1:'+num(r.k)+' ('+num(r.ang.toFixed(1))+'°)</b><br>Deine Schablone (1:'+SET.tplK+') passt hier nicht. So reißt du den Winkel an:'+angleHelpSVG(r.k)+'</div>';
+    if(r.k===SET.tplK) h+='<div class="chipA ok">✔ Schablone 1:'+r.k+'</div>';
+    else h+='<div class="chipA warn">⚠ Anderer Winkel 1:'+num(r.k)+' · '+num(r.ang.toFixed(1))+'°</div>'+angleHelpSVG(r.k);
   }
-
-  // 2) Aufteilung groß
-  h+='<div class="aufteil"><span>Aufteilung'+(t.kind==='dt'?' ('+r.formulaTxt+')':'')+'</span><div class="f1">'+r.formula+' Teile</div>'+
-     '<div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>'+
-     '<span style="margin-top:4px">'+(t.kind==='dt'?'auf der Mittellinie abtragen':'an der Kante abtragen')+' · Breite '+LU(r.B)+' ÷ '+r.parts+'</span></div>';
-
-  // 3) Längen
+  h+='</div>';
+  // Längen
   var tl = t.kind==='dt'
-    ? [[t.lap?'Schwalbenlänge':'Grundlinie Schwalbenbrett', r.schwLen],[t.lap?'Zinkenlänge':'Grundlinie Zinkenbrett', r.zinkenLen],['Mittellinie (v. Hirnende)', r.L/2]]
-    : [['Grundlinie Brett A', r.lenA],['Grundlinie Brett B', r.lenB],[t.kind==='tz'?'Teilmaß außen':'Fingerbreite', r.T]];
-  h+='<div class="card"><div class="tiles">'+tl.map(function(x){return '<div class="tile"><span>'+x[0]+'</span><b>'+L(x[1])+' <small>'+U()+'</small></b></div>';}).join('')+'</div></div>';
-
-  // 4) Anriss-Plan
-  h+='<div class="card"><h3 style="margin-top:0">Anriss-Plan '+(t.kind==='dt'?'Schwalbenbrett':'Brett A')+'</h3><div class="planwrap">'+drawPlan(r)+'</div>'+
-     '<div class="legend"><span><i style="background:'+COL.aF+'"></i>'+(t.kind==='dt'?'Schwalbe':'Finger A')+' (bleibt)</span><span><i style="background:#5a3a22"></i>Abfall ✕</span><span>⟷ wischen</span></div></div>';
-
-  // 5) Schritte
-  h+='<div class="card"><h3 style="margin-top:0">So reißt du an</h3><ol class="steps">'+steps(r).map(function(x){return '<li>'+x+'</li>';}).join('')+'</ol></div>';
-
-  // 6) 3D
-  h+='<div class="card"><h3 style="margin-top:0">So sieht es fertig aus</h3><div class="zoomwrap" onclick="this.classList.toggle(\'zoom\')">'+drawCorner(r,false)+'</div>'+
-     '<div class="legend"><span><i style="background:'+COL.aF+'"></i>'+(t.kind==='dt'?'Schwalbenbrett':'Brett A')+'</span><span><i style="background:'+COL.bF+'"></i>'+(t.kind==='dt'?'Zinkenbrett':'Brett B')+'</span><span>schraffiert = Hirnholz</span><span>🔍 antippen</span></div></div>';
-
-  // 7) Tabelle
-  h+='<div class="card"><details class="anr"><summary>Alle Maße als Tabelle</summary>'+tableHTML(r)+'</details></div>';
+    ? [['Grundl. Schwalben', r.schwLen],['Grundl. Zinken', r.zinkenLen],['Mittellinie', r.L/2]]
+    : [['Grundlinie A', r.lenA],['Grundlinie B', r.lenB],['Teilmaß', r.T]];
+  if(t.lap) tl.push(['Vorholz', r.lap]);
+  h+='<div class="tiles" style="margin-bottom:12px;grid-template-columns:repeat('+tl.length+',minmax(0,1fr))">'+tl.map(function(x){return '<div class="tile"><span>'+x[0]+'</span><b>'+L(x[1])+' <small>'+U()+'</small></b></div>';}).join('')+'</div>';
+  // Anriss-Plan
+  h+='<div class="card"><div class="planwrap">'+drawPlan(r)+'</div></div>';
+  // 3D
+  h+='<div class="card"><div class="zoomwrap" onclick="this.classList.toggle(\'zoom\')">'+drawCorner(r,false)+'</div></div>';
+  // Tabelle
+  h+='<div class="card"><details class="anr"><summary>Maße als Tabelle</summary>'+tableHTML(r)+'</details></div>';
   return h;
-}
-function steps(r){
-  var t=r.t, k=r.k, tpl = k ? (k===SET.tplK ? 'Schablone 1:'+k : 'Schmiege auf 1:'+num(k)+' (siehe oben)') : '';
-  if(t.kind==='dt'){
-    var s=[];
-    s.push('Streichmaß auf <b>'+LU(r.schwLen)+'</b> → Grundlinie am Schwalbenbrett rundum anreißen.');
-    s.push('Mittellinie bei <b>'+LU(r.L/2)+'</b> vom Hirnende anreißen.');
-    s.push('Auf der Mittellinie <b>'+r.parts+' Teile à '+LU(r.T)+'</b> abtragen (Maße im Plan, von links).');
-    s.push('An jedem Strich die <b>'+tpl+'</b> anlegen. Schwalben werden zum Hirnende <b>breiter</b>. Randzinken nur innen schräg.');
-    s.push('Risse aufs Hirnholz überwinkeln, Abfall mit ✕ markieren.');
-    s.push('Schwalben sägen (Riss stehen lassen), Abfall ausstemmen.');
-    if(t.lap){
-      s.push('Zinkenbrett: Vorholz <b>'+LU(r.lap)+'</b> von außen stehen lassen, Tiefe im Hirnholz <b>'+LU(r.L)+'</b>.');
-      s.push('Zinkenbrett innen: Grundlinie auf <b>'+LU(r.zinkenLen)+'</b>.');
-    } else s.push('Zinkenbrett: Grundlinie auf <b>'+LU(r.zinkenLen)+'</b>, Schwalben darauf übertragen.');
-    if(t.miter) s.push('Beide Außenkanten auf <b>45° Gehrung</b> – von außen ist nichts zu sehen.');
-    return s;
-  }
-  if(t.kind==='fz') return [
-    'Grundlinie Brett A auf <b>'+LU(r.lenA)+'</b>, Brett B auf <b>'+LU(r.lenB)+'</b> anreißen.',
-    'Von links <b>'+r.n+' Teile à '+LU(r.b)+'</b> abtragen (Maße im Plan).',
-    'Mit dem Winkel überwinkeln. Brett A: Teile 2, 4, 6 … sind Abfall ✕. Brett B: Teile 1, 3, 5 … sind Abfall.',
-    'Im Abfall sägen, ausstemmen, zusammenstecken.'];
-  return [
-    'Beide Bretter <b>gleich dick</b>. Grundlinie Brett A auf <b>'+LU(r.lenA)+'</b>, Brett B auf <b>'+LU(r.lenB)+'</b>.',
-    'An der Außenkante (Hirnende) <b>'+r.n+' Teile à '+LU(r.b)+'</b> abtragen.',
-    'Fläche A: <b>'+tpl+'</b> an jedem Strich anlegen, Finger A werden zur Grundlinie <b>schmaler</b> (Schwalbe).',
-    'Fläche B: genauso, aber <b>gegenläufig</b> – dort werden die Finger von B zur Grundlinie schmaler.',
-    'Hirnholz: Schräge ebenfalls mit der <b>'+tpl+'</b> quer über die Dicke anreißen und die Risse beider Flächen verbinden.',
-    'Teile <b>diagonal (45°)</b> ineinanderschieben.'];
 }
 function tableHTML(r){
   var h='<table class="m"><tr><th>#</th>', cols, rows=[];
@@ -603,22 +562,38 @@ function tableHTML(r){
 
 /* ---- Grafik: Winkel anreißen (Schmiege einstellen) ---- */
 function angleHelpSVG(k){
-  var W=320, H=230, ax=70, ay=46, ld=150, lw=ld/k, by=ay+ld, ex=ax+lw*(175/ld), ey=ay+175;
-  var down=num(r1(k*10)), deg=num((Math.atan(1/k)*180/Math.PI).toFixed(1));
-  var g='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;margin-top:8px;background:#1f1913;border-radius:10px">';
-  g+='<rect x="10" y="'+ay+'" width="'+(W-20)+'" height="'+(H-ay-8)+'" fill="#e8c48c"/>';
-  g+='<text x="12" y="'+(ay-26)+'" font-size="11" fill="#b8a68f">Kante (Hirnende)</text>';
-  g+='<rect x="'+(ax-30)+'" y="'+(ay-12)+'" width="60" height="11" rx="3" fill="#6b4325"/>';
-  g+='<line x1="'+ax+'" y1="'+ay+'" x2="'+ax+'" y2="'+by+'" stroke="#1b1208" stroke-dasharray="5 4" stroke-width="1.5"/>';
-  g+='<line x1="'+ax+'" y1="'+by+'" x2="'+(ax+lw)+'" y2="'+by+'" stroke="#1b1208" stroke-dasharray="5 4" stroke-width="1.5"/>';
-  g+='<line x1="'+ax+'" y1="'+ay+'" x2="'+ex.toFixed(1)+'" y2="'+ey+'" stroke="#c03020" stroke-width="3.5"/>';
-  g+='<circle cx="'+ax+'" cy="'+ay+'" r="4" fill="#c03020"/>';
-  g+='<text x="'+(ax-6)+'" y="'+(ay+ld/2)+'" font-size="14" fill="#1b1208" text-anchor="end" font-weight="800">'+down+'</text>';
-  g+='<text x="'+(ax-6)+'" y="'+(ay+ld/2+15)+'" font-size="12" fill="#1b1208" text-anchor="end">mm</text>';
-  g+='<text x="'+(ax+lw/2)+'" y="'+(by+18)+'" font-size="13" fill="#1b1208" text-anchor="middle" font-weight="800">10 mm</text>';
-  var tx=122, ty=ay+26, lines=[['1.',' Anschlag an die Kante'],['2.',' senkrecht '+down+' mm'],['3.',' 10 mm zur Seite'],['4.',' mit Startpunkt verbinden'],['→',' Schmiege-Blatt anlegen']];
-  lines.forEach(function(l,i){ g+='<text x="'+tx+'" y="'+(ty+i*22)+'" font-size="12" fill="#1b1208"><tspan font-weight="800">'+l[0]+'</tspan>'+l[1]+'</text>'; });
-  g+='<text x="'+tx+'" y="'+(ty+5*22+8)+'" font-size="12" fill="#5a3e22">oder '+deg+'° (Winkelmesser)</text>';
+  // Technische Skizze: Kante, Maß senkrecht k·10, Maß waagerecht 10, Winkel
+  var W=300, H=200, ax=120, ay=24, ld=140, lw=ld/k, by=ay+ld, cx=ax+lw;
+  var deg=num((Math.atan(1/k)*180/Math.PI).toFixed(1)), ln='#1b1b1b';
+  var g='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;margin-top:10px;background:#f4efe6;border-radius:8px">';
+  g+='<defs><marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="'+ln+'"/></marker></defs>';
+  // Kante (Bezug)
+  g+='<line x1="30" y1="'+ay+'" x2="'+(W-30)+'" y2="'+ay+'" stroke="'+ln+'" stroke-width="2.5"/>';
+  g+='<path d="M30 '+ay+'l-6 -8M50 '+ay+'l-6 -8M70 '+ay+'l-6 -8M'+(W-70)+' '+ay+'l-6 -8M'+(W-50)+' '+ay+'l-6 -8M'+(W-30)+' '+ay+'l-6 -8" stroke="'+ln+'" stroke-width="1"/>';
+  // Konstruktion
+  g+='<line x1="'+ax+'" y1="'+ay+'" x2="'+ax+'" y2="'+by+'" stroke="'+ln+'" stroke-width="1" stroke-dasharray="8 3 2 3"/>';
+  g+='<line x1="'+ax+'" y1="'+by+'" x2="'+cx+'" y2="'+by+'" stroke="'+ln+'" stroke-width="1"/>';
+  g+='<path d="M'+ax+' '+(by-8)+'h8v8" fill="none" stroke="'+ln+'" stroke-width="1"/>';
+  // Schräge
+  g+='<line x1="'+ax+'" y1="'+ay+'" x2="'+(ax+lw*1.2).toFixed(1)+'" y2="'+(ay+ld*1.2)+'" stroke="#c03020" stroke-width="2.5"/>';
+  // Maß senkrecht
+  var mx=ax-34;
+  g+='<line x1="'+(ax-4)+'" y1="'+by+'" x2="'+(mx-6)+'" y2="'+by+'" stroke="'+ln+'" stroke-width=".8"/>';
+  g+='<line x1="'+mx+'" y1="'+ay+'" x2="'+mx+'" y2="'+by+'" stroke="'+ln+'" stroke-width="1" marker-start="url(#ar)" marker-end="url(#ar)"/>';
+  g+='<text transform="translate('+(mx-6)+','+(ay+ld/2)+') rotate(-90)" font-size="15" text-anchor="middle" fill="'+ln+'" font-weight="700">'+num(r1(k*10))+'</text>';
+  // Maß waagerecht
+  var my=by+22;
+  g+='<line x1="'+cx.toFixed(1)+'" y1="'+(by+4)+'" x2="'+cx.toFixed(1)+'" y2="'+(my+6)+'" stroke="'+ln+'" stroke-width=".8"/>';
+  g+='<line x1="'+ax+'" y1="'+(by+4)+'" x2="'+ax+'" y2="'+(my+6)+'" stroke="'+ln+'" stroke-width=".8"/>';
+  g+='<line x1="'+(ax-26)+'" y1="'+my+'" x2="'+ax+'" y2="'+my+'" stroke="'+ln+'" stroke-width="1" marker-end="url(#ar)"/>';
+  g+='<line x1="'+(cx+26).toFixed(1)+'" y1="'+my+'" x2="'+cx.toFixed(1)+'" y2="'+my+'" stroke="'+ln+'" stroke-width="1" marker-end="url(#ar)"/>';
+  g+='<line x1="'+ax+'" y1="'+my+'" x2="'+cx.toFixed(1)+'" y2="'+my+'" stroke="'+ln+'" stroke-width="1"/>';
+  g+='<text x="'+(cx+30).toFixed(1)+'" y="'+(my+5)+'" font-size="15" fill="'+ln+'" font-weight="700">10</text>';
+  // Winkel
+  var rr=62, a=Math.atan(1/k);
+  g+='<path d="M'+ax+' '+(ay+rr)+'A'+rr+' '+rr+' 0 0 0 '+(ax+rr*Math.sin(a)).toFixed(1)+' '+(ay+rr*Math.cos(a)).toFixed(1)+'" fill="none" stroke="'+ln+'" stroke-width="1"/>';
+  g+='<text x="'+(ax+rr*Math.sin(a)+10).toFixed(1)+'" y="'+(ay+rr+4)+'" font-size="14" fill="#c03020" font-weight="700">'+deg+'°</text>';
+  g+='<text x="'+(W-30)+'" y="'+(H-8)+'" font-size="11" fill="#555" text-anchor="end">mm · 1:'+num(k)+'</text>';
   return g+'</svg>';
 }
 /* ---- Grafik: Anriss-Plan (groß, scrollbar) ---- */
@@ -664,11 +639,6 @@ function drawPlan(r){
   });
   // Teilnummern
   for(var n=0;n<r.ticks.length-1;n++){ var cx=(r.ticks[n]+r.ticks[n+1])/2; g+='<text x="'+X(cx)+'" y="'+(refY+ (t.kind==='dt'?20:24))+'" font-size="10" fill="#1b1208" text-anchor="middle" opacity=".7">'+(n+1)+'</text>'; }
-  // Beschriftung Linien
-  g+='<text x="'+X(0)+'" y="'+(y1+56)+'" font-size="11" fill="#b8a68f">Grundlinie '+LU(t.kind==='dt'?r.schwLen:r.lenA)+(str>1.05?' · Höhe gestreckt':'')+'</text>';
-  if(t.kind==='dt') g+='<text x="'+X(B)+'" y="'+(y1+56)+'" font-size="11" fill="#c03020" text-anchor="end">– – Mittellinie: hier abtragen</text>';
-  else g+='<text x="'+X(B)+'" y="'+(y1+56)+'" font-size="11" fill="#c03020" text-anchor="end">Kante: hier abtragen</text>';
-  g+='<text x="'+X(0)+'" y="'+(y0-4+0)+'" font-size="0"></text>';
   g+='</svg>';
   return g;
 }
