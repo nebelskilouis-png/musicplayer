@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,9 +24,19 @@ void openPlayer(BuildContext context, {PlayMode? mode}) {
     opaque: false, // beim Runterwischen sieht man die App dahinter
     transitionDuration: const Duration(milliseconds: 280),
     reverseTransitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (_, __, ___) => SwipeDownToClose(
-      child: m == PlayMode.book ? const BookPlayerScreen() : const PlayerScreen(),
-    ),
+    pageBuilder: (_, __, ___) {
+      final screen = m == PlayMode.book ? const BookPlayerScreen() : const PlayerScreen();
+      // PC: im breiten Fenster mittig statt riesig gestreckt
+      if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
+        return ColoredBox(
+          color: AppColors.background,
+          child: Center(
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: screen),
+          ),
+        );
+      }
+      return SwipeDownToClose(child: screen);
+    },
     transitionsBuilder: (_, anim, __, child) => SlideTransition(
       position: Tween(begin: const Offset(0, 1), end: Offset.zero)
           .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),

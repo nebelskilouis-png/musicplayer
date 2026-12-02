@@ -23,6 +23,7 @@ dependencies:
   scrollable_positioned_list: ^0.3.8
   sensors_plus: ^6.1.1
   audio_service: ^0.18.15
+  audio_service_mpris: ^0.2.1 # Linux: Medientasten / Sound-Applet (MPRIS)
   audio_session: ^0.1.25
 
 flutter:

@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -13,7 +15,12 @@ class DatabaseHelper {
   }
 
   Future<Database> _open() async {
-    final path = join(await getDatabasesPath(), 'musicplayer.db');
+    // PC: fester Ort im Benutzerordner (~/.local/share/...), nicht abhängig vom Startordner
+    final base = (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
+        ? (await getApplicationSupportDirectory()).path
+        : await getDatabasesPath();
+    await Directory(base).create(recursive: true);
+    final path = join(base, 'musicplayer.db');
     return openDatabase(
       path,
       version: 6,

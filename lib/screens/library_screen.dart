@@ -341,6 +341,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return InkWell(
       onTap: () => _openPlaylist(pl),
       onLongPress: () => _showOptions(pl),
+      onSecondaryTap: () => _showOptions(pl),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
         child: Row(

@@ -20,6 +20,7 @@ import 'services/watch_bridge.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/watch_sync_banner.dart';
 import 'widgets/loop_banner.dart';
+import 'desktop/desktop_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,7 +42,7 @@ Future<void> main() async {
     debugPrint('Einstellungen konnten nicht geladen werden: $e');
   }
 
-  await initMediaHandler(); // Sperrbildschirm + Kopfhörer-Tasten (Android)
+  await initMediaHandler(); // Sperrbildschirm + Kopfhörer-Tasten (Android) / Medientasten (Linux)
 
   runApp(const MyApp());
 
@@ -72,7 +73,8 @@ class MyApp extends StatelessWidget {
         title: 'Kobalt',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
-        home: const AppShell(),
+        // PC (Linux): eigene Oberfläche für Maus + Tastatur
+        home: (Platform.isLinux || Platform.isWindows || Platform.isMacOS) ? const DesktopShell() : const AppShell(),
       );
 }
 

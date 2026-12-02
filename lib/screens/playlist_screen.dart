@@ -1101,6 +1101,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       child: InkWell(
       onTap: () => _selectMode ? _toggleSelect(i) : _playTrack(i),
       onLongPress: () => _selectMode ? _toggleSelect(i) : _showSongOptions(i),
+      onSecondaryTap: () => _selectMode ? _toggleSelect(i) : _showSongOptions(i), // Rechtsklick am PC
       child: Padding(
         padding: EdgeInsets.fromLTRB(showNumbers || _selectMode ? 8 : 16, 6, _showRail ? _railWidth : 4, 6),
         child: Row(

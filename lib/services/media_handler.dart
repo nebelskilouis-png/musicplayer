@@ -267,7 +267,8 @@ class AppAudioHandler extends BaseAudioHandler with SeekHandler {
 
 /// Startet die Sperrbildschirm-Steuerung (nur Android/iOS).
 Future<void> initMediaHandler() async {
-  if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
+  // Android/iOS: Sperrbildschirm + Kopfhörer. Linux: MPRIS -> Medientasten, Mint-Sound-Applet, Kopfhörer-Tasten
+  if (kIsWeb || !(Platform.isAndroid || Platform.isIOS || Platform.isLinux)) return;
   try {
     await AudioService.init(
       builder: () => AppAudioHandler(),

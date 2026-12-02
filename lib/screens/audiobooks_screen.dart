@@ -428,6 +428,7 @@ class _AudiobooksScreenState extends State<AudiobooksScreen> {
     return InkWell(
       onTap: () => _play(b),
       onLongPress: () => _showOptions(b),
+      onSecondaryTap: () => _showOptions(b),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
         child: Row(

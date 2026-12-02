@@ -38,6 +38,9 @@ class AppSettings {
   final previewStartPct = ValueNotifier<int>(33);
   final previewSeconds = ValueNotifier<int>(15);
 
+  /// PC: Lautstärke-Regler in der Player-Leiste (0–100)
+  final desktopVolumePct = ValueNotifier<int>(80);
+
   // ---------- Kopfhörer-Steuerung (Ski-Modus) ----------
   /// Funktion überhaupt anbieten (Schalter im Player sichtbar)?
   final headsetFeature = ValueNotifier<bool>(false);
@@ -99,6 +102,7 @@ class AppSettings {
     'music_speed_pct': musicSpeedPct,
     'preview_start_pct': previewStartPct,
     'preview_seconds': previewSeconds,
+    'desktop_volume_pct': desktopVolumePct,
   };
 
   late final Map<String, ValueNotifier<String>> _strings = {
