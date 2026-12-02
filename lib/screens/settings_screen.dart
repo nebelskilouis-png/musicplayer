@@ -81,6 +81,34 @@ class SettingsScreen extends StatelessWidget {
               notifier: st.carCoverBackground,
             ),
 
+            if (!Platform.isAndroid) ...[
+              const _Header('PC-Ansicht'),
+              _SwitchTile(
+                title: 'Seitenleiste schmal (nur Cover)',
+                subtitle: 'Auch über den Pfeil in der Leiste oder Strg+B. Breite mit der Maus an der Kante ziehen.',
+                notifier: st.pcSidebarCollapsed,
+              ),
+              _SwitchTile(title: 'Lyrics-Knopf in der Player-Leiste', notifier: st.pcBarLyrics),
+              _SwitchTile(title: 'Warteschlange-Knopf in der Player-Leiste', notifier: st.pcBarQueue),
+              _SwitchTile(title: 'Tempo-Knopf in der Player-Leiste', notifier: st.pcBarSpeed),
+              _SwitchTile(
+                title: 'Wellenmuster im großen Player',
+                subtitle: 'Gerade gestrichelte Linie bei Stille, Ausschläge mit dem Ton',
+                notifier: st.pcWave,
+              ),
+              _SwitchTile(
+                title: 'Welle reagiert auf den echten Ton',
+                subtitle: 'Liest den Sound-Ausgang (braucht „parec“). Aus = ruhige Ersatz-Welle beim Abspielen.',
+                notifier: st.pcWaveReal,
+              ),
+              _SwitchTile(title: 'Cover im großen Player unscharf', notifier: st.pcCoverBlur),
+              _SwitchTile(
+                title: 'Zurück-Taste der Maus',
+                subtitle: 'Geht in der App eine Seite zurück / schließt den großen Player',
+                notifier: st.pcMouseBack,
+              ),
+            ],
+
             const _Header('Handy ↔ PC'),
             if (Platform.isAndroid)
               _ActionTile(

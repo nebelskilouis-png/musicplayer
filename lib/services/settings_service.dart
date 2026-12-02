@@ -41,6 +41,17 @@ class AppSettings {
   /// PC: Lautstärke-Regler in der Player-Leiste (0–100)
   final desktopVolumePct = ValueNotifier<int>(80);
 
+  // PC-Ansicht
+  final pcSidebarWidth = ValueNotifier<int>(300);
+  final pcSidebarCollapsed = ValueNotifier<bool>(false);
+  final pcBarLyrics = ValueNotifier<bool>(true); // Lyrics-Knopf in der Leiste
+  final pcBarQueue = ValueNotifier<bool>(true); // Warteschlange-Knopf in der Leiste
+  final pcBarSpeed = ValueNotifier<bool>(false); // Tempo-Knopf in der Leiste
+  final pcWave = ValueNotifier<bool>(true); // Wellenmuster im großen Player
+  final pcWaveReal = ValueNotifier<bool>(true); // Welle reagiert auf den echten Ton (parec)
+  final pcCoverBlur = ValueNotifier<bool>(false); // Cover im großen Player unscharf
+  final pcMouseBack = ValueNotifier<bool>(true); // Zurück-Taste der Maus
+
   // Handy -> PC
   final syncMusicRoot = ValueNotifier<String>(''); // PC: Musik-Ordner
   final syncLastIp = ValueNotifier<String>(''); // Handy: zuletzt benutzte PC-Adresse
@@ -86,6 +97,14 @@ class AppSettings {
     'headset_feature': headsetFeature,
     'headset_mode_on': headsetModeOn,
     'music_speed_feature': musicSpeedFeature,
+    'pc_sidebar_collapsed': pcSidebarCollapsed,
+    'pc_bar_lyrics': pcBarLyrics,
+    'pc_bar_queue': pcBarQueue,
+    'pc_bar_speed': pcBarSpeed,
+    'pc_wave': pcWave,
+    'pc_wave_real': pcWaveReal,
+    'pc_cover_blur': pcCoverBlur,
+    'pc_mouse_back': pcMouseBack,
   };
 
   late final Map<String, ValueNotifier<int>> _ints = {
@@ -107,6 +126,7 @@ class AppSettings {
     'preview_start_pct': previewStartPct,
     'preview_seconds': previewSeconds,
     'desktop_volume_pct': desktopVolumePct,
+    'pc_sidebar_width': pcSidebarWidth,
   };
 
   late final Map<String, ValueNotifier<String>> _strings = {

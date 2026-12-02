@@ -8,6 +8,7 @@ DEST="$HOME/.local/share/kobalt"
 need=""
 dpkg -s libmpv2 >/dev/null 2>&1 || dpkg -s libmpv1 >/dev/null 2>&1 || need="$need libmpv2"
 [ -e /usr/lib/x86_64-linux-gnu/libsqlite3.so ] || need="$need libsqlite3-dev"
+command -v parec >/dev/null 2>&1 || need="$need pulseaudio-utils" # für das Wellenmuster
 if [ -n "$need" ]; then
   echo "== Installiere benötigte Pakete:$need (Passwort nötig) =="
   sudo apt install -y $need
@@ -33,7 +34,7 @@ Exec=$DEST/musicplayer
 Icon=kobalt
 Terminal=false
 Categories=AudioVideo;Audio;Player;
-StartupWMClass=musicplayer
+StartupWMClass=Kobalt
 DESK
 update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
 gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true

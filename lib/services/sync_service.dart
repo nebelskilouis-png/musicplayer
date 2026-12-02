@@ -227,7 +227,8 @@ class SyncReceiver {
     try {
       (jsonDecode(settings['sync_playlist_map'] ?? '{}') as Map).forEach((k, v) => map['$k'] = (v as num).toInt());
     } catch (_) {}
-    final existingIds = (await db.getPlaylists()).map((p) => p['id'] as int).toSet();
+    final existing = await db.getPlaylists();
+    final existingIds = existing.map((p) => p['id'] as int).toSet();
 
     // Track-IDs auf dem PC anlegen/finden
     final trackIds = <int, int>{};
@@ -241,12 +242,23 @@ class SyncReceiver {
       final phoneId = '${pl['id']}';
       final name = pl['name'] as String;
       var pcId = map[phoneId];
+      // Noch keine Zuordnung: gleichnamige PC-Playlist aktualisieren statt eine zweite anzulegen
+      if (pcId == null || !existingIds.contains(pcId)) {
+        final same = existing.where((e) => (e['name'] as String).trim().toLowerCase() == name.trim().toLowerCase());
+        if (same.isNotEmpty) pcId = same.first['id'] as int;
+      }
+      if (pcId != null && existingIds.contains(pcId)) {
+        // ab jetzt Playlist ohne Ordner -> ein Ordner-Scan verändert die Reihenfolge nicht mehr
+        await raw.update('playlists', {'folder_path': ''}, where: 'id = ?', whereArgs: [pcId]);
+        await raw.delete('playlist_excluded', where: 'playlist_id = ?', whereArgs: [pcId]);
+      }
       if (pcId == null || !existingIds.contains(pcId)) {
         pcId = await db.addPlaylist(name, ''); // Playlist ohne Ordner: Reihenfolge bleibt genau so
         map[phoneId] = pcId;
         _log('Neue Playlist: $name');
       } else {
         await db.renamePlaylist(pcId, name);
+        map[phoneId] = pcId;
         _log('Aktualisiert: $name');
       }
       await db.setPlaylistSortMode(pcId, 0); // "Eigene" Reihenfolge

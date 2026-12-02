@@ -1,9 +1,15 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:ui' as ui;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../database/database_helper.dart';
+import '../models/track.dart';
 import '../screens/audiobooks_screen.dart';
 import '../screens/library_screen.dart';
 import '../screens/player_screen.dart';
@@ -14,13 +20,20 @@ import '../services/audio_player_service.dart';
 import '../services/audiobook_service.dart';
 import '../services/cover_service.dart';
 import '../services/music_scanner.dart';
+import '../services/playlist_sort.dart';
+import '../services/preview_service.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/loop_banner.dart';
+import '../widgets/lyrics_view.dart';
+import '../widgets/preview_button.dart';
+import 'level_meter.dart';
 
-/// PC-Oberfläche (Linux): Seitenleiste links, Inhalt rechts, Player-Leiste unten.
-/// Für Maus + Tastatur gemacht, Tastenkürzel wie bei Spotify.
+enum _Panel { none, lyrics, queue }
+
+/// PC-Oberfläche (Linux): Seitenleiste links (verstellbar / schmal), Inhalt, rechte Leiste
+/// (Lyrics / Warteschlange), großer Player über dem Inhalt, Player-Leiste unten.
 class DesktopShell extends StatefulWidget {
   const DesktopShell({super.key});
 
@@ -30,7 +43,12 @@ class DesktopShell extends StatefulWidget {
 
 class _DesktopShellState extends State<DesktopShell> {
   int _tab = 0;
+  _Panel _panel = _Panel.none;
+  bool _big = false; // großer Player
+  double? _dragWidth; // Seitenleiste beim Ziehen
   final _navKeys = [GlobalKey<NavigatorState>(), GlobalKey<NavigatorState>(), GlobalKey<NavigatorState>()];
+
+  AppSettings get st => AppSettings.instance;
 
   @override
   void initState() {
@@ -45,6 +63,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _selectTab(int i) {
+    setState(() => _big = false);
     if (i == _tab) {
       _navKeys[i].currentState?.popUntil((r) => r.isFirst);
     } else {
@@ -53,7 +72,10 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _openPlaylist(Map<String, dynamic> pl) {
-    setState(() => _tab = 0);
+    setState(() {
+      _tab = 0;
+      _big = false;
+    });
     final nav = _navKeys[0].currentState;
     if (nav == null) return;
     nav.popUntil((r) => r.isFirst);
@@ -63,7 +85,30 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _openSettings() {
+    setState(() => _big = false);
     _navKeys[_tab].currentState?.push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+  }
+
+  void _togglePanel(_Panel p) => setState(() => _panel = _panel == p ? _Panel.none : p);
+  void _toggleBig() => setState(() => _big = !_big);
+
+  /// Zurück: großer Player zu -> Dialog/Overlay zu -> Unterseite zurück
+  bool _goBack() {
+    if (_big) {
+      setState(() => _big = false);
+      return true;
+    }
+    final root = Navigator.of(context, rootNavigator: true);
+    if (root.canPop()) {
+      root.maybePop();
+      return true;
+    }
+    final nav = _navKeys[_tab].currentState;
+    if (nav != null && nav.canPop()) {
+      nav.maybePop();
+      return true;
+    }
+    return false;
   }
 
   Widget _tabNavigator(int i, Widget root) => Navigator(
@@ -88,23 +133,10 @@ class _DesktopShellState extends State<DesktopShell> {
     final k = e.logicalKey;
     final t = Transport.instance;
 
-    // Escape: Vollbild-Player / Unterseite schließen
-    if (k == LogicalKeyboardKey.escape && e is KeyDownEvent) {
-      final root = Navigator.of(context, rootNavigator: true);
-      if (root.canPop()) {
-        root.maybePop();
-        return true;
-      }
-      final nav = _navKeys[_tab].currentState;
-      if (nav != null && nav.canPop()) {
-        nav.maybePop();
-        return true;
-      }
-      return false;
-    }
-
+    if (k == LogicalKeyboardKey.escape && e is KeyDownEvent) return _goBack();
+    if ((k == LogicalKeyboardKey.browserBack) && e is KeyDownEvent) return _goBack();
     if (ctrl && k == LogicalKeyboardKey.keyF && e is KeyDownEvent) {
-      setState(() => _tab = 2);
+      _selectTab(2);
       return true;
     }
     if (_typing) return false; // beim Tippen (Suche) nicht stören
@@ -155,7 +187,19 @@ class _DesktopShellState extends State<DesktopShell> {
       return true;
     }
     if (ctrl && k == LogicalKeyboardKey.keyP) {
-      openPlayer(context);
+      _toggleBig();
+      return true;
+    }
+    if (ctrl && k == LogicalKeyboardKey.keyK) {
+      _togglePanel(_Panel.lyrics);
+      return true;
+    }
+    if (ctrl && k == LogicalKeyboardKey.keyQ) {
+      _togglePanel(_Panel.queue);
+      return true;
+    }
+    if (ctrl && k == LogicalKeyboardKey.keyB) {
+      st.setBool(st.pcSidebarCollapsed, !st.pcSidebarCollapsed.value);
       return true;
     }
     return false;
@@ -163,46 +207,140 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 260,
-                    child: _Sidebar(
-                      tab: _tab,
-                      onTab: _selectTab,
-                      onPlaylist: _openPlaylist,
-                      onSettings: _openSettings,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: IndexedStack(
-                        index: _tab,
-                        children: [
-                          _tabNavigator(0, const LibraryScreen()),
-                          _tabNavigator(1, const AudiobooksScreen()),
-                          _tabNavigator(2, const SearchScreen()),
-                        ],
+    return ListenableBuilder(
+      listenable: Listenable.merge([st.pcSidebarCollapsed, st.pcSidebarWidth]),
+      builder: (context, _) {
+        final collapsed = st.pcSidebarCollapsed.value;
+        final width = collapsed ? 76.0 : (_dragWidth ?? st.pcSidebarWidth.value.toDouble());
+        return Listener(
+          // Zurück-Taste an der Maus
+          onPointerDown: (e) {
+            if (st.pcMouseBack.value && (e.buttons & kBackMouseButton) != 0) _goBack();
+          },
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            body: Column(
+              children: [
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              width: width,
+                              child: _Sidebar(
+                                tab: _tab,
+                                collapsed: collapsed,
+                                onTab: _selectTab,
+                                onPlaylist: _openPlaylist,
+                                onSettings: _openSettings,
+                                onToggleCollapsed: () => st.setBool(st.pcSidebarCollapsed, !collapsed),
+                                onDeleted: (id) {
+                                  _navKeys[0].currentState?.popUntil((r) => r.isFirst);
+                                },
+                              ),
+                            ),
+                            _Resizer(
+                              onDrag: (dx) {
+                                if (collapsed) {
+                                  if (dx > 8) {
+                                    st.setBool(st.pcSidebarCollapsed, false);
+                                    setState(() => _dragWidth = 200);
+                                  }
+                                  return;
+                                }
+                                setState(() => _dragWidth = ((_dragWidth ?? width) + dx).clamp(120.0, 520.0));
+                              },
+                              onEnd: () {
+                                final w = _dragWidth;
+                                if (w == null) return;
+                                if (w < 170) {
+                                  st.setBool(st.pcSidebarCollapsed, true);
+                                } else {
+                                  st.setInt(st.pcSidebarWidth, w.round());
+                                }
+                                setState(() => _dragWidth = null);
+                              },
+                            ),
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: IndexedStack(
+                                  index: _tab,
+                                  children: [
+                                    _tabNavigator(0, const LibraryScreen()),
+                                    _tabNavigator(1, const AudiobooksScreen()),
+                                    _tabNavigator(2, const SearchScreen()),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (_panel != _Panel.none) ...[
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                width: 360,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: _panel == _Panel.lyrics
+                                      ? _LyricsPanel(onClose: () => setState(() => _panel = _Panel.none))
+                                      : _QueuePanel(onClose: () => setState(() => _panel = _Panel.none)),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
+                      // Großer Player: deckt alles über der Leiste ab (außer der rechten Leiste)
+                      if (_big)
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          right: _panel == _Panel.none ? 0 : 368 + 8,
+                          child: NowPlayingView(onClose: () => setState(() => _big = false)),
+                        ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const LoopBanner(),
+                DesktopPlayerBar(
+                  big: _big,
+                  lyricsOpen: _panel == _Panel.lyrics,
+                  queueOpen: _panel == _Panel.queue,
+                  onBig: _toggleBig,
+                  onLyrics: () => _togglePanel(_Panel.lyrics),
+                  onQueue: () => _togglePanel(_Panel.queue),
+                ),
+              ],
             ),
           ),
-          const LoopBanner(),
-          const DesktopPlayerBar(),
-        ],
+        );
+      },
+    );
+  }
+}
+
+/// Grenze zwischen Seitenleiste und Inhalt – mit der Maus verschiebbar.
+class _Resizer extends StatelessWidget {
+  final ValueChanged<double> onDrag;
+  final VoidCallback onEnd;
+  const _Resizer({required this.onDrag, required this.onEnd});
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) => onDrag(d.delta.dx),
+        onHorizontalDragEnd: (_) => onEnd(),
+        child: const SizedBox(
+          width: 8,
+          child: Center(child: VerticalDivider(width: 2, thickness: 2, color: Colors.transparent)),
+        ),
       ),
     );
   }
@@ -212,11 +350,22 @@ class _DesktopShellState extends State<DesktopShell> {
 
 class _Sidebar extends StatefulWidget {
   final int tab;
+  final bool collapsed;
   final ValueChanged<int> onTab;
   final ValueChanged<Map<String, dynamic>> onPlaylist;
   final VoidCallback onSettings;
+  final VoidCallback onToggleCollapsed;
+  final ValueChanged<int> onDeleted;
 
-  const _Sidebar({required this.tab, required this.onTab, required this.onPlaylist, required this.onSettings});
+  const _Sidebar({
+    required this.tab,
+    required this.collapsed,
+    required this.onTab,
+    required this.onPlaylist,
+    required this.onSettings,
+    required this.onToggleCollapsed,
+    required this.onDeleted,
+  });
 
   @override
   State<_Sidebar> createState() => _SidebarState();
@@ -249,16 +398,83 @@ class _SidebarState extends State<_Sidebar> {
     if (mounted) setState(() => _playlists = pls);
   }
 
+  Future<void> _play(Map<String, dynamic> pl, {required bool shuffled}) async {
+    final rows = await loadSortedPlaylistTracks(pl['id'] as int);
+    final tracks = rows.map(Track.fromMap).toList();
+    if (tracks.isEmpty) return;
+    final s = AudioPlayerService.instance;
+    if (shuffled) {
+      await s.playShuffled(tracks,
+          playlistId: pl['id'] as int, playlistName: pl['name'] as String, coverPath: pl['cover_path'] as String?);
+    } else {
+      if (s.shuffle.value) s.toggleShuffle();
+      await s.playPlaylist(tracks, 0,
+          playlistId: pl['id'] as int, playlistName: pl['name'] as String, coverPath: pl['cover_path'] as String?);
+    }
+  }
+
+  /// Rechtsklick-Menü einer Playlist
+  Future<void> _menu(Map<String, dynamic> pl, Offset pos) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      color: AppColors.elevated,
+      position: RelativeRect.fromRect(pos & const Size(1, 1), Offset.zero & overlay.size),
+      items: const [
+        PopupMenuItem(value: 'open', child: ListTile(dense: true, leading: Icon(Icons.open_in_new), title: Text('Öffnen'))),
+        PopupMenuItem(value: 'play', child: ListTile(dense: true, leading: Icon(Icons.play_arrow), title: Text('Abspielen'))),
+        PopupMenuItem(value: 'shuffle', child: ListTile(dense: true, leading: Icon(Icons.shuffle), title: Text('Zufällig abspielen'))),
+        PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Umbenennen'))),
+        PopupMenuDivider(),
+        PopupMenuItem(
+            value: 'delete',
+            child: ListTile(
+                dense: true,
+                leading: Icon(Icons.delete_outline, color: Colors.redAccent),
+                title: Text('Playlist löschen', style: TextStyle(color: Colors.redAccent)))),
+      ],
+    );
+    if (!mounted || choice == null) return;
+    final db = DatabaseHelper.instance;
+    switch (choice) {
+      case 'open':
+        widget.onPlaylist(pl);
+      case 'play':
+        await _play(pl, shuffled: false);
+      case 'shuffle':
+        await _play(pl, shuffled: true);
+      case 'rename':
+        final name = await showTextInputDialog(context, title: 'Playlist umbenennen', initial: pl['name'] as String);
+        if (name == null || name.trim().isEmpty) return;
+        await db.renamePlaylist(pl['id'] as int, name.trim());
+        MusicScanner.libraryChanged.value++;
+      case 'delete':
+        if (!mounted) return;
+        final ok = await showConfirmDialog(
+          context,
+          title: 'Playlist löschen?',
+          message: '„${pl['name']}“ wird gelöscht. Die MP3-Dateien bleiben erhalten.',
+        );
+        if (!ok) return;
+        await db.deletePlaylist(pl['id'] as int);
+        widget.onDeleted(pl['id'] as int);
+        MusicScanner.libraryChanged.value++;
+    }
+  }
+
   Widget _nav(int i, IconData icon, IconData active, String label) {
     final sel = widget.tab == i;
+    final c = sel ? Colors.white : AppColors.textSecondary;
+    if (widget.collapsed) {
+      return Tooltip(
+        message: label,
+        child: IconButton(onPressed: () => widget.onTab(i), icon: Icon(sel ? active : icon, color: c)),
+      );
+    }
     return ListTile(
       dense: true,
-      leading: Icon(sel ? active : icon, color: sel ? Colors.white : AppColors.textSecondary),
-      title: Text(label,
-          style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: sel ? Colors.white : AppColors.textSecondary)),
+      leading: Icon(sel ? active : icon, color: c),
+      title: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c)),
       onTap: () => widget.onTab(i),
     );
   }
@@ -266,6 +482,7 @@ class _SidebarState extends State<_Sidebar> {
   @override
   Widget build(BuildContext context) {
     final playing = AudioPlayerService.instance.currentPlaylistId;
+    final collapsed = widget.collapsed;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -273,28 +490,36 @@ class _SidebarState extends State<_Sidebar> {
           decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: collapsed ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(18, 6, 18, 10),
-                child: Row(
-                  children: [
-                    Icon(Icons.graphic_eq, color: AppColors.accentLight),
-                    SizedBox(width: 8),
-                    Text('Kobalt', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                  ],
+              if (!collapsed)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(18, 6, 18, 10),
+                  child: Row(
+                    children: [
+                      Icon(Icons.graphic_eq, color: AppColors.accentLight),
+                      SizedBox(width: 8),
+                      Text('Kobalt', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                    ],
+                  ),
                 ),
-              ),
               _nav(0, Icons.library_music_outlined, Icons.library_music, 'Musik'),
               _nav(1, Icons.headphones_outlined, Icons.headphones, 'Hörbücher'),
-              _nav(2, Icons.search, Icons.search, 'Suchen'),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.settings_outlined, color: AppColors.textSecondary),
-                title: const Text('Einstellungen',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
-                onTap: widget.onSettings,
-              ),
+              _nav(2, Icons.search, Icons.search, 'Suchen (Strg+F)'),
+              if (collapsed)
+                IconButton(
+                  tooltip: 'Einstellungen',
+                  onPressed: widget.onSettings,
+                  icon: const Icon(Icons.settings_outlined, color: AppColors.textSecondary),
+                )
+              else
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.settings_outlined, color: AppColors.textSecondary),
+                  title: const Text('Einstellungen',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+                  onTap: widget.onSettings,
+                ),
             ],
           ),
         ),
@@ -305,10 +530,25 @@ class _SidebarState extends State<_Sidebar> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(18, 14, 18, 6),
-                  child: Text('Playlists',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(collapsed ? 0 : 18, 6, 4, 0),
+                  child: Row(
+                    mainAxisAlignment: collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+                    children: [
+                      if (!collapsed)
+                        const Expanded(
+                          child: Text('Playlists',
+                              style:
+                                  TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+                        ),
+                      IconButton(
+                        tooltip: collapsed ? 'Leiste aufklappen (Strg+B)' : 'Nur Cover zeigen (Strg+B)',
+                        icon: Icon(collapsed ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left,
+                            color: AppColors.textSecondary),
+                        onPressed: widget.onToggleCollapsed,
+                      ),
+                    ],
+                  ),
                 ),
                 Expanded(
                   child: Scrollbar(
@@ -318,22 +558,48 @@ class _SidebarState extends State<_Sidebar> {
                       itemBuilder: (context, i) {
                         final p = _playlists[i];
                         final isPlaying = p['id'] == playing;
-                        return ListTile(
-                          dense: true,
-                          leading: CoverArt(path: p['cover_path'] as String?, size: 40),
-                          title: Text(p['name'] as String,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: isPlaying ? AppColors.accentLight : Colors.white)),
-                          subtitle: Text('${p['track_count'] ?? 0} Songs',
-                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                          trailing: isPlaying
-                              ? const Icon(Icons.volume_up, size: 16, color: AppColors.accentLight)
-                              : null,
-                          onTap: () => widget.onPlaylist(p),
+                        final cover = CoverArt(path: p['cover_path'] as String?, size: collapsed ? 48 : 44);
+                        return GestureDetector(
+                          onSecondaryTapUp: (d) => _menu(p, d.globalPosition),
+                          child: collapsed
+                              ? Tooltip(
+                                  message: '${p['name']}',
+                                  waitDuration: const Duration(milliseconds: 300),
+                                  child: InkWell(
+                                    onTap: () => widget.onPlaylist(p),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 5),
+                                      child: Center(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: isPlaying
+                                                ? Border.all(color: AppColors.accentLight, width: 2)
+                                                : null,
+                                          ),
+                                          child: cover,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : ListTile(
+                                  dense: true,
+                                  leading: cover,
+                                  title: Text(p['name'] as String,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: isPlaying ? AppColors.accentLight : Colors.white)),
+                                  subtitle: Text('${p['track_count'] ?? 0} Songs',
+                                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                                  trailing: isPlaying
+                                      ? const Icon(Icons.volume_up, size: 16, color: AppColors.accentLight)
+                                      : null,
+                                  onTap: () => widget.onPlaylist(p),
+                                ),
                         );
                       },
                     ),
@@ -346,6 +612,394 @@ class _SidebarState extends State<_Sidebar> {
       ],
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Rechte Leiste: Lyrics / Warteschlange
+
+class _PanelFrame extends StatelessWidget {
+  final String title;
+  final VoidCallback onClose;
+  final Widget child;
+  const _PanelFrame({required this.title, required this.onClose, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 6, 4),
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                IconButton(tooltip: 'Schließen', icon: const Icon(Icons.close), onPressed: onClose),
+              ],
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class _LyricsPanel extends StatelessWidget {
+  final VoidCallback onClose;
+  const _LyricsPanel({required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    return _PanelFrame(
+      title: 'Lyrics',
+      onClose: onClose,
+      child: CurrentTrackLyrics(
+        builder: (context, track, lyrics, loading, reload) {
+          if (track == null) {
+            return const Center(child: Text('Nichts läuft', style: TextStyle(color: AppColors.textSecondary)));
+          }
+          if (loading) return const Center(child: CircularProgressIndicator());
+          if (lyrics == null || lyrics.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Keine Lyrics gefunden', style: TextStyle(color: AppColors.textSecondary)),
+                  TextButton(onPressed: reload, child: const Text('Nochmal suchen')),
+                ],
+              ),
+            );
+          }
+          return LyricsView(
+            lyrics: lyrics,
+            fontSize: 20,
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 120),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _QueuePanel extends StatelessWidget {
+  final VoidCallback onClose;
+  const _QueuePanel({required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AudioPlayerService.instance;
+    return _PanelFrame(
+      title: 'Warteschlange',
+      onClose: () {
+        PreviewService.instance.stop();
+        onClose();
+      },
+      child: ValueListenableBuilder<int>(
+        valueListenable: s.changes,
+        builder: (context, _, __) {
+          final cur = s.currentIndex;
+          final len = s.currentQueue.length;
+          final upcoming = [for (int i = cur + 1; i < len; i++) i];
+          final current = s.currentTrack;
+          Widget tile(int idx, {bool now = false, int? dragIndex}) {
+            final t = s.currentQueue[idx];
+            return ListTile(
+              key: ValueKey('dq_$idx'),
+              dense: true,
+              leading: CoverArt(path: CoverService.instance.pathFor(t) ?? s.currentCoverPath, size: 40),
+              title: Text(t.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: now ? AppColors.accentLight : Colors.white, fontWeight: FontWeight.w600)),
+              subtitle: Text(t.artist,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textSecondary)),
+              onTap: now ? null : () => s.playIndex(idx),
+              trailing: now
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PreviewButton(path: t.filePath, durationMs: t.durationMs),
+                        IconButton(
+                          tooltip: 'Entfernen',
+                          icon: const Icon(Icons.close, size: 18, color: AppColors.textSecondary),
+                          onPressed: () => s.removeFromQueue(idx),
+                        ),
+                        if (dragIndex != null)
+                          ReorderableDragStartListener(
+                            index: dragIndex,
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.drag_handle, color: AppColors.textSecondary),
+                            ),
+                          ),
+                      ],
+                    ),
+            );
+          }
+
+          return ReorderableListView.builder(
+            buildDefaultDragHandles: false,
+            padding: const EdgeInsets.only(bottom: 20),
+            header: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(18, 4, 18, 4),
+                  child: Text('Jetzt läuft', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+                if (current != null) tile(cur, now: true),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+                  child: Text(
+                      'Als Nächstes${s.currentPlaylistName.isEmpty ? '' : ' aus: ${s.currentPlaylistName}'}',
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
+            itemCount: upcoming.length,
+            onReorder: (oldIndex, newIndex) {
+              if (oldIndex < newIndex) newIndex -= 1;
+              final order = List<int>.of(upcoming);
+              final m = order.removeAt(oldIndex);
+              order.insert(newIndex, m);
+              final before = [for (int i = 0; i < cur; i++) i];
+              s.setUpcoming([for (final i in [...order, ...before]) s.currentQueue[i]]);
+            },
+            itemBuilder: (context, i) => Material(
+              key: ValueKey('dqm_${upcoming[i]}'),
+              color: AppColors.surface,
+              child: tile(upcoming[i], dragIndex: i),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Großer Player: Cover im Hintergrund, Wellenmuster davor
+
+class NowPlayingView extends StatefulWidget {
+  final VoidCallback onClose;
+  const NowPlayingView({super.key, required this.onClose});
+
+  @override
+  State<NowPlayingView> createState() => _NowPlayingViewState();
+}
+
+class _NowPlayingViewState extends State<NowPlayingView> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  double _phase = 0;
+  Duration _last = Duration.zero;
+  bool _meter = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker((elapsed) {
+      final dt = (elapsed - _last).inMicroseconds / 1e6;
+      _last = elapsed;
+      setState(() => _phase += dt * 2.4);
+    });
+    _syncWave();
+    AppSettings.instance.pcWave.addListener(_syncWave);
+  }
+
+  void _syncWave() {
+    final on = AppSettings.instance.pcWave.value;
+    if (on && !_meter) {
+      LevelMeter.instance.acquire();
+      _meter = true;
+      if (!_ticker.isActive) _ticker.start();
+    } else if (!on && _meter) {
+      LevelMeter.instance.release();
+      _meter = false;
+      _ticker.stop();
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    AppSettings.instance.pcWave.removeListener(_syncWave);
+    if (_meter) LevelMeter.instance.release();
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AudioPlayerService.instance;
+    final st = AppSettings.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([s.changes, CoverService.instance.version, st.pcCoverBlur, AudiobookService.instance.changes]),
+      builder: (context, _) {
+        final book = Transport.instance.isBook;
+        final t = s.currentTrack;
+        final b = AudiobookService.instance.current;
+        final cover = book ? b?.coverPath : (t == null ? null : (CoverService.instance.pathFor(t) ?? s.currentCoverPath));
+        final title = book ? (AudiobookService.instance.currentFile?.name ?? b?.title ?? '') : (t?.title ?? '');
+        final sub = book ? (b?.title ?? '') : (t?.artist ?? '');
+        final hasCover = cover != null && File(cover).existsSync();
+
+        return LayoutBuilder(
+          builder: (context, box) {
+            final shortSide = min(box.maxWidth, box.maxHeight);
+            final titleSize = (shortSide / 12).clamp(22.0, 64.0);
+            Widget bg = hasCover
+                ? Image.file(File(cover), fit: BoxFit.cover, width: box.maxWidth, height: box.maxHeight, gaplessPlayback: true)
+                : Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.headerTop, AppColors.headerMid, Colors.black],
+                      ),
+                    ),
+                  );
+            if (hasCover && st.pcCoverBlur.value) {
+              bg = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: bg);
+            }
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  bg,
+                  // abdunkeln, damit Welle + Text gut lesbar sind
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x55000000), Color(0x33000000), Color(0xCC000000)],
+                        stops: [0, 0.45, 1],
+                      ),
+                    ),
+                  ),
+                  if (st.pcWave.value)
+                    ValueListenableBuilder<List<double>>(
+                      valueListenable: LevelMeter.instance.history,
+                      builder: (context, hist, _) => CustomPaint(
+                        painter: _WavePainter(hist, _phase),
+                        size: Size.infinite,
+                      ),
+                    ),
+                  Positioned(
+                    left: 40,
+                    right: 40,
+                    bottom: 36,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: titleSize,
+                                fontWeight: FontWeight.w900,
+                                height: 1.05,
+                                shadows: const [Shadow(blurRadius: 12, color: Colors.black)])),
+                        const SizedBox(height: 6),
+                        Text(sub,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: titleSize * 0.45,
+                                color: Colors.white70,
+                                shadows: const [Shadow(blurRadius: 10, color: Colors.black)])),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: IconButton.filledTonal(
+                      tooltip: 'Verkleinern (Esc)',
+                      onPressed: widget.onClose,
+                      icon: const Icon(Icons.close_fullscreen),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Wellenmuster: in der Mitte der neueste Pegel, nach außen die älteren.
+/// Ohne Ton eine gerade, gestrichelte Linie.
+class _WavePainter extends CustomPainter {
+  final List<double> hist;
+  final double phase;
+  _WavePainter(this.hist, this.phase);
+
+  double _amp(double x, double w) {
+    final cx = w / 2;
+    final d = ((x - cx).abs() / cx).clamp(0.0, 1.0);
+    final f = d * (hist.length - 1);
+    final i = f.floor();
+    final j = min(i + 1, hist.length - 1);
+    final v = hist[i] + (hist[j] - hist[i]) * (f - i);
+    return v * (1 - d * 0.55); // außen etwas flacher
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final cy = size.height * 0.48;
+    final maxA = size.height * 0.22;
+    const step = 3.0;
+    const dash = 14.0;
+    const gap = 9.0;
+
+    final glow = Paint()
+      ..color = AppColors.accentLight.withValues(alpha: 0.28)
+      ..strokeWidth = 9
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+    final line = Paint()
+      ..color = Colors.white.withValues(alpha: 0.92)
+      ..strokeWidth = 2.6
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final path = Path();
+    var drawing = false;
+    for (double x = 0; x <= w; x += step) {
+      final a = _amp(x, w);
+      final quiet = a < 0.02;
+      // stille Stellen: Strichlinie (Lücken auslassen)
+      final inGap = quiet && ((x + phase * 18) % (dash + gap)) > dash;
+      if (inGap) {
+        drawing = false;
+        continue;
+      }
+      final y = cy +
+          sin(x * 0.035 + phase * 3) * a * maxA * 0.75 +
+          sin(x * 0.011 - phase * 1.7) * a * maxA * 0.35;
+      if (!drawing) {
+        path.moveTo(x, y);
+        drawing = true;
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(path, glow);
+    canvas.drawPath(path, line);
+  }
+
+  @override
+  bool shouldRepaint(_WavePainter old) => true;
 }
 
 // ---------------------------------------------------------------------------
@@ -422,7 +1076,21 @@ String _fmt(Duration d) {
 
 /// Player-Leiste unten (wie Spotify am PC).
 class DesktopPlayerBar extends StatefulWidget {
-  const DesktopPlayerBar({super.key});
+  final bool big;
+  final bool lyricsOpen;
+  final bool queueOpen;
+  final VoidCallback onBig;
+  final VoidCallback onLyrics;
+  final VoidCallback onQueue;
+  const DesktopPlayerBar({
+    super.key,
+    required this.big,
+    required this.lyricsOpen,
+    required this.queueOpen,
+    required this.onBig,
+    required this.onLyrics,
+    required this.onQueue,
+  });
 
   @override
   State<DesktopPlayerBar> createState() => _DesktopPlayerBarState();
@@ -445,6 +1113,11 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
         AudiobookService.instance.changes,
         AppSettings.instance.favoriteIds,
         CoverService.instance.version,
+        AppSettings.instance.pcBarLyrics,
+        AppSettings.instance.pcBarQueue,
+        AppSettings.instance.pcBarSpeed,
+        AppSettings.instance.musicSpeedFeature,
+        AppSettings.instance.musicSpeedPct,
       ]),
       builder: (context, _) {
         final book = t.isBook;
@@ -472,14 +1145,14 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
                           MouseRegion(
                             cursor: SystemMouseCursors.click,
                             child: GestureDetector(
-                              onTap: () => openPlayer(context),
+                              onTap: widget.onBig,
                               child: CoverArt(path: cover, size: 60),
                             ),
                           ),
                           const SizedBox(width: 14),
                           Flexible(
                             child: InkWell(
-                              onTap: () => openPlayer(context),
+                              onTap: widget.onBig,
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -575,11 +1248,20 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    IconButton(
-                      tooltip: 'Player öffnen – Warteschlange & Lyrics (Strg+P)',
-                      icon: const Icon(Icons.open_in_full, size: 20, color: AppColors.textSecondary),
-                      onPressed: hasSomething ? () => openPlayer(context) : null,
-                    ),
+                    if (!book && st.musicSpeedFeature.value && st.pcBarSpeed.value)
+                      TextButton(
+                        onPressed: () => showMusicSpeedSheet(context),
+                        child: Text(formatSpeed(st.musicSpeedPct.value),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: st.musicSpeedPct.value == 100 ? AppColors.textSecondary : AppColors.accentLight)),
+                      ),
+                    if (!book && st.pcBarLyrics.value)
+                      _barToggle(Icons.lyrics_outlined, 'Lyrics (Strg+K)', widget.lyricsOpen, widget.onLyrics),
+                    if (st.pcBarQueue.value)
+                      _barToggle(Icons.queue_music, 'Warteschlange (Strg+Q)', widget.queueOpen, widget.onQueue),
+                    _barToggle(widget.big ? Icons.close_fullscreen : Icons.open_in_full,
+                        widget.big ? 'Großen Player schließen (Esc)' : 'Großer Player (Strg+P)', widget.big, widget.onBig),
                     ValueListenableBuilder<double>(
                       valueListenable: t.volume,
                       builder: (context, v, _) => Row(
@@ -618,6 +1300,17 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
           ),
         );
       },
+    );
+  }
+
+  AppSettings get st => AppSettings.instance;
+
+  Widget _barToggle(IconData icon, String tip, bool active, VoidCallback onTap) {
+    return IconButton(
+      tooltip: tip,
+      isSelected: active,
+      icon: Icon(icon, size: 20, color: active ? AppColors.accentLight : AppColors.textSecondary),
+      onPressed: onTap,
     );
   }
 
