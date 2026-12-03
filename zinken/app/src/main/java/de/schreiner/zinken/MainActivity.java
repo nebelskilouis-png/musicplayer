@@ -39,6 +39,14 @@ public class MainActivity extends Activity {
         if (web != null) web.evaluateJavascript("typeof checkNoteDay==='function'&&checkNoteDay()", null);
     }
 
+    @Override
+    public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
+        web.evaluateJavascript("(window.appBack&&window.appBack())?'1':'0'", v -> {
+            if (v == null || !v.contains("1")) finish();
+        });
+    }
+
     class Bridge {
         @JavascriptInterface
         public void copy(final String text) {

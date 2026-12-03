@@ -455,7 +455,10 @@ $('newProjName').onkeydown=function(e){ if(e.key==='Enter') $('newProjOk').click
 $('projNew').onclick=openNewProj;
 
 /* ===================== Navigation ===================== */
-function showTab(t){
+var navStack=[], curTab='zinken', exitArm=0;
+function showTab(t, noPush){
+  if(!noPush && t!==curTab){ navStack.push(curTab); if(navStack.length>30) navStack.shift(); }
+  curTab=t;
   document.querySelectorAll('nav button').forEach(function(x){x.classList.toggle('on',x.dataset.t===t);});
   document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x.id==='t-'+t);});
   if(t==='note') renderNote();
@@ -463,6 +466,15 @@ function showTab(t){
   window.scrollTo(0,0);
 }
 $('nav').onclick=function(e){ var b=e.target.closest('button'); if(b) showTab(b.dataset.t); };
+/* Zurück-Taste (Android): true = in der App bleiben, false = App schließen */
+window.appBack=function(){
+  if($('newProjRow').classList.contains('on')){ $('newProjRow').classList.remove('on'); return true; }
+  var z=document.querySelector('.zoomwrap.zoom'); if(z){ z.classList.remove('zoom'); return true; }
+  if(navStack.length){ showTab(navStack.pop(), true); return true; }
+  if(curTab!=='zinken'){ showTab('zinken', true); return true; }
+  if(Date.now()-exitArm<2000) return false;
+  exitArm=Date.now(); toast('Nochmal zurück zum Beenden'); return true;
+};
 $('setBtn').onclick=function(){ showTab($('t-set').classList.contains('on') ? 'zinken' : 'set'); };
 
 /* ===================== Zinken UI ===================== */
