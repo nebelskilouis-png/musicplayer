@@ -536,7 +536,7 @@ function resultHTML(r){
   var sg='';
   if(t.kind==='dt'){ var fac=(r.ratio===3?2:1.5), v=r.B/(fac*r.dA);
     sg='<div class="sg"><span>Schwalben</span> '+L(r.B)+' ÷ ('+num(fac)+' × '+L(r.dA)+') = '+num(Math.round(v*100)/100)+' → <b>'+Math.max(1,Math.floor(v+1e-9))+'</b></div>'; }
-  h+='<div class="aufteil">'+sg+'<div class="f1">'+r.formula+' Teile</div><div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>'+zollSVG(r);
+  h+='<div class="aufteil">'+sg+'<div class="f1">'+r.formula+' Teile</div><div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>'+(t.kind==='dt'?'<div class="f2" style="margin-top:6px">Zollstock schräg <b>0 → '+zollstock(r).total+'</b> cm · alle '+zollstock(r).cm+' cm</div>':zollSVG(r));
   if(r.k){
     if(r.k===SET.tplK) h+='<div class="chipA ok">✔ Schablone 1:'+r.k+'</div>';
     else h+='<div class="chipA warn">⚠ Anderer Winkel 1:'+num(r.k)+' · '+num(r.ang.toFixed(1))+'°</div>'+angleHelpSVG(r.k);
@@ -616,18 +616,25 @@ function drawPlanDT(r, mode){
   var B=r.B, px=Math.max(3.4, 320/B), padL=58, padR=20, W=Math.round(B*px+padL+padR);
   var depth = mode==='S' ? r.L : r.dB;            // gezeichnete Tiefe in mm
   var Dh = Math.max(depth*px, 130), sv=Dh/depth;  // Höhe (ggf. gestreckt)
-  var top=78, yA=top, yB=top+Dh;                  // yA = Hirnende bzw. außen, yB = Grundlinie bzw. innen
+  var top=24, yA=top, yB=top+Dh;                  // yA = Hirnende bzw. außen, yB = Grundlinie bzw. innen
   var pS = mode==='S' ? yA : yA + r.lap*sv;      // Beginn des Musters
   var pE = mode==='S' ? yA + r.L*sv : yB;
-  var yM = (pS+pE)/2, H = yB + (mode==='S'?44:30);
+  var yM = (pS+pE)/2;
+  // Zollstock schräg: 0 an linker Kante, Teile × cm an rechter Kante
+  var z=zollstock(r), rise=Math.sqrt(Math.max(0,Math.pow(z.total*10,2)-B*B));
+  var rh=Math.min(230,Math.max(70,rise*px));
+  var hbTop = mode==='S' ? yB : yB+12;              // S: Brett geht weiter, Z: Hilfsbrett
+  var rTop = hbTop+22, rBot = rTop+rh, H = rBot+54;
   function X(v){ return (padL+v*px).toFixed(1); }
   var d='#1b1208', ink='#f3ebe0';
   var g='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" xmlns="http://www.w3.org/2000/svg">';
   g+='<defs><pattern id="pp'+mode+'" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="rgba(0,0,0,.4)" stroke-width="2"/></pattern>'+
      '<marker id="am'+mode+'" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="'+ink+'"/></marker></defs>';
   var wood = mode==='S' ? COL.aF : COL.bF;
-  if(mode==='S') g+='<rect x="'+X(0)+'" y="'+yA+'" width="'+(B*px).toFixed(1)+'" height="'+(yB-yA+26)+'" fill="'+wood+'"/>';
-  else g+='<rect x="'+X(0)+'" y="'+yA+'" width="'+(B*px).toFixed(1)+'" height="'+(yB-yA)+'" fill="'+wood+'"/>';
+  if(mode==='S') g+='<rect x="'+X(0)+'" y="'+yA+'" width="'+(B*px).toFixed(1)+'" height="'+(rBot+14-yA)+'" fill="'+wood+'"/>';
+  else { g+='<rect x="'+X(0)+'" y="'+yA+'" width="'+(B*px).toFixed(1)+'" height="'+(yB-yA)+'" fill="'+wood+'"/>';
+    g+='<rect x="'+X(0)+'" y="'+hbTop+'" width="'+(B*px).toFixed(1)+'" height="'+(rBot+14-hbTop)+'" fill="'+COL.aF+'" opacity=".75" stroke="'+d+'" stroke-dasharray="5 4"/>';
+    g+='<text x="'+X(B/2)+'" y="'+(rBot+10)+'" font-size="11" fill="'+d+'" text-anchor="middle">Hilfsbrett, gleich breit</text>'; }
   // Abfall (S: Zinken-Felder, Z: Schwalben-Felder)
   var P=r.posMid;
   for(var i=0;i<P.length-1;i++){
@@ -643,12 +650,18 @@ function drawPlanDT(r, mode){
   g+='<line x1="'+X(0)+'" y1="'+yA+'" x2="'+X(B)+'" y2="'+yA+'" stroke="'+d+'" stroke-width="3"/>';
   if(mode==='S') g+='<line x1="'+X(0)+'" y1="'+pE+'" x2="'+X(B)+'" y2="'+pE+'" stroke="'+d+'" stroke-width="2"/>';
   else { g+='<rect x="'+X(0)+'" y="'+yA+'" width="'+(B*px).toFixed(1)+'" height="'+(yB-yA)+'" fill="none" stroke="'+d+'" stroke-width="2"/>'; if(r.lap) g+='<line x1="'+X(0)+'" y1="'+pS+'" x2="'+X(B)+'" y2="'+pS+'" stroke="'+d+'" stroke-width="1.5"/>'; }
+  // Zollstock + Übertragen mit Winkel
+  var ax=+X(0), ay=rBot, bx=+X(B), by=rTop, rl=Math.hypot(bx-ax,by-ay), nx=-(by-ay)/rl*9, ny=(bx-ax)/rl*9;
+  g+='<polygon points="'+ax+','+ay+' '+bx+','+by+' '+(bx+nx).toFixed(1)+','+(by+ny).toFixed(1)+' '+(ax+nx).toFixed(1)+','+(ay+ny).toFixed(1)+'" fill="#f2d33a" stroke="'+d+'" stroke-width=".8"/>';
+  for(var q=0;q<=r.parts;q++){ var fq=q/r.parts, mx=ax+(bx-ax)*fq, my=ay+(by-ay)*fq;
+    if(q>0 && q<r.parts) g+='<line x1="'+mx.toFixed(1)+'" y1="'+my.toFixed(1)+'" x2="'+mx.toFixed(1)+'" y2="'+yM+'" stroke="#2a62c9" stroke-width="1" stroke-dasharray="4 3"/>';
+    g+='<line x1="'+mx.toFixed(1)+'" y1="'+my.toFixed(1)+'" x2="'+(mx+nx).toFixed(1)+'" y2="'+(my+ny).toFixed(1)+'" stroke="'+d+'" stroke-width="1.4"/>';
+    g+='<text x="'+(mx+nx*1.9).toFixed(1)+'" y="'+(my+ny*1.9+4).toFixed(1)+'" font-size="11" font-weight="800" fill="'+d+'" text-anchor="middle">'+(q*z.cm)+'</text>'; }
   // Mittellinie + Teilpunkte
   g+='<line x1="'+X(0)+'" y1="'+yM+'" x2="'+X(B)+'" y2="'+yM+'" stroke="#2a62c9" stroke-width="1.5" stroke-dasharray="8 4 2 4"/>';
   r.ticks.forEach(function(v,ix){ var x=X(v);
     g+='<circle cx="'+x+'" cy="'+yM+'" r="3" fill="#2a62c9"/>';
-    g+='<line x1="'+x+'" y1="'+(top-6)+'" x2="'+x+'" y2="'+(yA-2)+'" stroke="rgba(243,235,224,.3)"/>';
-    g+='<text x="'+x+'" y="'+(top-12)+'" font-size="13" fill="'+ink+'" font-weight="800" text-anchor="middle">'+(ix*zollstock(r).cm)+'</text>'; });
+  });
   // Maßketten links: Kante -> Mittellinie, Kante -> Grundlinie/innen
   var m1=padL-14, m2=padL-34;
   function vdim(x,y1,y2,lab){ return '<line x1="'+x+'" y1="'+y1+'" x2="'+x+'" y2="'+y2+'" stroke="'+ink+'" marker-start="url(#am'+mode+')" marker-end="url(#am'+mode+')"/>'+
@@ -660,7 +673,7 @@ function drawPlanDT(r, mode){
   var lb = mode==='S' ? ['Hirnende','Grundlinie'] : ['außen','innen'];
   g+='<text x="'+X(B)+'" y="'+(yA-0)+'" dy="-4" font-size="11" fill="#b8a68f" text-anchor="end"></text>';
   g+='<text x="'+(+X(B)+0)+'" y="'+(H-8)+'" font-size="11" fill="#b8a68f" text-anchor="end">oben: '+lb[0]+' · unten: '+lb[1]+'</text>';
-  g+='<text x="'+X(0)+'" y="'+(H-8)+'" font-size="11" fill="#2a62c9" font-weight="700">– · – Mittellinie · Zahlen oben = Zollstock (cm)</text>';
+  g+='<text x="'+X(0)+'" y="'+(H-8)+'" font-size="11" fill="#2a62c9" font-weight="700">– · – Mittellinie · Zollstock 0 → '+z.total+' cm</text>';
   return g+'</svg>';
 }
 function drawPlan(r){
