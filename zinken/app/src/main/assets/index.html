@@ -122,6 +122,9 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 .set .lbl{font-weight:700;margin-bottom:4px}
 .set .sub{font-size:12px;color:var(--dim);margin-bottom:8px}
 .chipA{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:20px;font-weight:700;font-size:14px}.chipA.ok{background:var(--okbg);border:1px solid var(--ok);color:#bfe8b4}.chipA.warn{background:#3d3214;border:1px solid var(--warn);color:#f5dc9a}
+.kcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.khd{margin-bottom:8px}.khd b{font-size:16px;color:var(--acc);display:block}.khd small{color:var(--dim);font-size:12px}
+.kf{margin:8px 0 10px;padding-left:18px;font-size:14px;line-height:1.45}
 </style>
 </head>
 <body>
@@ -138,10 +141,10 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 <!-- ===== ZINKEN ===== -->
 <section class="tab on" id="t-zinken">
   <div class="card">
-    <div class="grp">Europäisch</div>
     <div class="types" id="typesEU"></div>
-    <div class="grp">Japanisch &amp; Spezial</div>
-    <div class="types" id="typesJP"></div>
+    <div id="grpJP"><div class="grp" style="margin-top:12px">Japanisch</div>
+    <div class="types" id="typesJP"></div></div>
+    <button id="catBtn" style="width:100%;margin-top:12px">📖 Zinken-Katalog</button>
   </div>
   <div class="card">
     <div class="tname" id="tName"></div>
@@ -167,12 +170,18 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
     <details class="more">
       <summary>Weitere Optionen</summary>
       <div class="grid2" style="margin-top:8px">
-        <div id="lapRow"><label class="f">Vorholz (mm)</label><input id="zLap" type="text" inputmode="decimal" placeholder="auto ≈ ¼ Dicke"></div>
+        <div id="lapRow"><label class="f">Vorholz (mm)</label><input id="zLap" type="text" inputmode="decimal" placeholder="auto ≈ ⅓ Dicke"></div>
       </div>
     </details>
     <button class="pri" id="btnCalc" style="width:100%;margin-top:12px">Berechnen</button>
   </div>
   <div id="zRes"></div>
+</section>
+
+<!-- ===== KATALOG ===== -->
+<section class="tab" id="t-cat">
+  <h2>Zinken-Katalog</h2>
+  <div id="catList"></div>
 </section>
 
 <!-- ===== RECHNER ===== -->
@@ -220,6 +229,10 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
     <div class="set"><div class="lbl">Aufteilung Schwalbenschwanz</div><div class="sub">Wie die Brettbreite auf der Mittellinie geteilt wird</div>
       <div class="seg" data-set="ratio"><button data-v="2">Schwalbe 2 Teile</button><button data-v="1">Schwalbe 1 Teil</button></div>
       </div>
+    <div class="set"><div class="lbl">Japanische Zinken</div>
+      <div class="seg" data-set="jp"><button data-v="0">Aus</button><button data-v="1">An</button></div></div>
+    <div class="set"><div class="lbl">Zinken-Katalog</div>
+      <div class="seg" data-set="cat"><button data-v="0">Aus</button><button data-v="1">An</button></div></div>
   </div>
 </section>
 </main>
@@ -240,10 +253,16 @@ var TYPES = {
   offen:   {name:'Offen', full:'Schwalbenschwanz offen', sub:'durchgehende Zinkung', kind:'dt', lap:false, grp:'eu'},
   halb:    {name:'Halbverdeckt', full:'Schwalbenschwanz halbverdeckt', sub:'z.B. Schubkastenfront', kind:'dt', lap:true, grp:'eu'},
   finger:  {name:'Fingerzinken', full:'Fingerzinken', sub:'gerade Zinken', kind:'fz', fac:1, grp:'eu'},
-  ari:     {name:'Ari-gumi', full:'Ari-gumi', sub:'jap. Schwalbenschwanz, schlanke Zinken (Schwalbe 3 Teile)', kind:'dt', ratio:3, lap:false, grp:'jp'},
+  teufel:  {name:'Teufelszinken', full:'Teufelszinken', sub:'auf beiden Seiten Schwalben, diagonal (45°) gefügt', kind:'tz', fac:1.2, grp:'eu'},
+  ari:     {name:'Ari-gumi', full:'Ari-gumi', sub:'jap. Schwalbenschwanz, schlanke Zinken', kind:'dt', ratio:3, lap:false, grp:'jp'},
   hako:    {name:'Hako-gumi', full:'Hako-gumi', sub:'jap. feine Fingerzinken', kind:'fz', fac:0.75, grp:'jp'},
   kakushi: {name:'Kakushi-ari', full:'Kakushi-ari', sub:'jap. verdeckt auf Gehrung', kind:'dt', lap:true, miter:true, grp:'jp'},
-  teufel:  {name:'Teufelszinken', full:'Teufelszinken', sub:'Sonnenaufgang-Zinken: auf beiden Seiten Schwalben, diagonal (45°) gefügt', kind:'tz', fac:1.2, grp:'jp'}
+  gehrung: {name:'Gehrungszinken', full:'Gehrungszinken', sub:'verdeckt, außen 45° Gehrung', kind:'dt', lap:true, miter:true, grp:'cat'},
+  ort:     {name:'Ortszinken', full:'Ortszinken', sub:'einseitig auf Gehrung (15 mm Streifen)', kind:'dt', lap:false, bMinus:15, grp:'cat'},
+  doppelt: {name:'Doppelt verdeckt', full:'Doppelt verdeckte Zinkung', sub:'überfälzt', kind:'dt', lap:true, grp:'cat'},
+  doppelschw:{name:'Doppelte Schwalben', full:'Doppelte Schwalben (Hundezahn)', sub:'Schwalben × 4 + 1', kind:'dt', ratio:3, sug15:true, lap:false, grp:'cat'},
+  zier:    {name:'Zierzinkung', full:'Zierzinkung', sub:'Zinken stehen 3 mm vor', kind:'dt', lap:false, over:3, grp:'cat'},
+  bauern:  {name:'Bauernzinken', full:'Bauernzinken', sub:'halbe Anzahl Schwalben', kind:'dt', lap:false, halfN:true, grp:'cat'}
 };
 function r1(x){ return Math.round(x*10)/10; }
 function ratioOf(type, setRatio){ var t=TYPES[type]; return t.ratio || setRatio || 1; }
@@ -254,7 +273,8 @@ function suggestCount(type, B, d, setRatio){
   if(t.kind==='dt'){
     var ra = ratioOf(type, setRatio);
     // Schwalben = Holzbreite ÷ (1,5 × Holzstärke), abgerundet (Ari-gumi: ÷ (2 × Holzstärke))
-    return Math.max(1, Math.floor(B / ((ra===3 ? 2 : 1.5) * d) + 1e-9));
+    var nn=Math.max(1, Math.floor(B / ((ra===3 && !t.sug15 ? 2 : 1.5) * d) + 1e-9));
+    return t.halfN ? Math.max(1,Math.floor(nn/2)) : nn;
   }
   var target = d * t.fac;
   var n2 = Math.ceil(B / target - 1e-9);
@@ -266,15 +286,16 @@ function suggestCount(type, B, d, setRatio){
 function calcZinken(o){
   // o: {type,B,dA,dB,n,k,lap,over,ratio}  – alle Längen in mm
   var t = TYPES[o.type];
-  var B=+o.B, dA=+o.dA, dB=+(o.dB||o.dA), over=0, k=+o.k||8;
-  var res = {type:o.type, t:t, B:B, dA:dA, dB:dB, warn:[], input:o};
+  var B=+o.B, dA=+o.dA, dB=+(o.dB||o.dA), over=t.over||0, k=+o.k||8;
+  if(t.bMinus && B>0) B=B-t.bMinus;
+  var res = {type:o.type, t:t, B:B, dA:dA, dB:dB, warn:[], input:o, strip:t.bMinus||0};
   if(!(B>0) || !(dA>0) || !(dB>0)) { res.err = 'Bitte Breite und Dicke eingeben.'; return res; }
   var n = +o.n || suggestCount(o.type, B, dA, o.ratio);
   res.n = n;
   if(t.kind==='dt'){
     var ra = ratioOf(o.type, o.ratio);
     var lap = 0;
-    if(t.lap){ lap = (+o.lap>0) ? +o.lap : Math.max(3, Math.round(dB/4)); }
+    if(t.lap){ lap = (+o.lap>0) ? +o.lap : Math.max(3, Math.round(dB/3)); }
     if(lap >= dB){ res.err = 'Vorholz muss kleiner als die Dicke des Zinkenbretts sein.'; return res; }
     var L = dB - lap, parts = n*(ra+1) + 1, T = B/parts, S = ra*T, off = L/k;
     res.k=k; res.ratio=ra; res.L=L; res.lap=lap; res.T=T; res.S=S; res.off=off; res.ang=Math.atan(1/k)*180/Math.PI; res.parts=parts;
@@ -359,7 +380,7 @@ function copyText(txt){
 function fallbackCopy(txt){ var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); toast('Kopiert');}catch(e){toast('Kopieren nicht möglich');} ta.remove(); }
 
 /* ===================== Einstellungen ===================== */
-var SET = Object.assign({inUnit:'cm', outUnit:'mm', tplK:8, ratio:2, over:0}, LS.get('zr_settings',{}));
+var SET = Object.assign({inUnit:'cm', outUnit:'mm', tplK:8, ratio:2, over:0, jp:'0', cat:'0'}, LS.get('zr_settings',{}));
 if(!SET.v2){ SET.ratio=2; SET.v2=1; LS.set('zr_settings',SET); }
 function saveSet(){ LS.set('zr_settings', SET); }
 function inF(){ return SET.inUnit==='cm' ? 10 : 1; }          // Eingabe -> mm
@@ -453,10 +474,13 @@ var iconCache={};
 function renderTypes(){
   var eu='', jp='';
   Object.keys(TYPES).forEach(function(k){ var t=TYPES[k];
+    if(t.grp==='cat') return;
     if(!iconCache[k]) iconCache[k]=iconSVG(k);
     var h='<div class="type'+(k===zState.type?' sel':'')+'" data-k="'+k+'">'+iconCache[k]+'<b>'+t.name+'</b></div>';
-    if(t.grp==='eu') eu+=h; else jp+=h; });
+    if(t.grp==='eu') eu+=h; else if(t.grp==='jp') jp+=h; });
   $('typesEU').innerHTML=eu; $('typesJP').innerHTML=jp;
+  $('grpJP').style.display = SET.jp==='1' ? '' : 'none';
+  $('catBtn').style.display = SET.cat==='1' ? '' : 'none';
   var t=TYPES[zState.type], u=SET.inUnit;
   $('tName').innerHTML = esc(t.full)+'<small>'+esc(t.sub)+'</small>';
   $('lblN').textContent = t.kind==='dt' ? 'Anzahl Schwalben' : 'Anzahl Teile';
@@ -535,8 +559,8 @@ function resultHTML(r){
   r.warn.forEach(function(w){ h+='<div class="warn">⚠️ '+w+'</div>'; });
   // Aufteilung + Winkel
   var sg='';
-  if(t.kind==='dt'){ var fac=(r.ratio===3?2:1.5), v=r.B/(fac*r.dA);
-    sg='<div class="sg"><span>Schwalben</span> '+L(r.B)+' ÷ ('+num(fac)+' × '+L(r.dA)+') = '+num(Math.round(v*100)/100)+' → <b>'+Math.max(1,Math.floor(v+1e-9))+'</b></div>'; }
+  if(t.kind==='dt'){ var fac=(r.ratio===3&&!t.sug15?2:1.5), v=r.B/(fac*r.dA);
+    sg='<div class="sg"><span>Schwalben</span> '+L(r.B)+' ÷ ('+num(fac)+' × '+L(r.dA)+') = '+num(Math.round(v*100)/100)+' → <b>'+Math.max(1,Math.floor(v+1e-9))+'</b>'+(t.halfN?' · ½ → <b>'+Math.max(1,Math.floor(Math.floor(v+1e-9)/2))+'</b>':'')+'</div>'; }
   h+='<div class="aufteil">'+sg+'<div class="f1">'+r.formula+' Teile</div><div class="f2">Teilmaß <b>'+L(r.T)+'</b> '+U()+'</div>'+(t.kind==='dt'?'<div class="f2" style="margin-top:6px">Zollstock schräg <b>0 → '+zollstock(r).total+'</b> cm'+(zollstock(r).cm>1?' · alle '+zollstock(r).cm+' cm':'')+'</div>':zollSVG(r));
   if(r.k){
     if(r.k===SET.tplK) h+='<div class="chipA ok">✔ Schablone 1:'+r.k+'</div>';
@@ -548,6 +572,8 @@ function resultHTML(r){
     ? [['Grundl. Schwalben', r.schwLen],['Grundl. Zinken', r.zinkenLen],['Mittellinie', r.L/2]]
     : [['Grundlinie A', r.lenA],['Grundlinie B', r.lenB],['Teilmaß', r.T]];
   if(t.lap) tl.push(['Vorholz', r.lap]);
+  if(r.strip) tl.push(['Gehrung', r.strip]);
+  if(t.over) tl.push(['Überstand', t.over]);
   h+='<div class="tiles" style="margin-bottom:12px;grid-template-columns:repeat('+tl.length+',minmax(0,1fr))">'+tl.map(function(x){return '<div class="tile"><span>'+x[0]+'</span><b>'+L(x[1])+' <small>'+U()+'</small></b></div>';}).join('')+'</div>';
   // Anriss-Plan
   if(t.kind==='dt'){
@@ -761,6 +787,137 @@ function drawCorner(r, mini){
   }
   return g+'</svg>';
 }
+
+/* ===================== Zinken-Katalog (technische Zeichnungen) ===================== */
+var KC = {A:'#e8c48c', B:'#c4895a', ln:'#1b1208', paper:'#f3ebe0'};
+function kPts(a){ return a.map(function(p){return p[0].toFixed(1)+','+p[1].toFixed(1);}).join(' '); }
+function kPoly(a,fill,ex){ return '<polygon points="'+kPts(a)+'" fill="'+fill+'" stroke="'+KC.ln+'" stroke-width="1.1" stroke-linejoin="round"'+(ex||'')+'/>'; }
+function kHatch(a,id){ return '<polygon points="'+kPts(a)+'" fill="url(#'+id+')" stroke="none"/>'; }
+function kLine(x1,y1,x2,y2,ex){ return '<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+'" stroke="'+KC.ln+'" stroke-width="1.1"'+(ex||'')+'/>'; }
+function kTxt(x,y,s,ex){ return '<text x="'+x+'" y="'+y+'" font-size="10" fill="'+KC.ln+'" text-anchor="middle"'+(ex||'')+'>'+s+'</text>'; }
+var DASH=' stroke-dasharray="4 3"';
+function kSvg(left,right,capL,capR,id){
+  var g='<svg viewBox="0 0 320 168" style="width:100%;display:block;background:'+KC.paper+';border-radius:10px" xmlns="http://www.w3.org/2000/svg">';
+  g+='<defs><pattern id="'+id+'" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="rgba(0,0,0,.35)" stroke-width="1"/></pattern></defs>';
+  g+=left+right;
+  g+='<line x1="160" y1="8" x2="160" y2="150" stroke="rgba(0,0,0,.15)"/>';
+  g+=kTxt(80,162,capL,' font-weight="700"')+kTxt(240,162,capR,' font-weight="700"');
+  return g+'</svg>';
+}
+/* Ansicht: Fläche des Schwalbenbretts, Zinkenband oben.  opts: n, ratio, lap, x0,x1, k */
+function kDtBand(id,o){
+  var x0=o.x0||16, x1=o.x1||144, y0=o.y0||46, t=o.t||24, n=o.n||3, ra=o.ratio||2, lap=o.lap||0, k=o.k||6;
+  var W=x1-x0, parts=n*(ra+1)+1, T=W/parts, L=t-lap, off=L/k, g='';
+  g+=kPoly([[x0,y0],[x1,y0],[x1,138],[x0,138]],KC.A);
+  if(lap){ var lq=[[x0,y0],[x1,y0],[x1,y0+lap],[x0,y0+lap]]; g+=kPoly(lq,KC.B)+kHatch(lq,id); }
+  var p=[0],x=0; for(var i=0;i<n;i++){ x+=T; p.push(x); x+=ra*T; p.push(x); } p.push(W);
+  for(var z=0;z<p.length-1;z+=2){
+    var a=p[z],b=p[z+1], aT=(z===0)?a:a+off/2, aB=(z===0)?a:a-off/2, bT=(z+1===p.length-1)?b:b-off/2, bB=(z+1===p.length-1)?b:b+off/2;
+    var q=[[x0+aT,y0+lap],[x0+bT,y0+lap],[x0+bB,y0+t],[x0+aB,y0+t]]; g+=kPoly(q,KC.B)+kHatch(q,id);
+  }
+  return {g:g,p:p,T:T,x0:x0,y0:y0,t:t,off:off,lap:lap};
+}
+/* Draufsicht / Schnitt einer Ecke: A = senkrechter Schenkel (Seite), B = waagrechter Schenkel (Front) */
+function kPlan(id,mode){
+  var cx=176, cy=30, t=22, la=110, lb=128, g='';
+  var A=[[cx,cy],[cx+t,cy],[cx+t,cy+la],[cx,cy+la]], Bq=[[cx+t,cy],[cx+lb,cy],[cx+lb,cy+t],[cx+t,cy+t]];
+  if(mode==='offen'){ g+=kPoly([[cx,cy],[cx+t,cy],[cx+t,cy+la],[cx,cy+la]],KC.A)+kHatch([[cx,cy],[cx+t,cy],[cx+t,cy+t],[cx,cy+t]],id)+kPoly(Bq,KC.B); }
+  if(mode==='halb'){ var l=8; g+=kPoly([[cx,cy+l],[cx+t,cy+l],[cx+t,cy+la],[cx,cy+la]],KC.A)+kPoly([[cx,cy],[cx+lb,cy],[cx+lb,cy+t],[cx+t,cy+t],[cx+t,cy+l],[cx,cy+l]],KC.B)+kHatch([[cx,cy],[cx+t,cy],[cx+t,cy+l],[cx,cy+l]],id)+kTxt(cx+t+18,cy+t+14,'Verdeck',' font-size="9"'); }
+  if(mode==='gehrung'){ g+=kPoly([[cx,cy],[cx+t,cy+t],[cx+t,cy+la],[cx,cy+la]],KC.A)+kPoly([[cx,cy],[cx+lb,cy],[cx+lb,cy+t],[cx+t,cy+t]],KC.B);
+    g+='<rect x="'+(cx+7)+'" y="'+(cy+7)+'" width="'+(t-7)+'" height="'+(t-7)+'" fill="none" stroke="'+KC.ln+'"'+DASH+'/>'+kTxt(cx+t+16,cy+t+30,'45°',' font-weight="700"'); }
+  if(mode==='doppelt'){ var lp=6; g+=kPoly([[cx,cy],[cx+lp,cy],[cx+lp,cy+t],[cx+t,cy+t],[cx+t,cy+la],[cx,cy+la]],KC.A)+kHatch([[cx,cy],[cx+lp,cy],[cx+lp,cy+t-8],[cx,cy+t-8]],id);
+    g+=kPoly([[cx+lp,cy],[cx+lb,cy],[cx+lb,cy+t],[cx+lp,cy+t]],KC.B)+'<rect x="'+(cx+lp+2)+'" y="'+(cy+8)+'" width="'+(t-lp-2)+'" height="'+(t-8)+'" fill="none" stroke="'+KC.ln+'"'+DASH+'/>'; }
+  if(mode==='falz'){ var ov=10, l2=8; g+=kPoly([[cx,cy+l2],[cx+t,cy+l2],[cx+t,cy+la],[cx,cy+la]],KC.A)+kPoly([[cx-ov,cy],[cx+lb,cy],[cx+lb,cy+t],[cx+t,cy+t],[cx+t,cy+l2],[cx,cy+l2],[cx,cy+t],[cx-ov,cy+t]],KC.B)+kTxt(cx+t+40,cy+t+16,'← Überschlag',' font-size="9"'); }
+  if(mode==='zier'){ g+=kPoly(A,KC.A)+kPoly([[cx-5,cy],[cx+lb,cy],[cx+lb,cy+t],[cx-5,cy+t]],KC.B); g+='<path d="M'+(cx-5)+' '+cy+' Q'+(cx-11)+' '+(cy+t/2)+' '+(cx-5)+' '+(cy+t)+'" fill="'+KC.B+'" stroke="'+KC.ln+'"/>'+kTxt(cx+t+40,cy+t+16,'← steht vor',' font-size="9"'); }
+  if(mode==='schraeg'){ var dx=22; g+=kPoly([[cx,cy],[cx+t,cy],[cx+t+dx,cy+la],[cx+dx,cy+la]],KC.A)+kHatch([[cx,cy],[cx+t,cy],[cx+t+4,cy+t],[cx+4,cy+t]],id)+kPoly([[cx+t,cy],[cx+lb,cy],[cx+lb,cy+t],[cx+t+4,cy+t]],KC.B);
+    g+='<path d="M'+(cx+t+12)+' '+(cy+la-10)+' A60 60 0 0 0 '+(cx+t+2)+' '+(cy+la-36)+'" fill="none" stroke="'+KC.ln+'"/>'+kTxt(cx+t+30,cy+la-18,'≠ 90°',' font-weight="700"'); }
+  if(mode==='t'){ g+=kPoly([[166,60],[310,60],[310,82],[166,82]],KC.B);
+    g+=kPoly([[227,82],[249,82],[249,145],[227,145]],KC.A);
+    g+=kPoly([[227,60],[249,60],[249,82],[227,82]],KC.A)+kHatch([[227,60],[249,60],[249,82],[227,82]],id)+kTxt(238,52,'durchgestemmt',' font-size="9"'); }
+  return g;
+}
+
+var CATALOG = [
+ {id:'gehrung', name:'Gehrungszinken', sub:'Verdeckte Zinkung', calc:'gehrung',
+  facts:['Von außen nichts zu sehen, außen 45° Gehrung','Verdeck ≈ ⅓ Holzstärke','Für furnierte Teile geeignet'],
+  draw:function(id){ var r=kDtBand(id,{n:3,lap:0}); var g=kPoly([[16,46],[144,46],[144,138],[16,138]],KC.A);
+    for(var z=1;z<r.p.length-1;z+=2){ var a=r.p[z],b=r.p[z+1]; g+='<polygon points="'+kPts([[16+a-r.off/2,54],[16+b+r.off/2,54],[16+b-r.off/2,70],[16+a+r.off/2,70]])+'" fill="none" stroke="'+KC.ln+'"'+DASH+'/>'; }
+    g+=kLine(16,46,144,46,' stroke-width="2"')+kTxt(80,100,'Zinken verdeckt',' font-size="9" fill="#5a3e22"');
+    return kSvg(g,kPlan(id,'gehrung'),'Ansicht','Draufsicht',id); }},
+ {id:'ort', name:'Ortszinken', sub:'Einseitig auf Gehrung', calc:'ort',
+  facts:['Ein Rand als 45°-Gehrung (z. B. 15 mm)','Rest normale offene Zinkung','Für Kanten mit Profil, Nut oder Fase'],
+  draw:function(id){ var r=kDtBand(id,{n:2,x1:118}); var g=r.g+kPoly([[118,46],[144,46],[144,138],[118,138]],KC.A)+kLine(118,46,144,70,' stroke-width="1.6"')+kPoly([[118,46],[144,46],[144,70]],KC.B)+kHatch([[118,46],[144,46],[144,70]],id);
+    g+=kLine(118,30,118,40)+kLine(144,30,144,40)+kLine(118,35,144,35)+kTxt(131,28,'45°',' font-size="9" font-weight="700"');
+    return kSvg(g,kPlan(id,'offen'),'Ansicht','Draufsicht',id); }},
+ {id:'doppelt', name:'Doppelt verdeckt', sub:'Zinkung mit Überfälzung', calc:'doppelt',
+  facts:['Beide Seiten verdeckt','Außen nur eine dünne Hirnholzfuge sichtbar','Seite überfälzt die Front'],
+  draw:function(id){ var g=kPoly([[16,46],[144,46],[144,138],[16,138]],KC.A)+kPoly([[16,46],[144,46],[144,52],[16,52]],KC.B)+kHatch([[16,46],[144,46],[144,52],[16,52]],id);
+    for(var i=0;i<3;i++){ var a=30+i*40; g+='<polygon points="'+kPts([[a,56],[a+22,56],[a+18,72],[a+4,72]])+'" fill="none" stroke="'+KC.ln+'"'+DASH+'/>'; }
+    return kSvg(g,kPlan(id,'doppelt'),'Ansicht','Draufsicht',id); }},
+ {id:'falz', name:'Halbverdeckt mit Falz', sub:'Schubkasten mit Überschlag', calc:'halb',
+  facts:['Front steht seitlich über (Überschlag)','Zinkung sitzt im Falz','Rechnen wie halbverdeckt'],
+  draw:function(id){ var r=kDtBand(id,{n:3,lap:7}); return kSvg(r.g,kPlan(id,'falz'),'Ansicht','Draufsicht',id); }},
+ {id:'doppelschw', name:'Doppelte Schwalben', sub:'Hundezahn / Houndstooth', calc:'doppelschw',
+  facts:['In jeder großen Schwalbe sitzt eine kleine','Aufteilung: Schwalben × 4 + 1','Kleine Schwalben ca. ⅓ der Länge'],
+  draw:function(id){ var r=kDtBand(id,{n:3,ratio:3}); var g=r.g;
+    for(var z=1;z<r.p.length-1;z+=2){ var c=16+(r.p[z]+r.p[z+1])/2, w=r.T*0.9, d=r.t*0.45;
+      var q=[[c-w/2+1,46],[c+w/2-1,46],[c+w/2-3,46+d],[c-w/2+3,46+d]]; g+=kPoly([[c-w/2+3,46],[c+w/2-3,46],[c+w/2-1,46+d],[c-w/2+1,46+d]],KC.B)+kHatch([[c-w/2+3,46],[c+w/2-3,46],[c+w/2-1,46+d],[c-w/2+1,46+d]],id); }
+    return kSvg(g,kPlan(id,'offen'),'Ansicht','Draufsicht',id); }},
+ {id:'schraeg', name:'Schräge Zinkung', sub:'Für schräge Seitenwände', calc:'offen',
+  facts:['Seiten stehen nicht im rechten Winkel','Neigung mit der Schmiege abnehmen','Rechnen wie offene Zinkung, bei steilem Winkel weniger Schwalben'],
+  draw:function(id){ var g=kPoly([[16,46],[144,46],[144,138],[16,138]],KC.A), sk=9, xs=[16,34,52,70,88,106,124,144];
+    for(var i=0;i<xs.length-1;i+=2){ var a=xs[i],b=xs[i+1], ta=i?a+2:a, tb=(i+1===xs.length-1)?b:b-2, ba=i?a-2+sk:a+sk*(i?1:0), bb=(i+1===xs.length-1)?b:b+2+sk;
+      if(i===0){ ta=16; ba=16; } var q=[[ta,46],[tb,46],[bb,70],[ba,70]]; g+=kPoly(q,KC.B)+kHatch(q,id); }
+    g+=kTxt(80,104,'Zinken verzogen',' font-size="9" fill="#5a3e22"');
+    return kSvg(g,kPlan(id,'schraeg'),'Ansicht Kasten','Draufsicht',id); }},
+ {id:'trichter', name:'Trichterzinkung', sub:'Kasten wie umgedrehte Pyramide', calc:'offen',
+  facts:['Alle vier Seiten nach außen geneigt','Gehrungs- und Schmiegenwinkel aus 1:1-Zeichnung','Zinkung wie offene Zinkung'],
+  draw:function(id){ var g=kPoly([[14,40],[146,40],[118,140],[42,140]],KC.A)+kLine(14,40,42,140,' stroke-width="1.6"')+kLine(146,40,118,140,' stroke-width="1.6"');
+    var r='<polygon points="'+kPts([[175,40],[305,40],[280,100],[200,100]])+'" fill="'+KC.A+'" stroke="'+KC.ln+'"/>'+
+      '<polygon points="'+kPts([[175,40],[200,100],[200,140],[175,70]])+'" fill="#d2ad74" stroke="'+KC.ln+'"/>'+
+      '<polygon points="'+kPts([[305,40],[280,100],[280,140],[305,70]])+'" fill="#d2ad74" stroke="'+KC.ln+'"/>'+
+      '<polygon points="'+kPts([[200,100],[280,100],[280,140],[200,140]])+'" fill="'+KC.B+'" stroke="'+KC.ln+'"/>';
+    return kSvg(g,r,'Ansicht','Schrägbild',id); }},
+ {id:'zier', name:'Zierzinkung', sub:'Zinken stehen vor', calc:'zier',
+  facts:['Zinken etwas länger als das Holz dick','Überstand wird gerundet oder gefast','Sonst wie offene Zinkung'],
+  draw:function(id){ var r=kDtBand(id,{n:3,y0:52}); var g=r.g;
+    for(var z=0;z<r.p.length-1;z+=2){ var a=16+r.p[z], b=16+r.p[z+1]; g+='<path d="M'+a.toFixed(1)+' 52 Q'+((a+b)/2).toFixed(1)+' 38 '+b.toFixed(1)+' 52 Z" fill="'+KC.B+'" stroke="'+KC.ln+'"/>'; }
+    return kSvg(g,kPlan(id,'zier'),'Ansicht','Draufsicht',id); }},
+ {id:'bauern', name:'Bauernzinken', sub:'Wenige, breite Schwalben', calc:'bauern',
+  facts:['Weniger Schwalben als die Formel ergibt','Schneller gemacht, alte Möbel','Hier: halbe Anzahl'],
+  draw:function(id){ var r=kDtBand(id,{n:2,ratio:3}); return kSvg(r.g,kPlan(id,'offen'),'Ansicht','Draufsicht',id); }},
+ {id:'fzapfen', name:'Fingerzapfen', sub:'T-Verbindung in der Fläche', calc:'finger',
+  facts:['Gerade Zapfen gehen durch Löcher im Brett','Teile: Breite ÷ Dicke, ungerade','Optional verkeilt'],
+  draw:function(id){ var g=kPoly([[10,40],[150,40],[150,140],[10,140]],KC.B);
+    for(var i=0;i<4;i++){ var x=22+i*34; var q=[[x,80],[x+17,80],[x+17,102],[x,102]]; g+=kPoly(q,KC.A)+kHatch(q,id); }
+    return kSvg(g,kPlan(id,'t'),'Ansicht Fläche','Draufsicht',id); }},
+ {id:'keil', name:'Keilzinken', sub:'Längsverbindung, maschinell', calc:null,
+  facts:['Verlängert Bretter in Längsrichtung','Spitze, sehr flache Keile, geleimt','Nur mit Keilzinkenfräser / Anlage'],
+  draw:function(id){ var zb='M150 60 L100 60'; for(var j=0;j<6;j++){ zb+=' L80 '+(65+j*10)+' L100 '+(70+j*10); } zb+=' L100 120 L150 120 Z';
+    var g=kPoly([[10,60],[100,60],[100,120],[10,120]],KC.A)+'<path d="'+zb+'" fill="'+KC.B+'" stroke="'+KC.ln+'"/>';
+    var r=kPoly([[170,70],[300,70],[300,110],[170,110]],KC.A)+kLine(235,70,235,110,' stroke-width="1.6"')+kTxt(235,64,'Stoß',' font-size="9"')+kPoly([[235,70],[300,70],[300,110],[235,110]],KC.B);
+    return kSvg(g,r,'Seitenansicht','Draufsicht',id); }},
+ {id:'knapp', name:'Knapp-Zinken', sub:'Rundzinken, Halbmond mit Zapfen', calc:null,
+  facts:['Halbrunde Bögen mit runden Zapfen','Maschinell, Möbel um 1870–1900','Ersatz für Schwalbenschwanz'],
+  draw:function(id){ var g=kPoly([[16,46],[144,46],[144,138],[16,138]],KC.A)+kPoly([[16,46],[144,46],[144,70],[16,70]],KC.B);
+    for(var i=0;i<4;i++){ var cxx=32+i*32; g+='<path d="M'+(cxx-12)+' 70 A12 12 0 0 1 '+(cxx+12)+' 70 Z" fill="'+KC.A+'" stroke="'+KC.ln+'"/>'+'<circle cx="'+cxx+'" cy="66" r="4" fill="'+KC.B+'" stroke="'+KC.ln+'"/>'; }
+    g+=kLine(16,70,144,70,' stroke-width="0"');
+    return kSvg(g,kPlan(id,'offen'),'Ansicht','Draufsicht',id); }}
+];
+function renderCatalog(){
+  var h='';
+  CATALOG.forEach(function(c){
+    var id='kc'+c.id;
+    h+='<div class="kcard"><div class="khd"><b>'+esc(c.name)+'</b><small>'+esc(c.sub)+'</small></div>'+c.draw(id)+
+      '<ul class="kf">'+c.facts.map(function(f){return '<li>'+esc(f)+'</li>';}).join('')+'</ul>'+
+      (c.calc?'<button class="pri small" data-calc="'+c.calc+'">Berechnen</button>':'<div class="hint">Nur maschinell – keine Berechnung</div>')+'</div>';
+  });
+  $('catList').innerHTML=h;
+}
+$('catList').onclick=function(e){ var b=e.target.closest('[data-calc]'); if(!b) return;
+  zState.type=b.dataset.calc; zState.angMode='tpl'; $('zN').value=''; renderAng(); renderTypes(); showTab('zinken'); if(pf('zB')>0&&pf('zDA')>0) doCalc(); };
+
+$('catBtn').onclick=function(){ renderCatalog(); showTab('cat'); };
 
 /* ===================== Taschenrechner ===================== */
 var cState={ex:'',res:'0',hist:LS.get('zr_hist',[]),justEq:false};
