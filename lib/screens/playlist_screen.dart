@@ -1122,7 +1122,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               ),
             if (showNumbers) const SizedBox(width: 8),
             if (showCovers) ...[
-              CoverArt(path: CoverService.instance.pathFor(t), size: 46),
+              CoverArt(path: CoverService.instance.pathFor(t) ?? _coverPath, size: 46),
               const SizedBox(width: 12),
             ],
             Expanded(
@@ -1373,7 +1373,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                             fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.accentLight)),
                   ),
                 ListTile(
-                  leading: CoverArt(path: CoverService.instance.pathFor(t), size: 44),
+                  leading: CoverArt(path: CoverService.instance.pathFor(t) ?? _coverPath, size: 44),
                   title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(t.artist,
                       maxLines: 1,

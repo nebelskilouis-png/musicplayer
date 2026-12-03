@@ -316,7 +316,7 @@ class _PickFromPlaylistScreenState extends State<PickFromPlaylistScreen> {
                 value: ok ? sel : true,
                 onChanged: ok ? (_) => setState(() => sel ? _selected.remove(i) : _selected.add(i)) : null,
               ),
-              CoverArt(path: CoverService.instance.pathFor(t), size: 42),
+              CoverArt(path: CoverService.instance.pathFor(t) ?? _source?['cover_path'] as String?, size: 42),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
