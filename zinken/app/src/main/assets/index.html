@@ -151,6 +151,31 @@ body.kpad main{padding-bottom:300px}
 .card.left{border-color:var(--warn)}
 .mat{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
 .mhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.chead.cm,.crow2.cm{grid-template-columns:minmax(0,1fr) 66px 66px 66px}
+.zcard{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
+.zc-hd b{display:block;font-size:15px}.zc-hd small{color:var(--dim);font-size:12px}
+.zc-body{display:grid;grid-template-columns:42% minmax(0,1fr);gap:8px;align-items:center;margin-top:6px}
+.zc-pic svg{width:100%;height:auto;display:block;background:#1f1913;border-radius:8px}
+.zc-t td{padding:4px 2px;font-size:13px}
+details.zsv{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px}
+details.zsv summary{font-weight:700;color:var(--acc);padding:4px 0}details.zsv summary small{color:var(--dim);font-weight:400}
+details.zsv[open] summary{margin-bottom:8px}
+.plist{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--proj);border-radius:12px;padding:12px;margin-bottom:8px}
+.plist .t{flex:1}.plist b{display:block;font-size:16px}.plist small{color:var(--dim);font-size:13px}
+.badge{background:var(--proj);color:#10200f;font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px}
+.chev{font-size:24px;color:var(--dim)}
+.pdh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 12px}.pdh b{font-size:20px}
+.sec{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.sec h3{margin:0}
+.imgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.imgs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:40;display:none;flex-direction:column}
+#viewer.on{display:flex}
+.vbar{display:flex;justify-content:flex-end;gap:8px;padding:10px}
+.vwrap{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center}
+#vImg{max-width:100%;max-height:100%}
+#viewer.zoom .vwrap{display:block}#viewer.zoom #vImg{max-width:none;max-height:none;width:250%}
+.pm.pm2 button{font-size:14px;padding:9px 6px}
+#t-note textarea{min-height:140px}
 </style>
 </head>
 <body>
@@ -202,6 +227,7 @@ body.kpad main{padding-bottom:300px}
     <button class="pri" id="btnCalc" style="width:100%;margin-top:12px">Berechnen</button>
   </div>
   <div id="zRes"></div>
+  <div id="zSaved"></div>
 </section>
 
 <!-- ===== KATALOG ===== -->
@@ -246,18 +272,26 @@ body.kpad main{padding-bottom:300px}
 <!-- ===== NOTIZ ===== -->
 <section class="tab" id="t-note">
   <div id="noteBanner"></div>
-  <textarea id="note"></textarea>
+  <div class="card"><h3 style="margin-top:0">📝 Notiz</h3><textarea id="note"></textarea></div>
+  <div class="card"><h3 style="margin-top:0">📏 Maße</h3>
+    <div class="chead cm"><span>Bezeichnung</span><span id="mHeadU" style="grid-column:span 3">Maße</span></div>
+    <div id="measRows"></div>
+    <div class="pm"><button id="measAdd">＋</button><button id="measDel">−</button></div>
+  </div>
   <div id="noteActions"></div>
-  <div id="projItems"></div>
 </section>
 
 <!-- ===== PROJEKTE ===== -->
 <section class="tab" id="t-proj">
   <h2>Projekte</h2>
-  <input id="search" placeholder="🔎 In Projekten suchen…" style="margin-bottom:10px">
+  <input id="search" placeholder="🔎 Suchen…" style="margin-bottom:10px">
   <button class="pri" id="projNew" style="width:100%;margin-bottom:12px">＋ Neues Projekt</button>
   <div id="projList"></div>
 </section>
+
+<!-- ===== PROJEKT-DETAIL ===== -->
+<section class="tab" id="t-pdet"><div id="pdet"></div></section>
+<input type="file" id="imgInput" accept="image/*" multiple style="display:none">
 
 <!-- ===== EINSTELLUNGEN ===== -->
 <section class="tab" id="t-set">
@@ -292,6 +326,7 @@ body.kpad main{padding-bottom:300px}
   <button data-t="cut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14"/><path d="M11 5v14M11 12h10"/></svg>Zuschnitt</button>
   <button data-t="proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h7l2 2h9v11H3z"/></svg>Projekte</button>
 </nav>
+<div id="viewer"><div class="vbar"><button id="vDel">🗑</button><button id="vClose">✕</button></div><div class="vwrap"><img id="vImg" alt=""></div></div>
 <div id="keypad"></div>
 <div id="toast"></div>
 
@@ -490,7 +525,7 @@ function renderHeader(){
   s.innerHTML=h; s.value=state.active;
   $('hdr').classList.toggle('proj', !!state.active);
 }
-function setActive(p){ state.active=p; persist(); renderHeader(); renderNote(); updateCalcHint(); renderProj(); }
+function setActive(p){ state.active=p; persist(); renderHeader(); renderNote(); updateCalcHint(); renderProj(); renderZSaved(); }
 $('projSel').onchange=function(){
   if(this.value==='__new'){ this.value=state.active; openNewProj(); return; }
   setActive(this.value);
@@ -522,6 +557,7 @@ function showTab(t, noPush){
 $('nav').onclick=function(e){ var b=e.target.closest('button'); if(b) showTab(b.dataset.t); };
 /* Zurück-Taste (Android): true = in der App bleiben, false = App schließen */
 window.appBack=function(){
+  if($('viewer').classList.contains('on')){ closeViewer(); return true; }
   if($('keypad').classList.contains('on')){ closeKey(); return true; }
   if($('newProjRow').classList.contains('on')){ $('newProjRow').classList.remove('on'); return true; }
   var z=document.querySelector('.zoomwrap.zoom'); if(z){ z.classList.remove('zoom'); return true; }
@@ -586,12 +622,12 @@ function doCalc(quiet){
   if(r.err){ if(!quiet) $('zRes').innerHTML='<div class="warn">'+r.err+'</div>'; return; }
   zState.last=r;
   $('zN').placeholder='auto ('+r.n+')';
-  var saveLbl = state.active ? '💾 In „'+esc(state.active)+'“ speichern' : '📅 In Tagesnotiz';
+  var saveLbl = state.active ? '💾 In „'+esc(state.active)+'“ speichern' : '💾 Speichern';
   $('zRes').innerHTML=resultHTML(r)+'<div class="card"><input id="zTitle" placeholder="Titel (z.B. Schublade links)" style="margin-bottom:8px"><button class="pri" style="width:100%" id="zSave">'+saveLbl+'</button>'+'</div>';
   $('zSave').onclick=function(){
     var title=$('zTitle').value.trim()||(r.t.full+' '+LU(r.B));
-    if(state.active){ addSaved({type:'zinken', title:title, text:summaryText(r), data:r.input}); toast('💾 Gespeichert in '+state.active); }
-    else { appendDay('— '+title+' —\n'+summaryText(r)); toast('📅 In Tagesnotiz eingefügt'); }
+    addSaved({type:'zinken', title:title, text:summaryText(r), data:r.input}); renderZSaved();
+    toast('💾 Gespeichert'+(state.active?' in '+state.active:''));
   };
   if(!quiet) $('zRes').scrollIntoView({behavior:'smooth'});
 }
@@ -1140,6 +1176,8 @@ function openKey(el){
 }
 function closeKey(){ if(keyEl) keyEl.classList.remove('act'); keyEl=null; $('keypad').classList.remove('on'); document.body.classList.remove('kpad'); }
 function keySet(txt){
+  var path=keyEl.dataset.k;
+  if(path.indexOf('m:')===0){ keyEl.textContent=txt; var mm=path.slice(2).split('.'), rows=measRows(); if(rows[+mm[0]]){ rows[+mm[0]][mm[1]]=txt; saveMeasRows(rows); } return; }
   var a=keyEl.dataset.k.split('.'), obj=CUT[a[0]][+a[1]], f=a[2];
   keyEl.textContent=txt;
   var v=parseFloat(txt.replace(',','.'));
@@ -1150,7 +1188,7 @@ $('keypad').onclick=function(e){
   var b=e.target.closest('button'); if(!b||!keyEl) return; var k=b.dataset.kk, isInt=keyEl.dataset.int;
   var fresh=!!keyEl.dataset.fresh, cur = fresh ? '' : keyEl.textContent;
   if(k==='OK'){ closeKey(); return; }
-  if(k==='Weiter'){ var all=[].slice.call(document.querySelectorAll('#t-cut .kin')), i=all.indexOf(keyEl); if(i>=0 && i<all.length-1) openKey(all[i+1]); else closeKey(); return; }
+  if(k==='Weiter'){ var all=[].slice.call(keyEl.closest('section').querySelectorAll('.kin')), i=all.indexOf(keyEl); if(i>=0 && i<all.length-1) openKey(all[i+1]); else closeKey(); return; }
   delete keyEl.dataset.fresh;
   if(k==='C') cur='';
   else if(k==='⌫') cur=keyEl.textContent.slice(0,-1);
@@ -1194,7 +1232,7 @@ function cutResultHTML(res){
   res.used.forEach(function(o,i){
     h+='<div class="card"><h3 style="margin-top:0">'+(o.sheet.type==='bohle'?'Bohle ':'Platte ')+(i+1)+' <small style="color:var(--dim);font-weight:400">'+cshow(o.sheet.L)+' × '+cshow(o.sheet.B)+' '+cu()+'</small></h3>'+drawSheet(o)+'</div>';
   });
-  var opts='<option value="">📅 Tagesnotiz</option>'+state.projects.map(function(p){return '<option value="'+esc(p)+'"'+(p===state.active?' selected':'')+'>📁 '+esc(p)+'</option>';}).join('')+'<option value="__new">＋ Neues Projekt…</option>';
+  var opts='<option value="">Ohne Projekt</option>'+state.projects.map(function(p){return '<option value="'+esc(p)+'"'+(p===state.active?' selected':'')+'>📁 '+esc(p)+'</option>';}).join('')+'<option value="__new">＋ Neues Projekt…</option>';
   h+='<div class="card"><h3 style="margin-top:0">In Materialliste speichern</h3><input id="cutTitle" placeholder="Bezeichnung (z.B. Kommode Korpus)" style="margin-bottom:8px"><select id="cutProjSel" style="margin-bottom:8px">'+opts+'</select><button class="pri" style="width:100%" id="cutSaveBtn">💾 Speichern</button></div>';
   return h;
 }
@@ -1206,9 +1244,8 @@ function cutText(title){
 function saveCutPlan(){
   var p=$('cutProjSel').value, title=$('cutTitle').value.trim()||('Zuschnitt '+new Date().toLocaleDateString('de-DE'));
   var data={title:title, stock:JSON.parse(JSON.stringify(CUT.stock)), parts:JSON.parse(JSON.stringify(CUT.parts)), zug:SET.zug, kerf:SET.kerf};
-  if(!p){ appendDay(cutText(title)); toast('📅 In Tagesnotiz'); return; }
   state.saved.unshift({id:Date.now()+'-'+Math.random().toString(36).slice(2,6), ts:Date.now(), type:'cut', project:p, title:title, text:cutText(title), data:data});
-  persist(); toast('💾 Materialliste „'+p+'“');
+  persist(); toast('💾 Materialliste gespeichert');
 }
 function openCutPlan(d){
   CUT.stock=JSON.parse(JSON.stringify(d.stock)); CUT.parts=JSON.parse(JSON.stringify(d.parts)); saveCut();
@@ -1250,9 +1287,9 @@ function drawSheet(o){
 function materialHTML(p){
   var cuts=itemsOf(p).filter(function(e){return e.type==='cut'&&e.data;});
   if(!cuts.length) return '';
-  var h='<h3>Materialliste</h3>';
+  var h='';
   cuts.forEach(function(e){
-    h+='<div class="mat" data-id="'+e.id+'"><div class="mhd"><b>'+esc(e.title)+'</b><button class="small" data-a="open">📐 Öffnen</button></div><table class="m"><tr><th>Teil</th><th>Länge</th><th>Breite</th><th>Stk</th></tr>'+
+    h+='<div class="mat" data-id="'+e.id+'"><div class="mhd"><b>'+esc(e.title)+'</b><span><button class="small" data-a="open">📐 Öffnen</button> <button class="small" data-a="mdel">🗑</button></span></div><table class="m"><tr><th>Teil</th><th>Länge</th><th>Breite</th><th>Stk</th></tr>'+
       e.data.parts.filter(function(q){return q.L>0&&q.B>0;}).map(function(q,i){ return '<tr><td>'+esc(partName(q,i))+'</td><td>'+cshow(q.L)+'</td><td>'+cshow(q.B)+'</td><td class="hl">'+(q.n||1)+'</td></tr>'; }).join('')+
       '</table><div class="hint">Maße in '+cu()+' · Holz: '+e.data.stock.filter(function(s){return s.L>0;}).map(function(s){return (s.n||1)+'× '+(s.type==='bohle'?'Bohle ':'Platte ')+cshow(s.L)+' × '+cshow(s.B);}).join(', ')+'</div></div>';
   });
@@ -1297,104 +1334,213 @@ $('cToNote').onclick=function(){
 };
 function updateCalcHint(){ $('cHint').textContent = state.active ? '📁 '+state.active+': jede Rechnung mit „=“ wird dauerhaft im Projekt gespeichert. Ergebnis antippen = kopieren.' : '📅 Tagesmodus: Rechnungen werden nicht gespeichert. „→ Notiz“ schreibt in die Tagesnotiz. Ergebnis antippen = kopieren.'; }
 
-/* ===================== Notiz: Tag ODER Projekt ===================== */
+/* ===================== Notiz: Tag ODER Projekt (Text + Maße) ===================== */
+state.pmeas = LS.get('zr_pmeas', {});
+function persistMeas(){ LS.set('zr_pmeas', state.pmeas); }
 function dayNote(){ var n=LS.get('zr_note',{date:today(),text:''}); if(n.date!==today()){ n={date:today(),text:''}; LS.set('zr_note',n); } return n; }
+function dayMeas(){ var m=LS.get('zr_dmeas',{date:today(),rows:[]}); if(m.date!==today()){ m={date:today(),rows:[]}; LS.set('zr_dmeas',m); } return m; }
 function appendDay(txt){ var n=dayNote(); n.text += (n.text&&!n.text.endsWith('\n')?'\n':'')+txt; LS.set('zr_note',n); if(!state.active) $('note').value=n.text; }
+function measRows(){ if(state.active){ if(!state.pmeas[state.active]) state.pmeas[state.active]=[]; return state.pmeas[state.active]; } return dayMeas().rows; }
+function saveMeasRows(rows){ if(state.active){ state.pmeas[state.active]=rows; persistMeas(); } else LS.set('zr_dmeas',{date:today(),rows:rows}); }
+var measSel=-1;
+function renderMeas(){
+  var rows=measRows(); if(!rows.length){ rows.push({n:'',a:'',b:'',c:''}); saveMeasRows(rows); }
+  $('mHeadU').textContent='Maße ('+cu()+')';
+  $('measRows').innerHTML=rows.map(function(r,i){
+    return '<div class="crow2 cm'+(i===measSel?' sel':'')+'" data-mrow="'+i+'"><input class="cname" data-mname="'+i+'" placeholder="'+(i+1)+'" value="'+esc(r.n||'')+'">'+
+      '<div class="kin" data-k="m:'+i+'.a">'+esc(r.a||'')+'</div><div class="kin" data-k="m:'+i+'.b">'+esc(r.b||'')+'</div><div class="kin" data-k="m:'+i+'.c">'+esc(r.c||'')+'</div></div>';
+  }).join('');
+}
+function measSelRow(el){ var r=el&&el.closest('[data-mrow]'); if(!r) return; measSel=+r.dataset.mrow; document.querySelectorAll('.crow2.cm.sel').forEach(function(x){x.classList.remove('sel');}); r.classList.add('sel'); }
+$('measAdd').onclick=function(){ var rows=measRows(); rows.push({n:'',a:'',b:'',c:''}); saveMeasRows(rows); measSel=rows.length-1; renderMeas(); openKey(document.querySelector('[data-k="m:'+(rows.length-1)+'.a"]')); };
+$('measDel').onclick=function(){ var rows=measRows(), i=(measSel>=0&&measSel<rows.length)?measSel:rows.length-1; rows.splice(i,1); measSel=-1; closeKey(); saveMeasRows(rows); renderMeas(); };
+$('t-note').addEventListener('click',function(e){ var k=e.target.closest('.kin'); if(k){ measSelRow(k); openKey(k); return; } var n=e.target.closest('[data-mname]'); if(n) measSelRow(n); });
+$('t-note').addEventListener('input',function(e){ var n=e.target.closest('[data-mname]'); if(n){ var rows=measRows(); rows[+n.dataset.mname].n=n.value; saveMeasRows(rows); } });
+$('t-note').addEventListener('focusin',function(e){ if(e.target.closest('[data-mname]')||e.target.id==='note'){ closeKey(); } });
+function measText(rows){ return rows.filter(function(r){return r.a||r.b||r.c;}).map(function(r,i){ return (r.n||String(i+1))+': '+[r.a,r.b,r.c].filter(Boolean).join(' × ')+' '+cu(); }).join('\n'); }
+
 function renderNote(){
   var ta=$('note');
   if(!state.active){
-    $('noteBanner').innerHTML='<div class="banner day"><b>📅 Tagesnotiz</b><br>Unabhängig von Projekten. Wird jeden Tag automatisch geleert.</div>';
+    $('noteBanner').innerHTML='<div class="banner day"><b>📅 Tagesnotiz</b> · wird täglich geleert</div>';
     if(document.activeElement!==ta) ta.value=dayNote().text;
-    ta.placeholder='Maße zwischendurch notieren…\nz.B. Korpus 60 x 40 x 35';
-    var opts=state.projects.map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+'</option>';}).join('');
-    $('noteActions').innerHTML='<div class="row" style="margin-top:8px"><select id="moveSel"><option value="">In Projekt übernehmen…</option>'+opts+'<option value="__new">＋ Neues Projekt</option></select><button style="flex:none" id="dayClear">Leeren</button></div><div class="hint">Übernommener Text wird dauerhaft in der Projekt-Notiz gespeichert.</div>';
+    ta.placeholder='Notizen…';
+    var opts=state.projects.map(function(p){return '<option value="'+esc(p)+'">📁 '+esc(p)+'</option>';}).join('');
+    $('noteActions').innerHTML='<div class="row"><select id="moveSel"><option value="">In Projekt übernehmen…</option>'+opts+'<option value="__new">＋ Neues Projekt</option></select><button style="flex:none" id="dayClear">Leeren</button></div>';
     $('moveSel').onchange=function(){
       var p=this.value; if(!p) return;
       if(p==='__new'){ this.value=''; openNewProj(); return; }
-      var txt=ta.value.trim(); if(!txt){ toast('Tagesnotiz ist leer'); this.value=''; return; }
-      var o=state.pnotes[p]||''; state.pnotes[p]=o+(o?'\n\n':'')+'— '+new Date().toLocaleDateString('de-DE')+' —\n'+txt; persist();
-      toast('📁 In „'+p+'“ übernommen'); this.value='';
+      var txt=ta.value.trim(), rows=dayMeas().rows.filter(function(r){return r.a||r.b||r.c;});
+      if(!txt && !rows.length){ toast('Nichts zum Übernehmen'); this.value=''; return; }
+      if(txt){ var o=state.pnotes[p]||''; state.pnotes[p]=o+(o?'\n\n':'')+txt; }
+      if(rows.length){ state.pmeas[p]=(state.pmeas[p]||[]).filter(function(r){return r.a||r.b||r.c||r.n;}).concat(JSON.parse(JSON.stringify(rows))); persistMeas(); }
+      persist(); toast('📁 In „'+p+'“ übernommen'); this.value='';
     };
-    $('dayClear').onclick=function(){ var b=this; if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='Wirklich?'; setTimeout(function(){ if(b.isConnected){b.dataset.arm='';b.textContent='Leeren';} },2500); return; } ta.value=''; LS.set('zr_note',{date:today(),text:''}); b.dataset.arm=''; b.textContent='Leeren'; };
-    $('projItems').innerHTML='';
+    $('dayClear').onclick=function(){ var b=this; if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='Wirklich?'; setTimeout(function(){ if(b.isConnected){b.dataset.arm='';b.textContent='Leeren';} },2500); return; }
+      ta.value=''; LS.set('zr_note',{date:today(),text:''}); LS.set('zr_dmeas',{date:today(),rows:[]}); renderMeas(); b.dataset.arm=''; b.textContent='Leeren'; };
   } else {
     var p=state.active;
-    $('noteBanner').innerHTML='<div class="banner proj"><b>📁 Projekt: '+esc(p)+'</b><br>Alles hier wird dauerhaft gespeichert. Zurück zur Tagesnotiz: oben „Tagesnotiz“ wählen.</div>';
+    $('noteBanner').innerHTML='<div class="banner proj"><b>📁 '+esc(p)+'</b> · dauerhaft gespeichert</div>';
     if(document.activeElement!==ta) ta.value=state.pnotes[p]||'';
-    ta.placeholder='Maße und Notizen zum Projekt…';
-    $('noteActions').innerHTML='<div class="hint">✔ Wird automatisch gespeichert.</div>';
-    var items=itemsOf(p).filter(function(e){return e.type!=='cut';});
-    $('projItems').innerHTML=materialHTML(p)+'<h3>Im Projekt gespeichert ('+items.length+')</h3>'+(items.length?items.map(itemHTML).join(''):'<div class="empty">Noch keine Zinken oder Rechnungen. Im Zinkenrechner „Speichern“ tippen oder im Rechner „=“.</div>');
+    ta.placeholder='Notizen zum Projekt…';
+    $('noteActions').innerHTML='<button id="noteToProj" style="width:100%">📁 Projekt ansehen</button>';
+    $('noteToProj').onclick=function(){ openProj(p); };
   }
+  renderMeas();
 }
 $('note').oninput=function(){
   if(state.active){ state.pnotes[state.active]=this.value; persist(); }
   else LS.set('zr_note',{date:today(),text:this.value});
 };
-setInterval(function(){ if(!state.active && $('t-note').classList.contains('on')) renderNote(); }, 60000);
+setInterval(function(){ if(!state.active && $('t-note').classList.contains('on') && document.activeElement!==$('note')) renderNote(); }, 60000);
 document.addEventListener('visibilitychange',function(){ if(!document.hidden && !state.active) renderNote(); });
 window.checkNoteDay=function(){ if(!state.active) renderNote(); };
 
-/* ===================== Einträge & Projekte-Liste ===================== */
+/* ===================== Gespeicherte Zinken als Karte ===================== */
+function zinkenCardHTML(e){
+  var r=calcZinken(Object.assign({k:SET.tplK,ratio:SET.ratio}, e.data||{}));
+  var h='<div class="zcard" data-id="'+e.id+'"><div class="zc-hd"><div><b>'+esc(e.title)+'</b><small>'+esc(r.t?r.t.full:'')+'</small></div></div>';
+  if(r.err){ return h+'<div class="hint">'+esc(r.err)+'</div></div>'; }
+  var rows=[['Aufteilung', r.formula+(r.t.kind==='dt'?'':'')+' Teile'],['Teilmaß', LU(r.T)]];
+  if(r.t.kind==='dt'){ rows.push(['Grundlinie', LU(r.schwLen)+' / '+LU(r.zinkenLen)]); rows.push(['Winkel','1:'+num(r.k)]); }
+  else if(r.t.kind==='tz'){ rows.push(['Grundlinie', LU(r.lenA)]); rows.push(['Winkel','1:'+num(r.k)]); }
+  else rows.push(['Grundlinie', LU(r.lenA)+' / '+LU(r.lenB)]);
+  rows.push(['Brett', LU(r.B)+' × '+LU(r.dA)]);
+  h+='<div class="zc-body"><div class="zc-pic">'+drawCorner(r,true)+'</div><table class="m zc-t">'+rows.map(function(x){return '<tr><td>'+x[0]+'</td><td class="hl">'+x[1]+'</td></tr>';}).join('')+'</table></div>';
+  h+='<div class="pm pm2" style="margin-top:8px"><button class="small" data-za="open">🪚 Öffnen</button><button class="small" data-za="del">🗑 Löschen</button></div></div>';
+  return h;
+}
+function onZCard(e){
+  var c=e.target.closest('.zcard'); if(!c) return false;
+  var en=state.saved.find(function(x){return x.id===c.dataset.id;}); if(!en) return true;
+  var a=e.target.closest('[data-za]'); if(!a) return true;
+  if(a.dataset.za==='open') openZinken(en.data);
+  if(a.dataset.za==='del'){ if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Sicher?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑 Löschen';} },2500); return true; }
+    state.saved=state.saved.filter(function(x){return x.id!==en.id;}); persist(); renderZSaved(); if(curProj!==null) renderProjDetail(); }
+  return true;
+}
+function openZinken(d){
+  var f=inF(); zState.type=d.type;
+  $('zB').value=Math.round(d.B/f*100)/100; $('zDA').value=Math.round(d.dA/f*100)/100; $('zDB').value=Math.round(d.dB/f*100)/100;
+  $('zN').value=d.n||''; $('zLap').value=d.lap||'';
+  if(d.k && d.k!==SET.tplK){ zState.angMode='own'; zState.ownK=d.k; } else zState.angMode='tpl';
+  renderAng(); renderTypes(); showTab('zinken'); doCalc();
+}
+function renderZSaved(){
+  var list=itemsOf(state.active||'').filter(function(e){return e.type==='zinken';});
+  var where = state.active ? '📁 '+esc(state.active) : 'ohne Projekt';
+  $('zSaved').innerHTML = '<details class="zsv"'+(list.length?'':'')+'><summary>💾 Gespeicherte Zinken <small>'+where+' · '+list.length+'</small></summary>'+
+    (list.length ? list.map(zinkenCardHTML).join('') : '<div class="empty">Noch keine</div>')+'</details>';
+}
+$('zSaved').onclick=function(e){ onZCard(e); };
+
+/* ===================== Bilder (IndexedDB) ===================== */
+var IDB=null;
+function idb(cb){ if(IDB) return cb(IDB); try{ var rq=indexedDB.open('zr_db',1);
+  rq.onupgradeneeded=function(){ rq.result.createObjectStore('img',{keyPath:'id'}); };
+  rq.onsuccess=function(){ IDB=rq.result; cb(IDB); }; rq.onerror=function(){ toast('Bilder nicht verfügbar'); }; }catch(e){ toast('Bilder nicht verfügbar'); } }
+function imgPut(o,cb){ idb(function(db){ var tx=db.transaction('img','readwrite'); tx.objectStore('img').put(o); tx.oncomplete=function(){ cb&&cb(); }; }); }
+function imgList(p,cb){ idb(function(db){ var out=[], rq=db.transaction('img').objectStore('img').openCursor();
+  rq.onsuccess=function(){ var c=rq.result; if(c){ if(c.value.project===p) out.push(c.value); c.continue(); } else cb(out.sort(function(a,b){return b.ts-a.ts;})); }; }); }
+function imgDel(id,cb){ idb(function(db){ var tx=db.transaction('img','readwrite'); tx.objectStore('img').delete(id); tx.oncomplete=function(){ cb&&cb(); }; }); }
+function shrinkImage(file,cb){
+  var rd=new FileReader(); rd.onload=function(){ var im=new Image(); im.onload=function(){
+    var mx=1800, w=im.width, h=im.height, f=Math.min(1, mx/Math.max(w,h)), c=document.createElement('canvas');
+    c.width=Math.round(w*f); c.height=Math.round(h*f); c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    cb(c.toDataURL('image/jpeg',0.82)); }; im.onerror=function(){ toast('Bild nicht lesbar'); }; im.src=rd.result; }; rd.readAsDataURL(file);
+}
+$('imgInput').onchange=function(){
+  var files=[].slice.call(this.files||[]), p=curProj; this.value='';
+  if(!files.length||p===null) return;
+  var left=files.length;
+  files.forEach(function(f){ shrinkImage(f,function(data){ imgPut({id:Date.now()+'-'+Math.random().toString(36).slice(2,6), project:p, ts:Date.now(), data:data}, function(){ if(--left===0){ toast('🖼 Bild gespeichert'); renderProjDetail(); } }); }); });
+};
+var viewerImg=null;
+function openViewer(o){ viewerImg=o; $('viewer').classList.add('on'); $('viewer').classList.remove('zoom'); $('vImg').src=o.data; }
+function closeViewer(){ $('viewer').classList.remove('on'); $('vImg').src=''; viewerImg=null; }
+$('vImg').onclick=function(){ $('viewer').classList.toggle('zoom'); };
+$('vClose').onclick=closeViewer;
+$('vDel').onclick=function(){ var b=this; if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='Sicher?'; setTimeout(function(){b.dataset.arm='';b.textContent='🗑';},2500); return; }
+  b.dataset.arm=''; b.textContent='🗑'; imgDel(viewerImg.id,function(){ closeViewer(); renderProjDetail(); }); };
+
+/* ===================== Projekte: Liste + Detail ===================== */
 var ICN={note:'📝',zinken:'🪚',calc:'🧮',cut:'📐'};
+var curProj=null;
 function itemHTML(e){
-  return '<div class="item" data-id="'+e.id+'"><div class="hd"><div class="ic '+e.type+'">'+ICN[e.type]+'</div><div class="t"><b>'+esc(e.title)+'</b><small>'+fmtDate(e.ts)+'</small></div></div>'+
-    '<div class="body">'+esc(e.text)+'<div class="draww"></div><div class="row" style="margin-top:10px"><button class="small" data-a="copy">📋 Kopieren</button>'+(e.type==='zinken'||e.type==='cut'?'<button class="small" data-a="open">Öffnen</button>':'')+'<button class="small" data-a="del">🗑 Löschen</button></div></div></div>';
+  return '<div class="item" data-id="'+e.id+'"><div class="hd"><div class="ic '+e.type+'">'+ICN[e.type]+'</div><div class="t"><b>'+esc(e.title)+'</b><small>'+fmtDate(e.ts)+'</small></div><button class="small" data-a="del">🗑</button></div></div>';
 }
 function onItemClick(e){
-  var mt=e.target.closest('.mat'); if(mt){ var ce=state.saved.find(function(x){return x.id===mt.dataset.id;}); if(ce && e.target.closest('[data-a="open"]')) openCutPlan(ce.data); return; }
+  if(onZCard(e)) return;
+  var mt=e.target.closest('.mat'); if(mt){ var ce=state.saved.find(function(x){return x.id===mt.dataset.id;}); var ma=e.target.closest('[data-a]');
+    if(ce && ma && ma.dataset.a==='open') openCutPlan(ce.data);
+    if(ce && ma && ma.dataset.a==='mdel'){ if(ma.dataset.arm!=='1'){ ma.dataset.arm='1'; ma.textContent='Sicher?'; setTimeout(function(){ if(ma.isConnected){ma.dataset.arm='';ma.textContent='🗑';} },2500); return; }
+      state.saved=state.saved.filter(function(x){return x.id!==ce.id;}); persist(); renderProjDetail(); }
+    return; }
   var it=e.target.closest('.item'); if(!it) return;
   var en=state.saved.find(function(x){return x.id===it.dataset.id;}); if(!en) return;
   var a=e.target.closest('[data-a]');
-  if(!a){ if(e.target.closest('.body')) return; it.classList.toggle('open');
-    if(it.classList.contains('open') && en.type==='zinken'){ var r=calcZinken(Object.assign({k:SET.tplK,ratio:SET.ratio},en.data)); if(!r.err) it.querySelector('.draww').innerHTML='<div style="margin-top:8px">'+drawCorner(r,false)+'</div>'; }
-    return; }
-  if(a.dataset.a==='copy') copyText(en.text);
-  if(a.dataset.a==='del'){ if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Sicher?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑 Löschen';} },2500); return; }
-    state.saved=state.saved.filter(function(x){return x.id!==en.id;}); persist(); renderNote(); renderProj(); }
-  if(a.dataset.a==='open' && en.type==='cut'){ openCutPlan(en.data); return; }
-  if(a.dataset.a==='open'){
-    var d=en.data, f=inF(); zState.type=d.type;
-    $('zB').value=Math.round(d.B/f*100)/100; $('zDA').value=Math.round(d.dA/f*100)/100; $('zDB').value=Math.round(d.dB/f*100)/100;
-    $('zN').value=d.n||''; $('zLap').value=d.lap||'';
-    if(d.k && d.k!==SET.tplK){ zState.angMode='own'; zState.ownK=d.k; } else zState.angMode='tpl';
-    renderAng(); renderTypes(); showTab('zinken'); doCalc(); }
+  if(!a){ copyText(en.text); return; }
+  if(a.dataset.a==='del'){ if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Sicher?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑';} },2500); return; }
+    state.saved=state.saved.filter(function(x){return x.id!==en.id;}); persist(); renderProjDetail(); }
 }
-$('projItems').onclick=onItemClick;
+function projCounts(p){ var it=itemsOf(p), c=function(t){return it.filter(function(e){return e.type===t;}).length;};
+  var m=(state.pmeas[p]||[]).filter(function(r){return r.a||r.b||r.c;}).length;
+  var parts=[]; if(state.pnotes[p]) parts.push('📝'); if(m) parts.push('📏 '+m); if(c('zinken')) parts.push('🪚 '+c('zinken')); if(c('cut')) parts.push('📐 '+c('cut')); if(c('calc')) parts.push('🧮 '+c('calc'));
+  return parts.join('  ') || 'leer'; }
 function renderProj(){
   var q=($('search').value||'').toLowerCase(), h='';
-  var groups=state.projects.slice();
-  var orphans=itemsOf('');
-  groups.forEach(function(p,ix){
+  state.projects.forEach(function(p){
     var items=itemsOf(p), note=state.pnotes[p]||'';
     if(q && (p+' '+note+' '+items.map(function(e){return e.title+' '+e.text;}).join(' ')).toLowerCase().indexOf(q)<0) return;
-    var last=items.length?items[0].ts:0;
-    h+='<div class="pcard'+(p===state.active?' open':'')+'" data-p="'+esc(p)+'"><div class="hd"><div class="t"><b>📁 '+esc(p)+'</b><small>'+items.filter(function(e){return e.type==='zinken';}).length+' Zinken · '+items.filter(function(e){return e.type==='calc';}).length+' Rechnungen · '+items.filter(function(e){return e.type==='cut';}).length+' Materiallisten'+(note?' · Notiz':'')+(last?' · '+fmtDate(last):'')+'</small></div>'+
-      (p===state.active?'<span style="color:var(--proj);font-size:12px;font-weight:700">AKTIV</span>':'<button class="small" data-pa="act">Öffnen</button>')+'</div>'+
-      '<div class="body">'+(note?'<div class="pre">'+esc(note)+'</div>':'<div class="hint">Keine Notiz.</div>')+materialHTML(p)+
-      '<div style="margin-top:8px">'+items.filter(function(e){return e.type!=='cut';}).map(itemHTML).join('')+'</div>'+
-      '<div class="row" style="margin-top:8px"><button class="small" data-pa="copy">📋 Alles kopieren</button><button class="small" data-pa="del">🗑 Projekt löschen</button></div></div></div>';
+    h+='<div class="plist" data-p="'+esc(p)+'"><div class="t"><b>📁 '+esc(p)+'</b><small>'+projCounts(p)+'</small></div>'+(p===state.active?'<span class="badge">AKTIV</span>':'')+'<span class="chev">›</span></div>';
   });
-  if(orphans.length) h+='<div class="pcard" data-p=""><div class="hd"><div class="t"><b>Ältere Einträge ohne Projekt</b><small>'+orphans.length+' Einträge</small></div></div><div class="body">'+orphans.map(itemHTML).join('')+'</div></div>';
-  $('projList').innerHTML = h || '<div class="empty">Noch keine Projekte.<br>Oben „Neues Projekt“ antippen.</div>';
+  if(itemsOf('').length) h+='<div class="plist" data-p=""><div class="t"><b>Ohne Projekt</b><small>'+projCounts('')+'</small></div><span class="chev">›</span></div>';
+  $('projList').innerHTML = h || '<div class="empty">Noch keine Projekte</div>';
 }
 $('search').oninput=renderProj;
-$('projList').onclick=function(e){
-  var pc=e.target.closest('.pcard'); if(!pc) return;
-  if(e.target.closest('.item')||e.target.closest('.mat')){ onItemClick(e); return; }
-  var p=pc.dataset.p, a=e.target.closest('[data-pa]');
-  if(!a){ pc.classList.toggle('open'); return; }
-  if(a.dataset.pa==='act'){ setActive(p); showTab('note'); toast('📁 Projekt: '+p); }
-  if(a.dataset.pa==='copy'){ copyText('Projekt: '+p+'\n\n'+(state.pnotes[p]||'')+'\n\n'+itemsOf(p).map(function(x){return x.text;}).join('\n\n')); }
-  if(a.dataset.pa==='del'){
-    if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Mit allen Einträgen löschen?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑 Projekt löschen';} },3000); return; }
-    state.projects=state.projects.filter(function(x){return x!==p;}); state.saved=state.saved.filter(function(x){return x.project!==p;}); delete state.pnotes[p];
-    if(state.active===p) state.active=''; persist(); renderHeader(); renderProj(); updateCalcHint(); toast('Projekt gelöscht');
+$('projList').onclick=function(e){ var pc=e.target.closest('.plist'); if(pc) openProj(pc.dataset.p); };
+function openProj(p){ curProj=p; showTab('pdet'); renderProjDetail(); }
+function renderProjDetail(){
+  if(curProj===null) return;
+  var p=curProj, real=p!=='', items=itemsOf(p), h='';
+  h+='<div class="pdh"><div><b>'+(real?'📁 '+esc(p):'Ohne Projekt')+'</b></div>'+(real?(p===state.active?'<span class="badge">AKTIV</span>':'<button class="small pri" data-pd="act">Aktiv setzen</button>'):'')+'</div>';
+  if(real){
+    var note=state.pnotes[p]||'';
+    h+='<div class="card"><div class="sec"><h3>📝 Notiz</h3><button class="small" data-pd="note">✏️ Bearbeiten</button></div>'+(note?'<div class="pre">'+esc(note)+'</div>':'<div class="hint">leer</div>')+'</div>';
+    var mr=(state.pmeas[p]||[]).filter(function(r){return r.a||r.b||r.c;});
+    h+='<div class="card"><div class="sec"><h3>📏 Maße</h3><button class="small" data-pd="note">✏️ Bearbeiten</button></div>'+(mr.length?'<table class="m">'+mr.map(function(r,i){ return '<tr><td>'+esc(r.n||String(i+1))+'</td><td class="hl">'+esc([r.a,r.b,r.c].filter(Boolean).join(' × '))+'</td></tr>'; }).join('')+'</table><div class="hint">'+cu()+'</div>':'<div class="hint">leer</div>')+'</div>';
+  }
+  var zs=items.filter(function(e){return e.type==='zinken';});
+  h+='<div class="card"><div class="sec"><h3>🪚 Zinken</h3></div>'+(zs.length?zs.map(zinkenCardHTML).join(''):'<div class="hint">leer</div>')+'</div>';
+  var mats=materialHTML(p);
+  h+='<div class="card"><div class="sec"><h3>📐 Materiallisten</h3></div>'+(mats||'<div class="hint">leer</div>')+'</div>';
+  if(real) h+='<div class="card"><div class="sec"><h3>🖼 Bilder</h3><button class="small pri" data-pd="img">＋ Bild</button></div><div class="imgs" id="pdImgs"><div class="hint">…</div></div></div>';
+  var cs=items.filter(function(e){return e.type==='calc'||e.type==='note';});
+  if(cs.length) h+='<div class="card"><details><summary class="sec"><h3 style="display:inline">🧮 Rechnungen ('+cs.length+')</h3></summary><div style="margin-top:8px">'+cs.map(itemHTML).join('')+'</div></details></div>';
+  if(real) h+='<div class="pm pm2"><button class="small" data-pd="copy">📋 Alles kopieren</button><button class="small" data-pd="del">🗑 Projekt löschen</button></div>';
+  $('pdet').innerHTML=h;
+  if(real) imgList(p,function(list){ var el=$('pdImgs'); if(!el) return;
+    el.innerHTML = list.length ? list.map(function(o){ return '<img src="'+o.data+'" data-img="'+o.id+'">'; }).join('') : '<div class="hint">leer</div>';
+    el.onclick=function(e){ var im=e.target.closest('[data-img]'); if(!im) return; var o=list.find(function(x){return x.id===im.dataset.img;}); if(o) openViewer(o); }; });
+}
+$('pdet').onclick=function(e){
+  var a=e.target.closest('[data-pd]'), p=curProj;
+  if(!a){ onItemClick(e); return; }
+  var k=a.dataset.pd;
+  if(k==='act'){ setActive(p); renderProjDetail(); toast('📁 Aktiv: '+p); }
+  if(k==='note'){ setActive(p); showTab('note'); }
+  if(k==='img') $('imgInput').click();
+  if(k==='copy') copyText('Projekt: '+p+'\n\n'+(state.pnotes[p]||'')+'\n\n'+measText(state.pmeas[p]||[])+'\n\n'+itemsOf(p).map(function(x){return x.text;}).join('\n\n'));
+  if(k==='del'){
+    if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Alles löschen?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑 Projekt löschen';} },3000); return; }
+    state.projects=state.projects.filter(function(x){return x!==p;}); state.saved=state.saved.filter(function(x){return x.project!==p;}); delete state.pnotes[p]; delete state.pmeas[p]; persistMeas();
+    imgList(p,function(list){ list.forEach(function(o){ imgDel(o.id); }); });
+    if(state.active===p) state.active=''; persist(); renderHeader(); updateCalcHint(); curProj=null; showTab('proj'); toast('Projekt gelöscht');
   }
 };
 
 /* ===================== Start ===================== */
-renderHeader(); renderSettings(); renderAng(); renderCalc(); updateCalcHint(); renderNote();
+renderHeader(); renderSettings(); renderAng(); renderCalc(); updateCalcHint(); renderNote(); renderZSaved();
 }
 </script>
 </body>
