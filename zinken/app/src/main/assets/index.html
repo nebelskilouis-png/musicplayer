@@ -139,6 +139,18 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 #keypad button{font-size:22px;padding:13px 0}
 #keypad .op{background:#3d2f20;color:var(--acc);font-size:16px}
 body.kpad main{padding-bottom:300px}
+.chead{display:grid;gap:6px;font-size:11px;color:var(--dim);margin-bottom:4px}
+.chead.cs,.crow2.cs{grid-template-columns:64px minmax(0,1fr) minmax(0,1fr) 46px}
+.chead.cp,.crow2.cp{grid-template-columns:minmax(0,1fr) 74px 74px 46px}
+.crow2{display:grid;gap:6px;margin-bottom:6px;align-items:stretch;border-radius:12px;padding:2px}
+.crow2.sel{background:#3a2c1c;box-shadow:0 0 0 1px var(--acc)}
+.crow2 .kin{padding:9px 6px;font-size:16px}
+.ctyp{padding:0 4px;font-size:13px}
+.pm{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.pm button{font-size:24px;padding:6px 0}
+.tile.bad b{color:#f5a05a}
+.card.left{border-color:var(--warn)}
+.mat{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
+.mhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -201,14 +213,16 @@ body.kpad main{padding-bottom:300px}
 <!-- ===== ZUSCHNITT ===== -->
 <section class="tab" id="t-cut">
   <div class="card">
-    <h3 style="margin-top:0">Mein Holz</h3>
+    <h3 style="margin-top:0">Holz</h3>
+    <div class="chead cs"><span>Art</span><span id="chL1">Länge</span><span id="chB1">Breite</span><span>Stk</span></div>
     <div id="cutStock"></div>
-    <button id="cutAddStock" style="width:100%">＋ Platte / Bohle</button>
+    <div class="pm"><button id="cutAddStock">＋</button><button id="cutDelStock">−</button></div>
   </div>
   <div class="card">
     <h3 style="margin-top:0">Teile <small id="cutZug" style="color:var(--dim);font-weight:400;font-size:12px"></small></h3>
+    <div class="chead cp"><span>Name</span><span id="chL2">Länge</span><span id="chB2">Breite</span><span>Stk</span></div>
     <div id="cutParts"></div>
-    <button id="cutAddPart" style="width:100%">＋ Teil</button>
+    <div class="pm"><button id="cutAddPart">＋</button><button id="cutDelPart">−</button></div>
   </div>
   <button class="pri" id="cutCalc" style="width:100%;margin-bottom:12px">Zuschnitt berechnen</button>
   <div id="cutRes"></div>
@@ -1027,10 +1041,10 @@ function cutOptimize(stock, parts, kerf){
   return best;
 }
 function better(a,b){
-  if(a.unplaced.length!==b.unplaced.length) return a.unplaced.length<b.unplaced.length;
-  if(a.usedArea!==b.usedArea) return a.usedArea<b.usedArea;
+  if(Math.abs(a.partArea-b.partArea)>1e-6) return a.partArea>b.partArea;   // möglichst viel unterbringen
+  if(a.usedArea!==b.usedArea) return a.usedArea<b.usedArea;                // dann möglichst wenig Holz anbrechen
   if(a.used.length!==b.used.length) return a.used.length<b.used.length;
-  return a.bigFree>b.bigFree;
+  return a.bigFree>b.bigFree;                                             // großes Reststück bevorzugen
 }
 function runGuillotine(items, sheets, kerf, split, fit){
   var open=[], next=0, unplaced=[];
@@ -1074,53 +1088,53 @@ function runGuillotine(items, sheets, kerf, split, fit){
 
 /* ---- Eingabe-Modell ---- */
 var CUT = Object.assign({stock:[{type:'platte',L:2800,B:2070,n:1}], parts:[{name:'',L:0,B:0,n:1}]}, LS.get('zr_cut',{}));
+var cutSel=null; // {list:'stock'|'parts', i}
 function saveCut(){ LS.set('zr_cut', CUT); }
-function cf(){ return SET.cutUnit==='cm' ? 10 : 1; }        // Eingabe-Einheit -> mm
+function cf(){ return SET.cutUnit==='cm' ? 10 : 1; }
 function cu(){ return SET.cutUnit==='cm' ? 'cm' : 'mm'; }
 function cshow(mmv){ if(!(mmv>0)) return ''; var v=mmv/cf(); return num(Math.round(v*10)/10); }
 function partName(p,ix){ return (p.name&&p.name.trim()) ? p.name.trim() : String(ix+1); }
-
 function renderCutForm(){
-  var u=cu();
-  var h='';
-  CUT.stock.forEach(function(s,i){
-    h+='<div class="crow"><div class="seg ctype" data-si="'+i+'"><button data-v="platte" class="'+(s.type!=='bohle'?'on':'')+'">Platte</button><button data-v="bohle" class="'+(s.type==='bohle'?'on':'')+'">Bohle</button></div>'+
-      '<div class="cgrid"><div><label class="f">Länge ('+u+')</label><div class="kin" data-k="stock.'+i+'.L">'+cshow(s.L)+'</div></div>'+
-      '<div><label class="f">Breite ('+u+')</label><div class="kin" data-k="stock.'+i+'.B">'+cshow(s.B)+'</div></div>'+
-      '<div><label class="f">Stück</label><div class="kin" data-k="stock.'+i+'.n" data-int="1">'+(s.n||1)+'</div></div>'+
-      '<button class="cdel" data-del="stock.'+i+'">✕</button></div></div>';
-  });
-  $('cutStock').innerHTML=h;
-  var p='';
-  CUT.parts.forEach(function(q,i){
-    p+='<div class="crow"><input class="cname" data-name="'+i+'" placeholder="Name (sonst '+(i+1)+')" value="'+esc(q.name||'')+'">'+
-      '<div class="cgrid"><div><label class="f">Länge ('+u+')</label><div class="kin" data-k="parts.'+i+'.L">'+cshow(q.L)+'</div></div>'+
-      '<div><label class="f">Breite ('+u+')</label><div class="kin" data-k="parts.'+i+'.B">'+cshow(q.B)+'</div></div>'+
-      '<div><label class="f">Stück</label><div class="kin" data-k="parts.'+i+'.n" data-int="1">'+(q.n||1)+'</div></div>'+
-      '<button class="cdel" data-del="parts.'+i+'">✕</button></div></div>';
-  });
-  $('cutParts').innerHTML=p;
-  $('cutZug').textContent='+ '+num(SET.zug)+' mm Zugabe je Maß';
+  var u=' ('+cu()+')';
+  ['chL1','chL2'].forEach(function(id){ $(id).textContent='Länge'+u; }); ['chB1','chB2'].forEach(function(id){ $(id).textContent='Breite'+u; });
+  $('cutStock').innerHTML=CUT.stock.map(function(s,i){
+    return '<div class="crow2 cs'+(cutSel&&cutSel.list==='stock'&&cutSel.i===i?' sel':'')+'" data-row="stock.'+i+'"><button class="ctyp" data-ty="'+i+'">'+(s.type==='bohle'?'Bohle':'Platte')+'</button>'+
+      '<div class="kin" data-k="stock.'+i+'.L">'+cshow(s.L)+'</div><div class="kin" data-k="stock.'+i+'.B">'+cshow(s.B)+'</div><div class="kin" data-k="stock.'+i+'.n" data-int="1">'+(s.n||1)+'</div></div>';
+  }).join('');
+  $('cutParts').innerHTML=CUT.parts.map(function(q,i){
+    return '<div class="crow2 cp'+(cutSel&&cutSel.list==='parts'&&cutSel.i===i?' sel':'')+'" data-row="parts.'+i+'"><input class="cname" data-name="'+i+'" placeholder="'+(i+1)+'" value="'+esc(q.name||'')+'">'+
+      '<div class="kin" data-k="parts.'+i+'.L">'+cshow(q.L)+'</div><div class="kin" data-k="parts.'+i+'.B">'+cshow(q.B)+'</div><div class="kin" data-k="parts.'+i+'.n" data-int="1">'+(q.n||1)+'</div></div>';
+  }).join('');
+  $('cutZug').textContent='+ '+num(SET.zug)+' mm Zugabe';
+}
+function selRow(el){ var r=el&&el.closest('[data-row]'); if(!r) return; var a=r.dataset.row.split('.'); cutSel={list:a[0],i:+a[1]};
+  document.querySelectorAll('.crow2.sel').forEach(function(x){x.classList.remove('sel');}); r.classList.add('sel'); }
+function delRow(list){
+  var arr=CUT[list], i=(cutSel&&cutSel.list===list) ? cutSel.i : arr.length-1;
+  if(arr.length>1) arr.splice(i,1); else arr[0]= list==='stock' ? {type:'platte',L:0,B:0,n:1} : {name:'',L:0,B:0,n:1};
+  cutSel=null; closeKey(); saveCut(); renderCutForm();
 }
 $('cutAddStock').onclick=function(){ var l=CUT.stock[CUT.stock.length-1]; CUT.stock.push({type:l?l.type:'platte',L:0,B:0,n:1}); saveCut(); renderCutForm(); openKey(document.querySelector('[data-k="stock.'+(CUT.stock.length-1)+'.L"]')); };
-$('cutAddPart').onclick=function(){ CUT.parts.push({name:'',L:0,B:0,n:1}); saveCut(); renderCutForm(); openKey(document.querySelector('[data-k="parts.'+(CUT.parts.length-1)+'.L"]')); };
+$('cutAddPart').onclick=function(){ CUT.parts.push({name:'',L:0,B:0,n:1}); saveCut(); renderCutForm(); var el=document.querySelector('[data-name="'+(CUT.parts.length-1)+'"]'); selRow(el); openKey(document.querySelector('[data-k="parts.'+(CUT.parts.length-1)+'.L"]')); };
+$('cutDelStock').onclick=function(){ delRow('stock'); };
+$('cutDelPart').onclick=function(){ delRow('parts'); };
 $('t-cut').addEventListener('click',function(e){
-  var k=e.target.closest('.kin'); if(k){ openKey(k); return; }
-  var d=e.target.closest('[data-del]'); if(d){ var a=d.dataset.del.split('.'); var arr=CUT[a[0]]; if(arr.length>1) arr.splice(+a[1],1); else arr[0]={type:'platte',name:'',L:0,B:0,n:1}; closeKey(); saveCut(); renderCutForm(); return; }
-  var tb=e.target.closest('.ctype button'); if(tb){ var si=+tb.parentNode.dataset.si; CUT.stock[si].type=tb.dataset.v; saveCut(); renderCutForm(); return; }
+  var k=e.target.closest('.kin'); if(k){ selRow(k); openKey(k); return; }
+  var ty=e.target.closest('[data-ty]'); if(ty){ var s=CUT.stock[+ty.dataset.ty]; s.type = s.type==='bohle'?'platte':'bohle'; saveCut(); renderCutForm(); return; }
+  var nm=e.target.closest('[data-name]'); if(nm) selRow(nm);
 });
 $('t-cut').addEventListener('input',function(e){ var n=e.target.closest('[data-name]'); if(n){ CUT.parts[+n.dataset.name].name=n.value; saveCut(); } });
-$('t-cut').addEventListener('focusin',function(e){ if(e.target.closest('[data-name]')) closeKey(); });
+$('t-cut').addEventListener('focusin',function(e){ if(e.target.closest('[data-name]')){ closeKey(); selRow(e.target); } });
 
 /* ---- App-eigene Zahlentastatur ---- */
-var keyEl=null, keyBuf='';
+var keyEl=null;
 (function(){ var ks=['7','8','9','⌫','4','5','6','C','1','2','3','Weiter','0',',','00','OK'], h='';
   ks.forEach(function(k){ h+='<button data-kk="'+k+'" class="'+(k==='OK'?'pri':(k==='Weiter'?'op':''))+'">'+k+'</button>'; }); $('keypad').innerHTML=h; })();
 function openKey(el){
   if(!el) return;
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
   document.querySelectorAll('.kin.act').forEach(function(x){x.classList.remove('act');});
-  keyEl=el; keyEl.classList.add('act'); keyBuf=''; keyEl.dataset.fresh='1';
+  keyEl=el; keyEl.classList.add('act'); keyEl.dataset.fresh='1'; selRow(el);
   $('keypad').classList.add('on'); document.body.classList.add('kpad');
   setTimeout(function(){ el.scrollIntoView({block:'center',behavior:'smooth'}); },30);
 }
@@ -1134,52 +1148,71 @@ function keySet(txt){
 }
 $('keypad').onclick=function(e){
   var b=e.target.closest('button'); if(!b||!keyEl) return; var k=b.dataset.kk, isInt=keyEl.dataset.int;
-  var cur = keyEl.dataset.fresh ? '' : keyEl.textContent;
+  var fresh=!!keyEl.dataset.fresh, cur = fresh ? '' : keyEl.textContent;
   if(k==='OK'){ closeKey(); return; }
   if(k==='Weiter'){ var all=[].slice.call(document.querySelectorAll('#t-cut .kin')), i=all.indexOf(keyEl); if(i>=0 && i<all.length-1) openKey(all[i+1]); else closeKey(); return; }
-  var fresh=!!keyEl.dataset.fresh; delete keyEl.dataset.fresh;
+  delete keyEl.dataset.fresh;
   if(k==='C') cur='';
   else if(k==='⌫') cur=keyEl.textContent.slice(0,-1);
-  else if(k===','){ if(isInt||(!fresh&&cur.indexOf(',')>=0)) return; cur=(cur||'0')+','; }
+  else if(k===','){ if(isInt||cur.indexOf(',')>=0) return; cur=(cur||'0')+','; }
   else { if(cur.length>=7) return; cur+=k; }
   keySet(cur);
 };
 
-/* ---- Berechnen & Zeichnen ---- */
-$('cutCalc').onclick=function(){
-  closeKey();
+/* ---- Berechnen ---- */
+var cutLast=null;
+function cutInput(){
   var z=SET.zug||0;
   var st=CUT.stock.filter(function(s){return s.L>0&&s.B>0;});
   var pa=[]; CUT.parts.forEach(function(p,i){ if(p.L>0&&p.B>0) pa.push({name:partName(p,i), L:p.L+z, B:p.B+z, n:p.n||1, fL:p.L, fB:p.B}); });
-  if(!st.length||!pa.length){ $('cutRes').innerHTML='<div class="warn">Bitte Holz und Teile eingeben.</div>'; return; }
-  var res=cutOptimize(st, pa, SET.kerf||0);
-  $('cutRes').innerHTML=cutResultHTML(res, pa);
-  var sb=$('cutSave'); if(sb) sb.onclick=function(){
-    var txt=cutText(res,pa);
-    if(state.active){ addSaved({type:'cut', title:'Zuschnitt '+new Date().toLocaleDateString('de-DE'), text:txt}); toast('💾 Gespeichert in '+state.active); }
-    else { appendDay(txt); toast('📅 In Tagesnotiz eingefügt'); }
-  };
+  return {st:st, pa:pa};
+}
+$('cutCalc').onclick=function(){
+  closeKey();
+  var inp=cutInput();
+  if(!inp.st.length||!inp.pa.length){ $('cutRes').innerHTML='<div class="warn">Bitte Holz und Teile eingeben.</div>'; return; }
+  var res=cutOptimize(inp.st, inp.pa, SET.kerf||0);
+  // Fertigmaße zum Anzeigen
+  res.used.forEach(function(o){ o.placed.forEach(function(p){ var src=inp.pa.find(function(q){return q.name===p.item.name;}); p.fL=src?src.fL:p.item.L; p.fB=src?src.fB:p.item.B; }); });
+  res.unplaced.forEach(function(it){ var src=inp.pa.find(function(q){return q.name===it.name;}); it.fL=src?src.fL:it.L; it.fB=src?src.fB:it.B; });
+  cutLast=res;
+  $('cutRes').innerHTML=cutResultHTML(res);
+  $('cutSaveBtn').onclick=saveCutPlan;
+  $('cutProjSel').onchange=function(){ if(this.value==='__new'){ this.value=state.active||''; openNewProj(); } };
   $('cutRes').scrollIntoView({behavior:'smooth'});
 };
-function cutText(res,pa){
-  var s='Zuschnitt (Zugabe '+num(SET.zug)+' mm)\n';
-  res.used.forEach(function(o,i){ s+=(o.sheet.type==='bohle'?'Bohle ':'Platte ')+(i+1)+' '+cshow(o.sheet.L)+' × '+cshow(o.sheet.B)+' '+cu()+': ';
-    s+=o.placed.map(function(p){return p.item.name+' '+cshow(p.item.L)+'×'+cshow(p.item.B);}).join(', ')+'\n'; });
-  if(res.unplaced.length) s+='Passt nicht: '+res.unplaced.map(function(i){return i.name;}).join(', ');
-  return s;
-}
-function cutResultHTML(res, pa){
+function cutResultHTML(res){
   var waste = res.usedArea ? (1-res.partArea/res.usedArea)*100 : 0;
   var h='<div class="card"><div class="tiles">'+
-    '<div class="tile"><span>Holz gebraucht</span><b>'+res.used.length+' <small>Stk.</small></b></div>'+
+    '<div class="tile"><span>Holz angebrochen</span><b>'+res.used.length+' <small>Stk.</small></b></div>'+
     '<div class="tile"><span>Holz genutzt</span><b>'+num(Math.round(100-waste))+' <small>%</small></b></div>'+
-    '<div class="tile"><span>Zugabe je Maß</span><b>'+num(SET.zug)+' <small>mm</small></b></div></div></div>';
-  if(res.unplaced.length) h+='<div class="warn">⚠️ Passt nicht mehr: '+res.unplaced.map(function(i){return esc(i.name)+' ('+cshow(i.L)+' × '+cshow(i.B)+')';}).join(', ')+'</div>';
+    '<div class="tile'+(res.unplaced.length?' bad':'')+'"><span>Übrig</span><b>'+res.unplaced.length+' <small>Teile</small></b></div></div></div>';
+  if(res.unplaced.length){
+    var grp={}; res.unplaced.forEach(function(it){ var k=it.name+'|'+it.fL+'|'+it.fB; grp[k]=grp[k]||{it:it,n:0}; grp[k].n++; });
+    h+='<div class="card left"><h3 style="margin-top:0">⚠ Passt nicht mehr drauf</h3><table class="m">'+Object.keys(grp).map(function(k){ var g=grp[k]; return '<tr><td><b>'+esc(g.it.name)+'</b></td><td>'+cshow(g.it.fL)+' × '+cshow(g.it.fB)+'</td><td class="hl">'+g.n+'×</td></tr>'; }).join('')+'</table></div>';
+  }
   res.used.forEach(function(o,i){
-    h+='<div class="card"><h3 style="margin-top:0">'+(o.sheet.type==='bohle'?'Bohle ':'Platte ')+(i+1)+' · '+cshow(o.sheet.L)+' × '+cshow(o.sheet.B)+' '+cu()+'</h3>'+drawSheet(o)+'</div>';
+    h+='<div class="card"><h3 style="margin-top:0">'+(o.sheet.type==='bohle'?'Bohle ':'Platte ')+(i+1)+' <small style="color:var(--dim);font-weight:400">'+cshow(o.sheet.L)+' × '+cshow(o.sheet.B)+' '+cu()+'</small></h3>'+drawSheet(o)+'</div>';
   });
-  h+='<div class="card"><button class="pri" style="width:100%" id="cutSave">'+(state.active?'💾 In „'+esc(state.active)+'“ speichern':'📅 In Tagesnotiz')+'</button></div>';
+  var opts='<option value="">📅 Tagesnotiz</option>'+state.projects.map(function(p){return '<option value="'+esc(p)+'"'+(p===state.active?' selected':'')+'>📁 '+esc(p)+'</option>';}).join('')+'<option value="__new">＋ Neues Projekt…</option>';
+  h+='<div class="card"><h3 style="margin-top:0">In Materialliste speichern</h3><input id="cutTitle" placeholder="Bezeichnung (z.B. Kommode Korpus)" style="margin-bottom:8px"><select id="cutProjSel" style="margin-bottom:8px">'+opts+'</select><button class="pri" style="width:100%" id="cutSaveBtn">💾 Speichern</button></div>';
   return h;
+}
+function cutText(title){
+  var s=(title?title+'\n':'')+'Zugabe '+num(SET.zug)+' mm\n';
+  CUT.parts.forEach(function(p,i){ if(p.L>0&&p.B>0) s+=partName(p,i)+': '+cshow(p.L)+' × '+cshow(p.B)+' '+cu()+' · '+(p.n||1)+' Stk\n'; });
+  return s.trim();
+}
+function saveCutPlan(){
+  var p=$('cutProjSel').value, title=$('cutTitle').value.trim()||('Zuschnitt '+new Date().toLocaleDateString('de-DE'));
+  var data={title:title, stock:JSON.parse(JSON.stringify(CUT.stock)), parts:JSON.parse(JSON.stringify(CUT.parts)), zug:SET.zug, kerf:SET.kerf};
+  if(!p){ appendDay(cutText(title)); toast('📅 In Tagesnotiz'); return; }
+  state.saved.unshift({id:Date.now()+'-'+Math.random().toString(36).slice(2,6), ts:Date.now(), type:'cut', project:p, title:title, text:cutText(title), data:data});
+  persist(); toast('💾 Materialliste „'+p+'“');
+}
+function openCutPlan(d){
+  CUT.stock=JSON.parse(JSON.stringify(d.stock)); CUT.parts=JSON.parse(JSON.stringify(d.parts)); saveCut();
+  showTab('cut'); renderCutForm(); $('cutCalc').click();
 }
 var CUTCOL=['#e8c48c','#d6b07a','#f0d3a2','#cfa66c','#e2bd86','#dcb98c'];
 function drawSheet(o){
@@ -1194,7 +1227,7 @@ function drawSheet(o){
   o.placed.forEach(function(p,ix){
     var x=X(p.x), y=Y(p.y), w=p.w*sc, hh=p.h*sc, cx=x+w/2, cy=y+hh/2;
     g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+hh.toFixed(1)+'" fill="'+CUTCOL[p.item.pid%CUTCOL.length]+'" stroke="#1b1208" stroke-width="1.2"/>';
-    var name=esc(p.item.name), dims=cshow(p.item.L)+' × '+cshow(p.item.B);
+    var name=esc(p.item.name), dims=cshow(p.fL||p.item.L)+' × '+cshow(p.fB||p.item.B);
     var fs=Math.min(12, Math.max(7, Math.min(w/ (Math.max(name.length,dims.length)*0.6), hh/2.6)));
     var vertical = w < 44 && hh > w*1.8;
     if(vertical){ var fs2=Math.min(12, Math.max(7, Math.min(hh/(Math.max(name.length,dims.length)*0.6), w/2.6)));
@@ -1209,10 +1242,22 @@ function drawSheet(o){
   g+='<text transform="translate(12,'+(Y(S.B/2)).toFixed(1)+') rotate(-90)" font-size="10" fill="#5a3e22" text-anchor="middle">'+cshow(S.B)+'</text>';
   g+='</svg>';
   // Liste darunter (falls Beschriftung im Bild zu klein ist)
-  g+='<div class="clist">'+o.placed.map(function(p){ return '<span><b>'+esc(p.item.name)+'</b> '+cshow(p.item.L)+' × '+cshow(p.item.B)+(p.rot?' ↻':'')+'</span>'; }).join('')+'</div>';
+  g+='<div class="clist">'+o.placed.map(function(p){ return '<span><b>'+esc(p.item.name)+'</b> '+cshow(p.fL||p.item.L)+' × '+cshow(p.fB||p.item.B)+(p.rot?' ↻':'')+'</span>'; }).join('')+'</div>';
   return g;
 }
 
+/* Materialliste eines Projekts */
+function materialHTML(p){
+  var cuts=itemsOf(p).filter(function(e){return e.type==='cut'&&e.data;});
+  if(!cuts.length) return '';
+  var h='<h3>Materialliste</h3>';
+  cuts.forEach(function(e){
+    h+='<div class="mat" data-id="'+e.id+'"><div class="mhd"><b>'+esc(e.title)+'</b><button class="small" data-a="open">📐 Öffnen</button></div><table class="m"><tr><th>Teil</th><th>Länge</th><th>Breite</th><th>Stk</th></tr>'+
+      e.data.parts.filter(function(q){return q.L>0&&q.B>0;}).map(function(q,i){ return '<tr><td>'+esc(partName(q,i))+'</td><td>'+cshow(q.L)+'</td><td>'+cshow(q.B)+'</td><td class="hl">'+(q.n||1)+'</td></tr>'; }).join('')+
+      '</table><div class="hint">Maße in '+cu()+' · Holz: '+e.data.stock.filter(function(s){return s.L>0;}).map(function(s){return (s.n||1)+'× '+(s.type==='bohle'?'Bohle ':'Platte ')+cshow(s.L)+' × '+cshow(s.B);}).join(', ')+'</div></div>';
+  });
+  return h;
+}
 /* ===================== Taschenrechner ===================== */
 var cState={ex:'',res:'0',hist:LS.get('zr_hist',[]),justEq:false};
 var KEYS=['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','(','0',',',')','√','π','x²','='];
@@ -1278,8 +1323,8 @@ function renderNote(){
     if(document.activeElement!==ta) ta.value=state.pnotes[p]||'';
     ta.placeholder='Maße und Notizen zum Projekt…';
     $('noteActions').innerHTML='<div class="hint">✔ Wird automatisch gespeichert.</div>';
-    var items=itemsOf(p);
-    $('projItems').innerHTML='<h3>Im Projekt gespeichert ('+items.length+')</h3>'+(items.length?items.map(itemHTML).join(''):'<div class="empty">Noch keine Zinken oder Rechnungen. Im Zinkenrechner „Speichern“ tippen oder im Rechner „=“.</div>');
+    var items=itemsOf(p).filter(function(e){return e.type!=='cut';});
+    $('projItems').innerHTML=materialHTML(p)+'<h3>Im Projekt gespeichert ('+items.length+')</h3>'+(items.length?items.map(itemHTML).join(''):'<div class="empty">Noch keine Zinken oder Rechnungen. Im Zinkenrechner „Speichern“ tippen oder im Rechner „=“.</div>');
   }
 }
 $('note').oninput=function(){
@@ -1294,9 +1339,10 @@ window.checkNoteDay=function(){ if(!state.active) renderNote(); };
 var ICN={note:'📝',zinken:'🪚',calc:'🧮',cut:'📐'};
 function itemHTML(e){
   return '<div class="item" data-id="'+e.id+'"><div class="hd"><div class="ic '+e.type+'">'+ICN[e.type]+'</div><div class="t"><b>'+esc(e.title)+'</b><small>'+fmtDate(e.ts)+'</small></div></div>'+
-    '<div class="body">'+esc(e.text)+'<div class="draww"></div><div class="row" style="margin-top:10px"><button class="small" data-a="copy">📋 Kopieren</button>'+(e.type==='zinken'?'<button class="small" data-a="open">Im Rechner öffnen</button>':'')+'<button class="small" data-a="del">🗑 Löschen</button></div></div></div>';
+    '<div class="body">'+esc(e.text)+'<div class="draww"></div><div class="row" style="margin-top:10px"><button class="small" data-a="copy">📋 Kopieren</button>'+(e.type==='zinken'||e.type==='cut'?'<button class="small" data-a="open">Öffnen</button>':'')+'<button class="small" data-a="del">🗑 Löschen</button></div></div></div>';
 }
 function onItemClick(e){
+  var mt=e.target.closest('.mat'); if(mt){ var ce=state.saved.find(function(x){return x.id===mt.dataset.id;}); if(ce && e.target.closest('[data-a="open"]')) openCutPlan(ce.data); return; }
   var it=e.target.closest('.item'); if(!it) return;
   var en=state.saved.find(function(x){return x.id===it.dataset.id;}); if(!en) return;
   var a=e.target.closest('[data-a]');
@@ -1306,6 +1352,7 @@ function onItemClick(e){
   if(a.dataset.a==='copy') copyText(en.text);
   if(a.dataset.a==='del'){ if(a.dataset.arm!=='1'){ a.dataset.arm='1'; a.textContent='Sicher?'; setTimeout(function(){ if(a.isConnected){a.dataset.arm='';a.textContent='🗑 Löschen';} },2500); return; }
     state.saved=state.saved.filter(function(x){return x.id!==en.id;}); persist(); renderNote(); renderProj(); }
+  if(a.dataset.a==='open' && en.type==='cut'){ openCutPlan(en.data); return; }
   if(a.dataset.a==='open'){
     var d=en.data, f=inF(); zState.type=d.type;
     $('zB').value=Math.round(d.B/f*100)/100; $('zDA').value=Math.round(d.dA/f*100)/100; $('zDB').value=Math.round(d.dB/f*100)/100;
@@ -1322,10 +1369,10 @@ function renderProj(){
     var items=itemsOf(p), note=state.pnotes[p]||'';
     if(q && (p+' '+note+' '+items.map(function(e){return e.title+' '+e.text;}).join(' ')).toLowerCase().indexOf(q)<0) return;
     var last=items.length?items[0].ts:0;
-    h+='<div class="pcard'+(p===state.active?' open':'')+'" data-p="'+esc(p)+'"><div class="hd"><div class="t"><b>📁 '+esc(p)+'</b><small>'+items.filter(function(e){return e.type==='zinken';}).length+' Zinken · '+items.filter(function(e){return e.type==='calc';}).length+' Rechnungen'+(note?' · Notiz':'')+(last?' · '+fmtDate(last):'')+'</small></div>'+
+    h+='<div class="pcard'+(p===state.active?' open':'')+'" data-p="'+esc(p)+'"><div class="hd"><div class="t"><b>📁 '+esc(p)+'</b><small>'+items.filter(function(e){return e.type==='zinken';}).length+' Zinken · '+items.filter(function(e){return e.type==='calc';}).length+' Rechnungen · '+items.filter(function(e){return e.type==='cut';}).length+' Materiallisten'+(note?' · Notiz':'')+(last?' · '+fmtDate(last):'')+'</small></div>'+
       (p===state.active?'<span style="color:var(--proj);font-size:12px;font-weight:700">AKTIV</span>':'<button class="small" data-pa="act">Öffnen</button>')+'</div>'+
-      '<div class="body">'+(note?'<div class="pre">'+esc(note)+'</div>':'<div class="hint">Keine Notiz.</div>')+
-      '<div style="margin-top:8px">'+items.map(itemHTML).join('')+'</div>'+
+      '<div class="body">'+(note?'<div class="pre">'+esc(note)+'</div>':'<div class="hint">Keine Notiz.</div>')+materialHTML(p)+
+      '<div style="margin-top:8px">'+items.filter(function(e){return e.type!=='cut';}).map(itemHTML).join('')+'</div>'+
       '<div class="row" style="margin-top:8px"><button class="small" data-pa="copy">📋 Alles kopieren</button><button class="small" data-pa="del">🗑 Projekt löschen</button></div></div></div>';
   });
   if(orphans.length) h+='<div class="pcard" data-p=""><div class="hd"><div class="t"><b>Ältere Einträge ohne Projekt</b><small>'+orphans.length+' Einträge</small></div></div><div class="body">'+orphans.map(itemHTML).join('')+'</div></div>';
@@ -1334,7 +1381,7 @@ function renderProj(){
 $('search').oninput=renderProj;
 $('projList').onclick=function(e){
   var pc=e.target.closest('.pcard'); if(!pc) return;
-  if(e.target.closest('.item')){ onItemClick(e); return; }
+  if(e.target.closest('.item')||e.target.closest('.mat')){ onItemClick(e); return; }
   var p=pc.dataset.p, a=e.target.closest('[data-pa]');
   if(!a){ pc.classList.toggle('open'); return; }
   if(a.dataset.pa==='act'){ setActive(p); showTab('note'); toast('📁 Projekt: '+p); }
