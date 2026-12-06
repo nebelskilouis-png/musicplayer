@@ -283,7 +283,7 @@ details.zsv[open] summary{margin-bottom:8px}
         <div><label class="f" id="hlA1">Rand links</label><div class="kin" data-k="h:a1" id="ha1"></div></div>
         <div><label class="f" id="hlA2">Rand rechts</label><div class="kin" data-k="h:a2" id="ha2"></div></div>
       </div>
-      <div style="margin-top:10px"><label class="f">Rand gemessen bis</label><div class="seg" id="hRef"><button data-r="m">Lochmitte</button><button data-r="k">Lochkante</button></div></div>
+      <div style="margin-top:10px"><label class="f">Alle Maße bis</label><div class="seg" id="hRef"><button data-r="m">Lochmitte</button><button data-r="k">Lochkante</button></div></div>
       <div class="pm pm2" style="margin-top:10px"><button id="hClear">Alles leeren</button><button class="pri" id="hCopy">📋 Maße kopieren</button></div>
     </div>
     <div id="holeRes"></div>
@@ -1329,6 +1329,7 @@ function materialHTML(p){
 function calcHoles(o){
   var L=o.L, D=o.D>0?o.D:0, n=o.n, s=o.s, off=o.edge?D/2:0, calc={}, warn=[];
   var a1=o.a1!=null?o.a1+off:null, a2=o.a2!=null?o.a2+off:null;
+  if(o.edge && s>0) s=s+D;   // Kante-Kante -> Mitte-Mitte
   if(!(L>0)) return {err:'Länge eingeben'};
   if(n!=null && n<1) return {err:'Mindestens 1 Loch'};
   if(n==null && !(s>0)) return {err:'Anzahl oder Lochabstand eingeben'};
@@ -1360,59 +1361,81 @@ function calcHoles(o){
 }
 //HOLE-END
 
-var HOLE=Object.assign({L:'',n:'',D:'5',s:'',a1:'',a2:'',ref:'m'}, LS.get('zr_hole',{}));
+var HOLE=Object.assign({L:'',n:'',D:'5',s:'',a1:'',a2:'',ref:'m',side:'l'}, LS.get('zr_hole',{}));
 function saveHole(){ LS.set('zr_hole',HOLE); }
 function hnum(t){ var v=parseFloat(String(t||'').replace(',','.')); return v>0||v===0&&String(t).trim()!==''?v:null; }
 function hInput(){ var f=cf(); function m(k){ var v=hnum(HOLE[k]); return v==null?null:v*f; }
   var nn=parseInt(HOLE.n,10); return {L:m('L'), n:nn>0?nn:null, D:m('D'), s:m('s'), a1:m('a1'), a2:m('a2'), edge:HOLE.ref==='k'}; }
 var hLast=null;
 function renderHole(){
-  var u=' ('+cu()+')';
-  $('hlL').textContent='Länge'+u; $('hlD').textContent='Ø Durchmesser'+u; $('hlS').textContent='Lochabstand'+u; $('hlA1').textContent='Rand links'+u; $('hlA2').textContent='Rand rechts'+u;
+  var u=' ('+cu()+')', E=HOLE.ref==='k';
+  $('hlL').textContent='Länge'+u; $('hlD').textContent='Ø Durchmesser'+u;
+  $('hlS').textContent=(E?'Abstand Kante–Kante':'Abstand Mitte–Mitte')+u;
+  $('hlA1').textContent=(E?'Rand → Lochkante links':'Rand → Mitte links')+u; $('hlA2').textContent=(E?'Rand → Lochkante rechts':'Rand → Mitte rechts')+u;
   $('hRef').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.r===HOLE.ref); });
   var r=calcHoles(hInput()); hLast=r.err?null:r;
   var off=(r.edge&&r.D)?r.D/2:0;
-  var shown={L:r.L, n:r.n, D:r.D, s:r.s, a1:r.a1!=null?r.a1-off:null, a2:r.a2!=null?r.a2-off:null};
+  var shown={L:r.L, n:r.n, D:r.D, s:(r.edge&&r.D)?r.s-r.D:r.s, a1:r.a1!=null?r.a1-off:null, a2:r.a2!=null?r.a2-off:null};
   ['L','n','D','s','a1','a2'].forEach(function(k){ var el=document.querySelector('[data-k="h:'+k+'"]');
     if(el!==keyEl || el.dataset.fresh) el.textContent=HOLE[k]||'';
     var isCalc=!r.err && r.calc && r.calc[k];
     el.classList.toggle('calcv', !!isCalc);
     el.dataset.ph = isCalc ? (k==='n'?String(shown.n):cshow(shown[k])||'0') : '–'; });
   if(r.err){ $('holeRes').innerHTML='<div class="hint" style="text-align:center;padding:10px">'+esc(r.err)+'</div>'; return; }
-  var h='';
+  var R=HOLE.side==='r', h='';
   r.warn.forEach(function(w){ h+='<div class="warn">⚠️ '+esc(w)+'</div>'; });
   h+='<div class="card"><div class="tiles">'+
     '<div class="tile"><span>Löcher</span><b>'+r.n+'</b></div>'+
-    '<div class="tile"><span>Abstand</span><b>'+(cshow(r.s)||'–')+' <small>'+cu()+'</small></b></div>'+
+    '<div class="tile"><span>'+(E?'Kante–Kante':'Mitte–Mitte')+'</span><b>'+(cshow(shown.s)||'–')+' <small>'+cu()+'</small></b></div>'+
     '<div class="tile"><span>Rand l / r</span><b>'+(cshow(shown.a1)||'0')+' / '+(cshow(shown.a2)||'0')+'</b></div></div>';
+  h+='<div style="margin-top:10px"><label class="f">Messen von</label><div class="seg" id="hSide"><button data-s="l" class="'+(R?'':'on')+'">⇤ Links</button><button data-s="r" class="'+(R?'on':'')+'">Rechts ⇥</button></div></div>';
   h+='<div style="margin-top:10px">'+drawHoles(r)+'</div></div>';
-  h+='<div class="card"><details class="anr"><summary>Lochmitten von links ('+cu()+')</summary><table class="m"><tr><th>#</th><th>von links</th><th>von rechts</th></tr>'+
-    r.pos.map(function(x,i){ return '<tr><td>'+(i+1)+'</td><td class="hl">'+cshow(x)+'</td><td>'+cshow(r.L-x)+'</td></tr>'; }).join('')+'</table></details></div>';
+  var rows=r.pos.map(function(x,i){ var d=R?r.L-x:x; return E ? [d-r.D/2, d+r.D/2] : [d]; });
+  if(R) rows.reverse();
+  h+='<div class="card"><details class="anr" open><summary>Maße von '+(R?'rechts':'links')+' ('+cu()+')</summary><table class="m"><tr><th>Loch</th>'+(E?'<th>Lochkante nah</th><th>Lochkante fern</th>':'<th>Lochmitte</th>')+'</tr>'+
+    rows.map(function(v,i){ return '<tr><td>'+(i+1)+'</td>'+v.map(function(x,j){return '<td'+(j===0?' class="hl"':'')+'>'+cshow(x)+'</td>';}).join('')+'</tr>'; }).join('')+'</table></details></div>';
   $('holeRes').innerHTML=h;
+  $('hSide').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; HOLE.side=b.dataset.s; saveHole(); renderHole(); };
 }
 function drawHoles(r){
-  var W=340, pad=14, sc=(W-2*pad)/r.L, bh=54, y0=34, H=y0+bh+56, d='#1b1208';
+  var E=r.edge&&r.D>0, R=HOLE.side==='r', D=r.D;
+  var W=340, pad=14, sc=(W-2*pad)/r.L, bh=54, y0=40, H=y0+bh+78, d='#1b1208', red='#c03020';
   function X(v){ return pad+v*sc; }
   var g='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block;background:#f3ebe0;border-radius:10px" xmlns="http://www.w3.org/2000/svg">';
   g+='<defs><marker id="ha" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="'+d+'"/></marker></defs>';
   g+='<rect x="'+X(0)+'" y="'+y0+'" width="'+(r.L*sc).toFixed(1)+'" height="'+bh+'" fill="#e8c48c" stroke="'+d+'" stroke-width="1.5"/>';
-  var cy=y0+bh/2, rad=Math.max(2.5, r.D*sc/2);
+  // Bezugskante hervorheben
+  var bx=R?X(r.L):X(0);
+  g+='<line x1="'+bx+'" y1="'+(y0-4)+'" x2="'+bx+'" y2="'+(y0+bh+4)+'" stroke="'+red+'" stroke-width="3"/>';
+  g+='<text x="'+bx+'" y="'+(y0+bh+16)+'" font-size="9" font-weight="800" fill="'+red+'" text-anchor="'+(R?'end':'start')+'">0</text>';
+  var cy=y0+bh/2, rad=Math.max(2.5, D*sc/2);
   g+='<line x1="'+X(0)+'" y1="'+cy+'" x2="'+X(r.L)+'" y2="'+cy+'" stroke="#2a62c9" stroke-dasharray="6 3 2 3" stroke-width="1"/>';
-  var gap = r.n>1 ? r.s*sc : 999, every=Math.max(1, Math.ceil(24/gap));
-  r.pos.forEach(function(x,i){ var cx=X(x);
+  var gap = r.n>1 ? r.s*sc : 999, every=Math.max(1, Math.ceil(26/gap));
+  var order=r.pos.map(function(_,i){return i;}); if(R) order.reverse();
+  order.forEach(function(i,k){ var x=r.pos[i], cx=X(x);
     g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy+'" r="'+rad.toFixed(1)+'" fill="#3a2c1c" stroke="'+d+'"/>';
-    g+='<line x1="'+cx.toFixed(1)+'" y1="'+(cy-rad-3).toFixed(1)+'" x2="'+cx.toFixed(1)+'" y2="'+(cy+rad+3).toFixed(1)+'" stroke="#c03020" stroke-width=".8"/>';
-    if(i%every===0||(i===r.n-1&&gap*(i%every)>=24)) g+='<text x="'+cx.toFixed(1)+'" y="'+(y0-8)+'" font-size="10" font-weight="800" fill="'+d+'" text-anchor="middle">'+cshow(x)+'</text>'; });
-  // Maßkette
-  var my=y0+bh+18;
-  function dim(a,b,lab,y){ var xa=X(a),xb=X(b); if(xb-xa<4) return '';
-    return '<line x1="'+xa.toFixed(1)+'" y1="'+y+'" x2="'+xb.toFixed(1)+'" y2="'+y+'" stroke="'+d+'" stroke-width=".9" marker-start="url(#ha)" marker-end="url(#ha)"/>'+
-      '<text x="'+((xa+xb)/2).toFixed(1)+'" y="'+(y-4)+'" font-size="10" font-weight="700" fill="'+d+'" text-anchor="middle">'+lab+'</text>'; }
-  var off=(r.edge&&r.D)?r.D/2:0;
-  if(r.n>=1){ g+=dim(0, r.a1-off, cshow(r.a1-off)||'0', my); g+=dim(r.L-r.a2+off, r.L, cshow(r.a2-off)||'0', my); }
-  if(r.n>1) g+=dim(r.pos[0], r.pos[r.n-1], (r.n-1)+' × '+cshow(r.s), my);
+    var mx = E ? (R ? x+D/2 : x-D/2) : x;          // markierte Stelle: nahe Lochkante bzw. Mitte
+    var mxx=X(mx);
+    g+='<line x1="'+mxx.toFixed(1)+'" y1="'+(y0-6)+'" x2="'+mxx.toFixed(1)+'" y2="'+(cy+rad+3).toFixed(1)+'" stroke="'+red+'" stroke-width="1"/>';
+    var val = R ? r.L-mx : mx;
+    if(k%every===0||(k===r.n-1&&gap*(k%every)>=26)) g+='<text x="'+mxx.toFixed(1)+'" y="'+(y0-10)+'" font-size="10" font-weight="800" fill="'+red+'" text-anchor="middle">'+cshow(val)+'</text>'; });
+  // Maßkette 1: Rand + Abstände (Kante–Kante bzw. Mitte–Mitte)
+  var my=y0+bh+30;
+  function dim(a,b,lab,y,col){ var xa=X(a),xb=X(b); if(xb-xa<3) return '';
+    return '<line x1="'+xa.toFixed(1)+'" y1="'+y+'" x2="'+xb.toFixed(1)+'" y2="'+y+'" stroke="'+(col||d)+'" stroke-width=".9" marker-start="url(#ha)" marker-end="url(#ha)"/>'+
+      '<text x="'+((xa+xb)/2).toFixed(1)+'" y="'+(y-4)+'" font-size="10" font-weight="700" fill="'+(col||d)+'" text-anchor="middle">'+lab+'</text>'; }
+  function ext(v,y1,y2){ return '<line x1="'+X(v).toFixed(1)+'" y1="'+y1+'" x2="'+X(v).toFixed(1)+'" y2="'+y2+'" stroke="'+d+'" stroke-width=".5"/>'; }
+  var o=E?D/2:0, first=r.pos[0], last=r.pos[r.n-1];
+  g+=ext(first-o,cy,my+4)+ext(last+o,cy,my+4);
+  g+=dim(0, first-o, cshow(first-o)||'0', my); g+=dim(last+o, r.L, cshow(r.L-last-o)||'0', my);
+  if(r.n>1){
+    var each=E?r.s-D:r.s;
+    if(gap>=30){ for(var i=0;i<r.n-1;i++){ var a=r.pos[i]+o, b=r.pos[i+1]-o; g+=ext(a,cy,my+4)+ext(b,cy,my+4)+dim(a,b,cshow(each),my); } }
+    else g+=dim(first+o, last-o, (r.n-1)+' × '+cshow(each)+(E?' + Ø':''), my);
+  }
   g+=dim(0, r.L, cshow(r.L)+' '+cu(), my+24);
-  [0,r.L].forEach(function(v){ g+='<line x1="'+X(v).toFixed(1)+'" y1="'+(y0+bh)+'" x2="'+X(v).toFixed(1)+'" y2="'+(my+28)+'" stroke="'+d+'" stroke-width=".6"/>'; });
+  g+=ext(0,y0+bh,my+28)+ext(r.L,y0+bh,my+28);
+  g+='<text x="'+(W/2)+'" y="'+(H-6)+'" font-size="9.5" fill="#5a3e22" text-anchor="middle">rot = '+(E?'Lochkante':'Lochmitte')+', gemessen von '+(R?'rechts':'links')+'</text>';
   return g+'</svg>';
 }
 $('calcSeg').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; var h=b.dataset.c==='hole';
@@ -1421,8 +1444,9 @@ $('calcSeg').onclick=function(e){ var b=e.target.closest('button'); if(!b) retur
 $('holeBox').addEventListener('click',function(e){ var k=e.target.closest('.kin'); if(k){ openKey(k); } });
 $('hRef').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; HOLE.ref=b.dataset.r; saveHole(); renderHole(); };
 $('hClear').onclick=function(){ HOLE.L=HOLE.n=HOLE.s=HOLE.a1=HOLE.a2=''; saveHole(); closeKey(); renderHole(); };
-$('hCopy').onclick=function(){ if(!hLast){ toast('Erst Maße eingeben'); return; } var off=(hLast.edge&&hLast.D)?hLast.D/2:0;
-  copyText('Lochreihe '+cshow(hLast.L)+' '+cu()+': '+hLast.n+' Löcher Ø'+cshow(hLast.D)+', Abstand '+cshow(hLast.s)+', Rand '+cshow(hLast.a1-off)+' / '+cshow(hLast.a2-off)+'\nLochmitten: '+hLast.pos.map(cshow).join(' | ')); };
+$('hCopy').onclick=function(){ if(!hLast){ toast('Erst Maße eingeben'); return; } var r=hLast, E=r.edge&&r.D>0, R=HOLE.side==='r', o=E?r.D/2:0;
+  var marks=r.pos.map(function(x){ var m=E?(R?x+o:x-o):x; return cshow(R?r.L-m:m); }); if(R) marks.reverse();
+  copyText('Lochreihe '+cshow(r.L)+' '+cu()+': '+r.n+' Löcher Ø'+cshow(r.D)+', Abstand '+(E?'Kante–Kante ':'Mitte–Mitte ')+cshow(E?r.s-r.D:r.s)+', Rand '+cshow(r.a1-o)+' / '+cshow(r.a2-o)+'\n'+(E?'Lochkante':'Lochmitte')+' von '+(R?'rechts':'links')+': '+marks.join(' | ')); };
 
 /* ===================== Taschenrechner ===================== */
 var cState={ex:'',res:'0',hist:LS.get('zr_hist',[]),justEq:false};
