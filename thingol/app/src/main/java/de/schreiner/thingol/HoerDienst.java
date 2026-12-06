@@ -44,6 +44,7 @@ public class HoerDienst extends Service implements RecognitionListener {
     static volatile HoerDienst laeuft;
     static volatile String status = "Aus";
     static volatile String zuletzt = "";
+    static volatile String antwort = "";
     static volatile int kalibrierRest = 0;
     static volatile Runnable beobachter;
 
@@ -266,6 +267,8 @@ public class HoerDienst extends Service implements RecognitionListener {
     }
 
     private void sag(String s) {
+        antwort = s;
+        melden();
         if (!ttsBereit) {
             piep();
             return;
