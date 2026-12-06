@@ -111,12 +111,17 @@ jobs:
           msg=$(grep -E "error:|e: |What went wrong|FAILED|Exception" -A2 thingol-build.log | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
           echo "::error title=Thingol-Build::$msg"
 
+      - name: Release-Text (ohne Sitzungs-Links)
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: printf '%s\n' "$MSG" | grep -v -E 'Claude-Session|claude\.ai/code/session' > release-text.md || true
+
       - name: Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Build ${{ github.run_number }}
-          body: ${{ github.event.head_commit.message }}
+          body_path: release-text.md
           make_latest: true
           files: |
             build/app/outputs/flutter-apk/app-release.apk
