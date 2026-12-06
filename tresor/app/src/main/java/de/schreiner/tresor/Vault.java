@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.media.ExifInterface;
+import android.media.MediaDataSource;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -20,6 +21,10 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.util.Arrays;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
@@ -31,9 +36,12 @@ import java.util.List;
 import java.util.Locale;
 
 import javax.crypto.Cipher;
+import javax.crypto.CipherInputStream;
+import javax.crypto.CipherOutputStream;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /** Verschlüsselter Speicher: Alben + Bilder (AES-256-GCM, Schlüssel im Android-Keystore). */
@@ -43,6 +51,10 @@ public class Vault {
         public String id, name, mime;
         public long added, taken;
         public int rot;
+        /** Video: Dauer in ms, Anzeigegröße (schon gedreht) */
+        public boolean video;
+        public long dur;
+        public int vw, vh;
     }
 
     public static class Album {
@@ -207,6 +219,10 @@ public class Vault {
                 i.added = q.optLong("added");
                 i.taken = q.optLong("taken");
                 i.rot = q.optInt("rot");
+                i.video = q.optBoolean("video", false);
+                i.dur = q.optLong("dur");
+                i.vw = q.optInt("vw");
+                i.vh = q.optInt("vh");
                 al.images.add(i);
             }
             // ältere Tresor-Version: eigene Reihenfolge = neueste oben
@@ -236,6 +252,12 @@ public class Vault {
                     q.put("added", i.added);
                     q.put("taken", i.taken);
                     q.put("rot", i.rot);
+                    if (i.video) {
+                        q.put("video", true);
+                        q.put("dur", i.dur);
+                        q.put("vw", i.vw);
+                        q.put("vh", i.vh);
+                    }
                     im.put(q);
                 }
                 j.put("images", im);
@@ -293,6 +315,126 @@ public class Vault {
         save();
     }
 
+    // ---------- Videos (AES-CTR, stückweise lesbar zum Vorspulen) ----------
+
+    private static final byte[] VMAGIC = {'T', 'V', '1'};
+    private static final int VHEAD = 3 + 16;
+
+    private static byte[] ivFor(byte[] base, long block) {
+        byte[] iv = Arrays.copyOf(base, 16);
+        for (int k = 15; k >= 8; k--) {
+            iv[k] = (byte) (block & 0xff);
+            block >>>= 8;
+        }
+        return iv;
+    }
+
+    /** Video verschlüsselt speichern (Stream, kein Laden in den Speicher). */
+    public Img storeVideo(InputStream in, byte[] thumb, String name, String mime, long taken, long dur,
+                          int w, int h, long added) throws Exception {
+        Img i = new Img();
+        i.id = newId();
+        i.name = name == null ? (i.id + ".mp4") : name;
+        i.mime = mime == null ? "video/mp4" : mime;
+        i.taken = taken;
+        i.added = added;
+        i.video = true;
+        i.dur = dur;
+        i.vw = w;
+        i.vh = h;
+        byte[] base = new byte[16];
+        rnd.nextBytes(base);
+        for (int k = 8; k < 16; k++) base[k] = 0;
+        Cipher c = Cipher.getInstance("AES/CTR/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE, dataKey, new IvParameterSpec(base));
+        File tmp = new File(dir, i.id + ".vtmp");
+        try (FileOutputStream fo = new FileOutputStream(tmp)) {
+            fo.write(VMAGIC);
+            fo.write(base);
+            CipherOutputStream co = new CipherOutputStream(fo, c);
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) co.write(buf, 0, n);
+            co.flush();
+            co.close();
+        } catch (Exception e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            throw e;
+        }
+        if (!tmp.renameTo(imgFile(i))) throw new IOException("rename failed");
+        writeFile(thumbFile(i), enc(thumb));
+        return i;
+    }
+
+    /** Entschlüsselter Stream des ganzen Videos (für Export). */
+    public InputStream openVideoStream(Img i) throws Exception {
+        FileInputStream fi = new FileInputStream(imgFile(i));
+        byte[] h = new byte[VHEAD];
+        int r = 0;
+        while (r < VHEAD) {
+            int n = fi.read(h, r, VHEAD - r);
+            if (n < 0) throw new IOException("short");
+            r += n;
+        }
+        Cipher c = Cipher.getInstance("AES/CTR/NoPadding");
+        c.init(Cipher.DECRYPT_MODE, dataKey, new IvParameterSpec(Arrays.copyOfRange(h, 3, VHEAD)));
+        return new CipherInputStream(fi, c);
+    }
+
+    public static void copyStream(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[256 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    }
+
+    public VideoSource openVideo(Img i) throws Exception { return new VideoSource(imgFile(i), dataKey); }
+
+    /** Für MediaPlayer: entschlüsselt nur den gerade gebrauchten Teil. */
+    public static class VideoSource extends MediaDataSource {
+        private final RandomAccessFile raf;
+        private final byte[] base;
+        private final long size;
+        private final SecretKey key;
+        private final Cipher c;
+
+        VideoSource(File f, SecretKey key) throws Exception {
+            raf = new RandomAccessFile(f, "r");
+            byte[] h = new byte[VHEAD];
+            raf.readFully(h);
+            base = Arrays.copyOfRange(h, 3, VHEAD);
+            size = raf.length() - VHEAD;
+            this.key = key;
+            c = Cipher.getInstance("AES/CTR/NoPadding");
+        }
+
+        @Override
+        public synchronized int readAt(long pos, byte[] buf, int off, int len) throws IOException {
+            if (pos >= size) return -1;
+            if (len <= 0) return 0;
+            int n = (int) Math.min(len, size - pos);
+            long block = pos / 16;
+            int skip = (int) (pos % 16);
+            byte[] ct = new byte[n + skip];
+            raf.seek(VHEAD + block * 16);
+            raf.readFully(ct);
+            try {
+                c.init(Cipher.DECRYPT_MODE, key, new IvParameterSpec(ivFor(base, block)));
+                byte[] pt = c.doFinal(ct);
+                System.arraycopy(pt, skip, buf, off, n);
+            } catch (GeneralSecurityException e) {
+                throw new IOException(e);
+            }
+            return n;
+        }
+
+        @Override
+        public long getSize() { return size; }
+
+        @Override
+        public synchronized void close() throws IOException { raf.close(); }
+    }
+
     /** Legt eine Kopie (neue Dateien) an. Noch in keinem Album. Läuft im Hintergrund. */
     public Img duplicate(Img i) throws IOException {
         Img c = new Img();
@@ -302,8 +444,12 @@ public class Vault {
         c.taken = i.taken;
         c.rot = i.rot;
         c.added = System.currentTimeMillis();
-        writeFile(imgFile(c), readFile(imgFile(i)));
-        writeFile(thumbFile(c), readFile(thumbFile(i)));
+        c.video = i.video;
+        c.dur = i.dur;
+        c.vw = i.vw;
+        c.vh = i.vh;
+        Files.copy(imgFile(i).toPath(), imgFile(c).toPath());
+        Files.copy(thumbFile(i).toPath(), thumbFile(c).toPath());
         return c;
     }
 

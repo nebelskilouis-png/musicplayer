@@ -17,6 +17,7 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -25,6 +26,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
+import android.media.MediaMetadataRetriever;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -44,6 +47,8 @@ import android.util.Size;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.Surface;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -186,6 +191,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        try { if (player != null && player.isPlaying()) player.pause(); } catch (Exception ignored) { }
         resumed = false;
     }
 
@@ -283,7 +289,7 @@ public class MainActivity extends Activity {
     }
 
     void updatePill() {
-        boolean show = tempOpen() && !locked && !"viewer".equals(screen) && !"lock".equals(screen)
+        boolean show = tempOpen() && !locked && !"viewer".equals(screen) && !"video".equals(screen) && !"lock".equals(screen)
                 && !screen.startsWith("setup");
         if (!show) {
             if (tempPill != null && tempPill.getParent() != null) ((ViewGroup) tempPill.getParent()).removeView(tempPill);
@@ -369,6 +375,9 @@ public class MainActivity extends Activity {
                 if (arrange) { arrange = false; showAlbums(NONE); return; }
                 super.onBackPressed();
                 return;
+            case "video":
+                if (videoBack != null) videoBack.run(); else showAlbum(curAlbum, BACK);
+                return;
             case "viewer":
             case "picker":
                 showAlbum(curAlbum, BACK);
@@ -387,8 +396,13 @@ public class MainActivity extends Activity {
     // ---------- Bildschirmwechsel ----------
 
     void setScreen(String name, View v, int dir) {
+        if (screenCleanup != null) {
+            Runnable c = screenCleanup;
+            screenCleanup = null;
+            c.run();
+        }
         screen = name;
-        if (!"viewer".equals(name)) systemBars(true);
+        if (!"viewer".equals(name) && !"video".equals(name)) systemBars(true);
         root.removeAllViews();
         root.addView(v, new FrameLayout.LayoutParams(-1, -1));
         applyPadding();
@@ -401,7 +415,7 @@ public class MainActivity extends Activity {
     }
 
     void applyPadding() {
-        if ("viewer".equals(screen)) root.setPadding(0, 0, 0, 0);
+        if ("viewer".equals(screen) || "video".equals(screen)) root.setPadding(0, 0, 0, 0);
         else root.setPadding(insL, insT, insR, Math.max(insB, imeB));
     }
 
@@ -871,7 +885,7 @@ public class MainActivity extends Activity {
                     SquareImageView iv = (SquareImageView) coverBox.getChildAt(0);
                     coverBox.getChildAt(1).setVisibility(arrange ? View.VISIBLE : View.GONE);
                     ((TextView) cell.getChildAt(1)).setText(a.name);
-                    ((TextView) cell.getChildAt(2)).setText(a.images.size() + (a.images.size() == 1 ? " Bild" : " Bilder"));
+                    ((TextView) cell.getChildAt(2)).setText(countText(a));
                     Vault.Img c = Vault.coverOf(a, Vault.sortOf(a, imgSort()));
                     if (c != null) loadThumb(iv, c);
                     else {
@@ -904,7 +918,6 @@ public class MainActivity extends Activity {
                 }).attachToRecyclerView(rv);
             }
             page.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1f));
-            if (!arrange) hideFabOnScroll(rv);
         }
         frame.addView(page);
         curFab = null;
@@ -1057,6 +1070,9 @@ public class MainActivity extends Activity {
                     cell.addView(check, cl);
                     View ring = new View(MainActivity.this);
                     cell.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+                    FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+                    bl.setMargins(dp(5), dp(5), dp(5), dp(5));
+                    cell.addView(durBadge(), bl);
                     return cell;
                 }
 
@@ -1069,6 +1085,9 @@ public class MainActivity extends Activity {
                     float s = on ? 0.84f : 1f;
                     iv.setScaleX(s);
                     iv.setScaleY(s);
+                    TextView badge = (TextView) cell.getChildAt(4);
+                    badge.setVisibility(img.video ? View.VISIBLE : View.GONE);
+                    if (img.video) badge.setText(fmtDur(img.dur));
                     loadThumb(iv, img);
                     if (arrange) {
                         v.setOnClickListener(null);
@@ -1091,8 +1110,6 @@ public class MainActivity extends Activity {
             rv.setAdapter(ad);
             if (arrange) {
                 dragHelper(imgs, ad, () -> vault.setImageOrder(a, new ArrayList<>(imgs))).attachToRecyclerView(rv);
-            } else {
-                hideFabOnScroll(rv);
             }
             page.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1f));
             curRv = rv;
@@ -1132,10 +1149,45 @@ public class MainActivity extends Activity {
                     iconBtn(R.drawable.ic_sort, "Sortieren", v -> imgSortSheet(a)),
                     iconBtn(R.drawable.ic_more, "Mehr", v -> albumMoreSheet(a))));
             int n = a.images.size();
-            box.addView(subline(n + (n == 1 ? " Bild" : " Bilder") + " · " + Vault.IMG_SORTS[mode]));
+            box.addView(subline((n == 0 ? "Leer" : countText(a)) + " · " + Vault.IMG_SORTS[mode]));
         }
         headBox.addView(box);
         if (curFab != null) curFab.setVisibility(sel.isEmpty() && !arrange ? View.VISIBLE : View.GONE);
+    }
+
+    static String countText(Vault.Album a) {
+        int v = 0;
+        for (Vault.Img i : a.images) if (i.video) v++;
+        int b = a.images.size() - v;
+        StringBuilder sb = new StringBuilder();
+        if (b > 0 || v == 0) sb.append(b).append(b == 1 ? " Bild" : " Bilder");
+        if (v > 0) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(v).append(v == 1 ? " Video" : " Videos");
+        }
+        return sb.toString();
+    }
+
+    static String fmtDur(long ms) {
+        long sec = Math.max(0, ms / 1000);
+        if (sec >= 3600) return String.format(java.util.Locale.GERMANY, "%d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60);
+        return String.format(java.util.Locale.GERMANY, "%d:%02d", sec / 60, sec % 60);
+    }
+
+    TextView durBadge() {
+        TextView t = text("", 11, Color.WHITE);
+        t.setTypeface(medium());
+        Drawable ic = getDrawable(R.drawable.ic_play);
+        if (ic != null) {
+            ic = ic.mutate();
+            ic.setTint(Color.WHITE);
+            ic.setBounds(0, 0, dp(12), dp(12));
+            t.setCompoundDrawables(ic, null, null, null);
+            t.setCompoundDrawablePadding(dp(2));
+        }
+        t.setPadding(dp(5), dp(2), dp(7), dp(2));
+        t.setBackground(rounded(0x99000000, 10));
+        return t;
     }
 
     TextView subline(String s) {
@@ -1339,7 +1391,7 @@ public class MainActivity extends Activity {
         if (imgs.isEmpty()) return;
         confirm(remove ? "In die Galerie verschieben?" : "In die Galerie kopieren?",
                 (imgs.size() == 1 ? "Das Bild wird" : imgs.size() + " Bilder werden")
-                + " im Ordner Bilder/Tresor gespeichert" + (remove ? " und aus dem Tresor entfernt." : ". Im Tresor bleibt es erhalten."),
+                + " im Ordner Tresor (Bilder bzw. Filme) gespeichert" + (remove ? " und aus dem Tresor entfernt." : ". Im Tresor bleibt es erhalten."),
                 remove ? "Verschieben" : "Kopieren", () -> {
             Prog pd = progress(remove ? "In Galerie verschieben" : "In Galerie kopieren", imgs.size());
             importExec.execute(() -> {
@@ -1349,21 +1401,27 @@ public class MainActivity extends Activity {
                 for (Vault.Img i : imgs) {
                     k++;
                     try {
-                        byte[] data = vault.readImage(i);
                         ContentValues cv = new ContentValues();
-                        cv.put(MediaStore.Images.Media.DISPLAY_NAME, i.name);
-                        cv.put(MediaStore.Images.Media.MIME_TYPE, i.mime);
-                        cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Tresor");
-                        cv.put(MediaStore.Images.Media.IS_PENDING, 1);
-                        if (i.taken > 0) cv.put(MediaStore.Images.Media.DATE_TAKEN, i.taken);
-                        Uri u = cr.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), cv);
+                        cv.put(MediaStore.MediaColumns.DISPLAY_NAME, i.name);
+                        cv.put(MediaStore.MediaColumns.MIME_TYPE, i.mime);
+                        cv.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                                (i.video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES) + "/Tresor");
+                        cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                        if (i.taken > 0) cv.put(MediaStore.MediaColumns.DATE_TAKEN, i.taken);
+                        Uri u = cr.insert(i.video
+                                ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                                : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), cv);
                         if (u != null) {
                             try (OutputStream os = cr.openOutputStream(u)) {
                                 if (os == null) throw new Exception("no stream");
-                                os.write(data);
+                                if (i.video) {
+                                    try (InputStream vin = vault.openVideoStream(i)) { Vault.copyStream(vin, os); }
+                                } else {
+                                    os.write(vault.readImage(i));
+                                }
                             }
                             ContentValues cv2 = new ContentValues();
-                            cv2.put(MediaStore.Images.Media.IS_PENDING, 0);
+                            cv2.put(MediaStore.MediaColumns.IS_PENDING, 0);
                             cr.update(u, cv2, null, null);
                             ok.add(i);
                         }
@@ -1422,13 +1480,32 @@ public class MainActivity extends Activity {
 
         Ad<Vault.Img> pad = new Ad<Vault.Img>(list) {
             View create(ViewGroup p) {
+                FrameLayout pg = new FrameLayout(MainActivity.this);
+                pg.setLayoutParams(new RecyclerView.LayoutParams(-1, -1));
                 ZoomImageView z = new ZoomImageView(MainActivity.this);
-                z.setLayoutParams(new RecyclerView.LayoutParams(-1, -1));
                 z.setListener(toggleBars::run);
-                return z;
+                pg.addView(z, new FrameLayout.LayoutParams(-1, -1));
+                ImageView play = new ImageView(MainActivity.this);
+                play.setImageResource(R.drawable.ic_play);
+                play.setColorFilter(Color.WHITE);
+                play.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                play.setPadding(dp(20), dp(20), dp(16), dp(20));
+                play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), oval(0x88000000), null));
+                play.setElevation(dp(4));
+                pg.addView(play, new FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER));
+                return pg;
             }
 
-            void bind(View v, Vault.Img img) { loadFull((ZoomImageView) v, img); }
+            void bind(View v, Vault.Img img) {
+                FrameLayout pg = (FrameLayout) v;
+                loadFull((ZoomImageView) pg.getChildAt(0), img);
+                View play = pg.getChildAt(1);
+                play.setVisibility(img.video ? View.VISIBLE : View.GONE);
+                play.setOnClickListener(x -> {
+                    int pos = list.indexOf(img);
+                    showVideo(img, () -> showViewer(a, list, Math.max(0, pos)));
+                });
+            }
         };
         pager.setAdapter(pad);
         pager.setOffscreenPageLimit(1);
@@ -1474,6 +1551,7 @@ public class MainActivity extends Activity {
         bottom.addView(barAction(R.drawable.ic_rotate, "Drehen", v -> {
             if (rotating[0] || list.isEmpty()) return;
             Vault.Img img = list.get(pager.getCurrentItem());
+            if (img.video) { toast("Videos können nicht gedreht werden"); return; }
             ZoomImageView z = currentPage(pager);
             rotating[0] = true;
             img.rot = (img.rot + 90) % 360;
@@ -1553,7 +1631,9 @@ public class MainActivity extends Activity {
         View c = pager.getChildAt(0);
         if (!(c instanceof RecyclerView)) return null;
         RecyclerView.ViewHolder h = ((RecyclerView) c).findViewHolderForAdapterPosition(pager.getCurrentItem());
-        return h != null && h.itemView instanceof ZoomImageView ? (ZoomImageView) h.itemView : null;
+        if (h == null || !(h.itemView instanceof FrameLayout)) return null;
+        View z = ((FrameLayout) h.itemView).getChildAt(0);
+        return z instanceof ZoomImageView ? (ZoomImageView) z : null;
     }
 
     void loadFull(ZoomImageView z, Vault.Img img) {
@@ -1563,6 +1643,13 @@ public class MainActivity extends Activity {
         int rotAtStart = img.rot;
         exec.execute(() -> {
             try {
+                if (img.video) {
+                    if (t != null) return;
+                    byte[] td = vault.readThumb(img);
+                    Bitmap tb = BitmapFactory.decodeByteArray(td, 0, td.length);
+                    ui.post(() -> { if (!locked && img.id.equals(z.getTag()) && tb != null) z.setImageBitmap(tb); });
+                    return;
+                }
                 byte[] d = vault.readImage(img);
                 Bitmap bm = Vault.rotate(Vault.decodeSampled(d, 2560), rotAtStart);
                 ui.post(() -> {
@@ -1584,15 +1671,17 @@ public class MainActivity extends Activity {
         long id;
         Uri uri;
         String name, mime, bucket;
-        long taken;
+        long taken, dur;
         int orient;
+        boolean video;
     }
 
     void pickImages() {
         String[] perms = Build.VERSION.SDK_INT >= 34
-                ? new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"}
+                ? new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO",
+                "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"}
                 : Build.VERSION.SDK_INT >= 33
-                ? new String[]{"android.permission.READ_MEDIA_IMAGES"}
+                ? new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"}
                 : new String[]{"android.permission.READ_EXTERNAL_STORAGE"};
         boolean any = false;
         for (String p : perms) if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) any = true;
@@ -1623,7 +1712,7 @@ public class MainActivity extends Activity {
         ArrayList<G> shown = new ArrayList<>();
 
         TextView allBtn = textBtn("Alle", null);
-        LinearLayout bar = header(iconBtn(R.drawable.ic_back, "Zurück", v -> showAlbum(a, BACK)), "Fotos auswählen", allBtn);
+        LinearLayout bar = header(iconBtn(R.drawable.ic_back, "Zurück", v -> showAlbum(a, BACK)), "Fotos & Videos auswählen", allBtn);
         TextView title = (TextView) bar.getChildAt(1);
         page.addView(bar);
 
@@ -1656,7 +1745,7 @@ public class MainActivity extends Activity {
         add.setVisibility(View.GONE);
 
         Runnable upd = () -> {
-            title.setText(chosen.isEmpty() ? "Fotos auswählen" : chosen.size() + " ausgewählt");
+            title.setText(chosen.isEmpty() ? "Fotos & Videos auswählen" : chosen.size() + " ausgewählt");
             add.setText(chosen.isEmpty() ? "Hinzufügen" : chosen.size() + " hinzufügen");
             boolean show = !chosen.isEmpty();
             if (show && add.getVisibility() != View.VISIBLE) {
@@ -1697,8 +1786,14 @@ public class MainActivity extends Activity {
                     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
                     lp.setMargins(dp(5), dp(5), dp(5), dp(5));
                     cell.addView(check, lp);
+                    FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+                    bl.setMargins(dp(4), dp(4), dp(4), dp(4));
+                    cell.addView(durBadge(), bl);
                 }
                 G it = shown.get(p);
+                TextView badge = (TextView) cell.getChildAt(2);
+                badge.setVisibility(it.video ? View.VISIBLE : View.GONE);
+                if (it.video) badge.setText(fmtDur(it.dur));
                 boolean on = chosen.contains(it.id);
                 check.setVisibility(on ? View.VISIBLE : View.GONE);
                 float s = on ? 0.84f : 1f;
@@ -1744,28 +1839,38 @@ public class MainActivity extends Activity {
                     MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.DATE_TAKEN,
                     MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.ORIENTATION,
                     MediaStore.Images.Media.BUCKET_DISPLAY_NAME};
-            Uri base = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-            try (Cursor c = getContentResolver().query(base, proj, null, null,
-                    MediaStore.Images.Media.DATE_ADDED + " DESC")) {
-                if (c != null) {
-                    while (c.moveToNext()) {
-                        G it = new G();
-                        it.id = c.getLong(0);
-                        it.uri = ContentUris.withAppendedId(base, it.id);
-                        it.name = c.getString(1);
-                        it.mime = c.getString(2);
-                        long taken = c.isNull(3) ? 0 : c.getLong(3);
-                        long added = c.isNull(4) ? 0 : c.getLong(4) * 1000L;
-                        it.taken = taken > 0 ? taken : added;
-                        it.orient = c.isNull(5) ? 0 : c.getInt(5);
-                        it.bucket = c.isNull(6) ? "Sonstige" : c.getString(6);
-                        buckets.add(it.bucket);
-                        res.add(it);
+            String[] vproj = {MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME,
+                    MediaStore.Video.Media.MIME_TYPE, MediaStore.Video.Media.DATE_TAKEN,
+                    MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.DURATION,
+                    MediaStore.Video.Media.BUCKET_DISPLAY_NAME};
+            for (int pass = 0; pass < 2; pass++) {
+                boolean vid = pass == 1;
+                Uri base = vid ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                try (Cursor c = getContentResolver().query(base, vid ? vproj : proj, null, null,
+                        MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
+                    if (c != null) {
+                        while (c.moveToNext()) {
+                            G it = new G();
+                            it.video = vid;
+                            it.id = c.getLong(0);
+                            it.uri = ContentUris.withAppendedId(base, it.id);
+                            it.name = c.getString(1);
+                            it.mime = c.getString(2);
+                            long taken = c.isNull(3) ? 0 : c.getLong(3);
+                            long added = c.isNull(4) ? 0 : c.getLong(4) * 1000L;
+                            it.taken = taken > 0 ? taken : added;
+                            if (vid) it.dur = c.isNull(5) ? 0 : c.getLong(5);
+                            else it.orient = c.isNull(5) ? 0 : c.getInt(5);
+                            it.bucket = c.isNull(6) ? "Sonstige" : c.getString(6);
+                            buckets.add(it.bucket);
+                            res.add(it);
+                        }
                     }
+                } catch (Exception e) {
+                    // leer lassen
                 }
-            } catch (Exception e) {
-                // leer lassen
             }
+            res.sort((x, y) -> Long.compare(y.taken, x.taken));
             ui.post(() -> {
                 if (!"picker".equals(screen)) return;
                 all.addAll(res);
@@ -1828,7 +1933,7 @@ public class MainActivity extends Activity {
     /** Bilder verschlüsselt in den Tresor kopieren, danach aus der Galerie löschen. */
     void importPicks(Vault.Album a, List<G> picks) {
         showAlbum(a, BACK);
-        Prog pd = progress("Bilder werden verschlüsselt", picks.size());
+        Prog pd = progress("Wird verschlüsselt", picks.size());
         long now = System.currentTimeMillis();
         importExec.execute(() -> {
             ArrayList<Vault.Img> done = new ArrayList<>();
@@ -1837,6 +1942,13 @@ public class MainActivity extends Activity {
             for (G p : picks) {
                 k++;
                 try {
+                    if (p.video) {
+                        done.add(importVideo(p, now));
+                        okUris.add(p.uri);
+                        final int kv = k;
+                        ui.post(() -> pd.set(kv));
+                        continue;
+                    }
                     byte[] data;
                     try (InputStream in = getContentResolver().openInputStream(p.uri)) {
                         if (in == null) throw new Exception("no stream");
@@ -1861,7 +1973,7 @@ public class MainActivity extends Activity {
                 pd.dismiss();
                 vault.addImages(a, done);
                 int fail = picks.size() - done.size();
-                toast(done.size() + (done.size() == 1 ? " Bild" : " Bilder") + " im Tresor"
+                toast(done.size() + (done.size() == 1 ? " Element" : " Elemente") + " im Tresor"
                         + (fail > 0 ? ", " + fail + " fehlgeschlagen" : ""));
                 if (!locked) {
                     if ("album".equals(screen) && curAlbum == a) showAlbum(a, NONE);
@@ -1886,6 +1998,223 @@ public class MainActivity extends Activity {
         } else {
             deleteFromGallery(uris);
         }
+    }
+
+    Vault.Img importVideo(G p, long now) throws Exception {
+        Bitmap t = null;
+        try { t = getContentResolver().loadThumbnail(p.uri, new Size(512, 512), null); } catch (Exception ignored) { }
+        int w = 0, h = 0;
+        long dur = p.dur;
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(this, p.uri);
+            w = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            h = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            int rot = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+            if (rot == 90 || rot == 270) { int x = w; w = h; h = x; }
+            if (dur <= 0) dur = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            if (t == null) t = r.getFrameAtTime(0);
+        } catch (Exception ignored) {
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
+        if (t == null) {
+            t = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
+            t.eraseColor(SURF2);
+        }
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        t.compress(Bitmap.CompressFormat.JPEG, 85, bo);
+        try (InputStream in = getContentResolver().openInputStream(p.uri)) {
+            if (in == null) throw new Exception("no stream");
+            return vault.storeVideo(in, bo.toByteArray(), p.name, p.mime, p.taken, dur, w, h, now);
+        }
+    }
+
+    static int parseInt(String s) {
+        try { return s == null ? 0 : Integer.parseInt(s.trim()); } catch (Exception e) { return 0; }
+    }
+
+    // ======================================================================
+    // Video-Player
+    // ======================================================================
+
+    MediaPlayer player;
+    Runnable screenCleanup, videoBack;
+
+    void showVideo(Vault.Img v, Runnable onBack) {
+        Vault.VideoSource src;
+        try {
+            src = vault.openVideo(v);
+        } catch (Exception e) {
+            toast("Video konnte nicht geöffnet werden");
+            return;
+        }
+        FrameLayout f = new FrameLayout(this);
+        f.setBackgroundColor(Color.BLACK);
+        TextureView tv = new TextureView(this);
+        f.addView(tv, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+
+        LinearLayout top = hbox();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x8C000000, 0x00000000}));
+        top.setPadding(dp(4), insT + dp(2), dp(12), dp(28));
+        top.addView(iconBtn(R.drawable.ic_back, "Zurück", x -> onBack.run()));
+        TextView title = text(v.name, 15, 0xE6FFFFFF);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        title.setPadding(dp(8), 0, 0, 0);
+        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        f.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        ImageView playBtn = new ImageView(this);
+        playBtn.setImageResource(R.drawable.ic_pause);
+        playBtn.setColorFilter(Color.WHITE);
+        playBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        playBtn.setPadding(dp(20), dp(20), dp(20), dp(20));
+        playBtn.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), oval(0x88000000), null));
+        f.addView(playBtn, new FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER));
+
+        LinearLayout bottom = hbox();
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0x8C000000, 0x00000000}));
+        bottom.setPadding(dp(16), dp(32), dp(16), insB + dp(14));
+        TextView cur = text("0:00", 13, Color.WHITE);
+        TextView total = text(fmtDur(v.dur), 13, Color.WHITE);
+        SeekBar seek = new SeekBar(this);
+        seek.setProgressTintList(ColorStateList.valueOf(ACC));
+        seek.setThumbTintList(ColorStateList.valueOf(ACC));
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x66FFFFFF));
+        seek.setMax((int) Math.max(1, v.dur));
+        bottom.addView(cur);
+        bottom.addView(seek, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        bottom.addView(total);
+        f.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        MediaPlayer mp = new MediaPlayer();
+        player = mp;
+        boolean[] prepared = {false}, dragging = {false}, controls = {true}, released = {false};
+        Surface[] surf = new Surface[1];
+
+        Runnable fit = () -> {
+            int w = v.vw, h = v.vh;
+            if ((w <= 0 || h <= 0) && prepared[0] && !released[0]) { w = mp.getVideoWidth(); h = mp.getVideoHeight(); }
+            int fw = f.getWidth(), fh = f.getHeight();
+            if (w <= 0 || h <= 0 || fw == 0 || fh == 0) return;
+            float sc = Math.min(fw / (float) w, fh / (float) h);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(w * sc), Math.round(h * sc), Gravity.CENTER);
+            tv.setLayoutParams(lp);
+        };
+        Runnable updPlay = () -> playBtn.setImageResource(prepared[0] && !released[0] && mp.isPlaying()
+                ? R.drawable.ic_pause : R.drawable.ic_play);
+        Runnable hide = () -> {
+            if (released[0] || !prepared[0] || !mp.isPlaying() || dragging[0]) return;
+            controls[0] = false;
+            for (View x : new View[]{top, bottom, playBtn})
+                x.animate().alpha(0f).setDuration(200).withEndAction(() -> { if (!controls[0]) x.setVisibility(View.INVISIBLE); }).start();
+            systemBars(false);
+        };
+        Runnable show = () -> {
+            controls[0] = true;
+            for (View x : new View[]{top, bottom, playBtn}) {
+                x.setVisibility(View.VISIBLE);
+                x.animate().alpha(1f).setDuration(160).start();
+            }
+            systemBars(true);
+            ui.removeCallbacks(hide);
+            ui.postDelayed(hide, 3000);
+        };
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (released[0]) return;
+            if (prepared[0] && !dragging[0]) {
+                int pos = mp.getCurrentPosition();
+                seek.setProgress(pos);
+                cur.setText(fmtDur(pos));
+            }
+            ui.postDelayed(tick[0], 250);
+        };
+
+        mp.setOnPreparedListener(x -> {
+            prepared[0] = true;
+            int d = x.getDuration();
+            if (d > 0) { seek.setMax(d); total.setText(fmtDur(d)); }
+            fit.run();
+            x.start();
+            updPlay.run();
+            ui.post(tick[0]);
+            ui.postDelayed(hide, 2500);
+        });
+        mp.setOnVideoSizeChangedListener((x, w, h) -> fit.run());
+        mp.setOnCompletionListener(x -> { updPlay.run(); show.run(); });
+        mp.setOnErrorListener((x, what, extra) -> {
+            toast("Video kann nicht abgespielt werden");
+            return true;
+        });
+        try {
+            mp.setDataSource(src);
+        } catch (Exception e) {
+            toast("Video kann nicht abgespielt werden");
+        }
+        tv.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
+                if (released[0]) return;
+                surf[0] = new Surface(st);
+                mp.setSurface(surf[0]);
+                if (!prepared[0]) {
+                    try { mp.prepareAsync(); } catch (Exception e) { toast("Video kann nicht abgespielt werden"); }
+                }
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) { }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture st) { return true; }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture st) { }
+        });
+        f.addOnLayoutChangeListener((x, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) f.post(fit); });
+
+        playBtn.setOnClickListener(x -> {
+            if (!prepared[0] || released[0]) return;
+            if (mp.isPlaying()) { mp.pause(); show.run(); ui.removeCallbacks(hide); }
+            else { mp.start(); show.run(); }
+            updPlay.run();
+        });
+        f.setOnClickListener(x -> { if (controls[0]) { ui.removeCallbacks(hide); hide.run(); } else show.run(); });
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int p, boolean user) {
+                if (user) cur.setText(fmtDur(p));
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+                dragging[0] = true;
+                ui.removeCallbacks(hide);
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+                dragging[0] = false;
+                if (prepared[0] && !released[0]) mp.seekTo(sb.getProgress());
+                ui.postDelayed(hide, 3000);
+            }
+        });
+
+        videoBack = onBack;
+        setScreen("video", f, FADE);
+        screenCleanup = () -> {
+            released[0] = true;
+            ui.removeCallbacks(tick[0]);
+            ui.removeCallbacks(hide);
+            try { mp.release(); } catch (Exception ignored) { }
+            if (surf[0] != null) surf[0].release();
+            try { src.close(); } catch (Exception ignored) { }
+            if (player == mp) player = null;
+        };
     }
 
     void deleteFromGallery(ArrayList<Uri> uris) {
