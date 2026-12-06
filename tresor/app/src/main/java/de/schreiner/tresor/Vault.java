@@ -293,6 +293,20 @@ public class Vault {
         save();
     }
 
+    /** Legt eine Kopie (neue Dateien) an. Noch in keinem Album. Läuft im Hintergrund. */
+    public Img duplicate(Img i) throws IOException {
+        Img c = new Img();
+        c.id = newId();
+        c.name = i.name;
+        c.mime = i.mime;
+        c.taken = i.taken;
+        c.rot = i.rot;
+        c.added = System.currentTimeMillis();
+        writeFile(imgFile(c), readFile(imgFile(i)));
+        writeFile(thumbFile(c), readFile(thumbFile(i)));
+        return c;
+    }
+
     public void moveImages(Album from, Album to, Collection<Img> imgs) {
         for (Img i : imgs) {
             from.images.remove(i);

@@ -32,6 +32,8 @@ import android.os.CancellationSignal;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.InputType;
@@ -111,6 +113,17 @@ public class MainActivity extends Activity {
     ArrayList<Uri> pendingGalleryDelete = new ArrayList<>();
     int insL, insT, insR, insB, imeB;
 
+    // Sperr-Timing
+    volatile boolean checking = false;
+    boolean resumed = false;
+    long leftAt = 0, openUntil = 0;
+    TextView tempPill;
+    static final long[] GRACE_MS = {0, 10000, 30000, 60000, 300000};
+    static final String[] GRACE_NAMES = {"Sofort", "Nach 10 Sekunden", "Nach 30 Sekunden", "Nach 1 Minute", "Nach 5 Minuten"};
+    static final int[] TEMP_MIN = {5, 10, 15, 30, 60};
+    static final String[] TEMP_NAMES = {"5 Minuten", "10 Minuten", "15 Minuten", "30 Minuten", "1 Stunde"};
+    static final String[] AFTER_IMPORT = {"Aus der Galerie löschen", "Jedes Mal fragen", "In der Galerie lassen"};
+
     // Album-Ansicht (für Auswahl ohne Neuaufbau)
     ArrayList<Vault.Img> curImgs;
     RecyclerView curRv;
@@ -160,6 +173,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         allowLeave = false;
         if (vault == null) return;
         if (locked && "lock".equals(screen) && !bioPrompted && bioOn()) {
@@ -170,14 +184,159 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        checkAway();
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
-        if (!allowLeave && vault != null && sp.contains("hash") && !"setup".equals(screen)) lockNow();
+        if (vault == null || !sp.contains("hash") || "setup".equals(screen)) return;
+        if (locked) {
+            // schon gesperrt: Biometrie beim Zurückkommen wieder anbieten (nicht während der Abfrage selbst)
+            if (!allowLeave) bioPrompted = false;
+            return;
+        }
+        if (allowLeave) return;
+        PowerManager pm = getSystemService(PowerManager.class);
+        boolean screenOff = pm != null && !pm.isInteractive();
+        if (screenOff && sp.getBoolean("lockScreenOff", true)) { lockNow(); return; }
+        if (!tempOpen() && graceMs() <= 0) { lockNow(); return; }
+        leftAt = SystemClock.elapsedRealtime();
+        scheduleBgCheck();
+    }
+
+    long graceMs() { return GRACE_MS[Math.min(sp.getInt("grace", 0), GRACE_MS.length - 1)]; }
+
+    int tempMinutes() { return TEMP_MIN[Math.min(sp.getInt("tempDur", 2), TEMP_MIN.length - 1)]; }
+
+    boolean tempOpen() { return openUntil > SystemClock.elapsedRealtime(); }
+
+    /** true, wenn die Abwesenheit so lang war, dass gesperrt werden muss. */
+    boolean awayTooLong() {
+        if (leftAt == 0 || tempOpen()) return false;
+        long start = Math.max(leftAt, openUntil);
+        return SystemClock.elapsedRealtime() - start >= graceMs();
+    }
+
+    void checkAway() {
+        if (locked || leftAt == 0) { leftAt = 0; return; }
+        ui.removeCallbacks(bgCheck);
+        if (awayTooLong()) lockNow();
+        leftAt = 0;
+    }
+
+    final Runnable bgCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (locked || leftAt == 0) return;
+            if (awayTooLong()) lockNow();
+            else scheduleBgCheck();
+        }
+    };
+
+    void scheduleBgCheck() {
+        ui.removeCallbacks(bgCheck);
+        long now = SystemClock.elapsedRealtime();
+        long due = Math.max(leftAt, openUntil) + graceMs();
+        ui.postDelayed(bgCheck, Math.max(1000, due - now + 200));
+    }
+
+    // ---------- Temporär offen ----------
+
+    final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            if (!tempOpen()) {
+                if (openUntil != 0) {
+                    openUntil = 0;
+                    if (!locked && resumed) toast("Offen-Modus abgelaufen – Tresor sperrt wieder beim Verlassen");
+                }
+                updatePill();
+                return;
+            }
+            updatePill();
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    void startTempOpen() {
+        openUntil = SystemClock.elapsedRealtime() + tempMinutes() * 60000L;
+        toast("Tresor bleibt " + TEMP_NAMES[Math.min(sp.getInt("tempDur", 2), TEMP_NAMES.length - 1)] + " offen");
+        ui.removeCallbacks(tick);
+        ui.post(tick);
+        if ("albums".equals(screen)) showAlbums(NONE);
+    }
+
+    void endTempOpen() {
+        openUntil = 0;
+        ui.removeCallbacks(tick);
+        updatePill();
+        if ("albums".equals(screen)) showAlbums(NONE);
+    }
+
+    void updatePill() {
+        boolean show = tempOpen() && !locked && !"viewer".equals(screen) && !"lock".equals(screen)
+                && !screen.startsWith("setup");
+        if (!show) {
+            if (tempPill != null && tempPill.getParent() != null) ((ViewGroup) tempPill.getParent()).removeView(tempPill);
+            return;
+        }
+        if (tempPill == null) {
+            tempPill = text("", 14, ACC);
+            tempPill.setTypeface(medium());
+            tempPill.setGravity(Gravity.CENTER_VERTICAL);
+            Drawable ic = getDrawable(R.drawable.ic_lock_open);
+            if (ic != null) {
+                ic = ic.mutate();
+                ic.setTint(ACC);
+                ic.setBounds(0, 0, dp(18), dp(18));
+                tempPill.setCompoundDrawables(ic, null, null, null);
+                tempPill.setCompoundDrawablePadding(dp(8));
+            }
+            tempPill.setPadding(dp(14), 0, dp(16), 0);
+            tempPill.setBackground(new RippleDrawable(ColorStateList.valueOf(0x338AB4F8), rounded(SURF2, 18), null));
+            tempPill.setElevation(dp(6));
+            tempPill.setOnClickListener(v -> lockSheet());
+        }
+        long left = Math.max(0, openUntil - SystemClock.elapsedRealtime()) / 1000;
+        tempPill.setText(String.format(java.util.Locale.GERMANY, "Offen · %d:%02d", left / 60, left % 60));
+        if (tempPill.getParent() == null) {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, dp(40), Gravity.BOTTOM | Gravity.START);
+            lp.setMargins(dp(20), dp(20), dp(20), dp(28));
+            root.addView(tempPill, lp);
+        }
+    }
+
+    void lockSheet() {
+        ArrayList<SItem> items = new ArrayList<>();
+        items.add(new SItem(R.drawable.ic_lock, "Jetzt sperren", this::lockNow));
+        String dur = TEMP_NAMES[Math.min(sp.getInt("tempDur", 2), TEMP_NAMES.length - 1)];
+        if (tempOpen()) {
+            items.add(new SItem(R.drawable.ic_timer, "Neu starten (" + dur + ")", this::startTempOpen));
+            items.add(new SItem(R.drawable.ic_close, "Offen lassen beenden", this::endTempOpen));
+        } else {
+            items.add(new SItem(R.drawable.ic_lock_open, dur + " offen lassen", this::startTempOpen));
+        }
+        sheet(tempOpen() ? "Offen-Modus aktiv – sperrt sich danach automatisch wieder"
+                : "Offen lassen: Beim Verlassen der App wird nicht gesperrt, bis die Zeit abgelaufen ist", items);
     }
 
     void lockNow() {
         locked = true;
         bioPrompted = false;
+        leftAt = 0;
+        openUntil = 0;
+        checking = false;
+        ui.removeCallbacks(bgCheck);
+        ui.removeCallbacks(tick);
         arrange = false;
         sel.clear();
         cache.evictAll();
@@ -194,7 +353,7 @@ public class MainActivity extends Activity {
         if (!pendingGalleryDelete.isEmpty()) {
             ArrayList<Uri> l = pendingGalleryDelete;
             pendingGalleryDelete = new ArrayList<>();
-            deleteFromGallery(l);
+            afterImportGallery(l);
         }
     }
 
@@ -233,6 +392,7 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         root.addView(v, new FrameLayout.LayoutParams(-1, -1));
         applyPadding();
+        updatePill();
         if (dir == NONE) return;
         v.setAlpha(0f);
         if (dir == FWD || dir == BACK) v.setTranslationX(dp(32) * dir);
@@ -319,10 +479,17 @@ public class MainActivity extends Activity {
                     .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
                     .setNegativeButton(typeName(lockType()) + " verwenden", getMainExecutor(), (d, w) -> { })
                     .build();
+            allowLeave = true;
             bp.authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                 @Override
                 public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                    allowLeave = false;
                     if (locked) unlock();
+                }
+
+                @Override
+                public void onAuthenticationError(int code, CharSequence msg) {
+                    allowLeave = false;
                 }
             });
         } catch (Exception e) {
@@ -363,6 +530,7 @@ public class MainActivity extends Activity {
 
         View[] inputHolder = new View[1];
         Consumer<String> check = s -> {
+            if (checking) return;
             long until = sp.getLong("lockUntil", 0);
             long now = System.currentTimeMillis();
             if (now < until) {
@@ -371,24 +539,15 @@ public class MainActivity extends Activity {
                 shake(inputHolder[0]);
                 return;
             }
-            if (checkSecret(s)) {
-                if ("pin".equals(lockType())) sp.edit().putInt("plen", s.length()).apply();
-                unlock();
-            } else {
-                int fails = sp.getInt("fails", 0) + 1;
-                SharedPreferences.Editor ed = sp.edit().putInt("fails", fails);
-                if (fails >= 5) {
-                    long wait = 30000L * (fails - 4);
-                    ed.putLong("lockUntil", now + wait);
-                    msg.setText("Falsch – gesperrt für " + wait / 1000 + " s");
-                } else {
-                    msg.setText("Falsch, bitte erneut versuchen");
-                }
-                ed.apply();
-                msg.setTextColor(RED);
-                shake(inputHolder[0]);
-                inputHolder[0].performHapticFeedback(HapticFeedbackConstants.REJECT);
-            }
+            checking = true;
+            exec.execute(() -> {
+                boolean ok = checkSecret(s);
+                ui.post(() -> {
+                    checking = false;
+                    if (!locked || !"lock".equals(screen)) return;
+                    lockResult(ok, s, msg, inputHolder[0]);
+                });
+            });
         };
         String type = lockType();
         View input;
@@ -409,6 +568,28 @@ public class MainActivity extends Activity {
         View spacer2 = new View(this);
         l.addView(spacer2, new LinearLayout.LayoutParams(1, 0, 1f));
         setScreen("lock", scroll(l), NONE);
+    }
+
+    void lockResult(boolean ok, String s, TextView msg, View input) {
+        if (ok) {
+            if ("pin".equals(lockType())) sp.edit().putInt("plen", s.length()).apply();
+            unlock();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        int fails = sp.getInt("fails", 0) + 1;
+        SharedPreferences.Editor ed = sp.edit().putInt("fails", fails);
+        if (fails >= 5) {
+            long wait = 30000L * (fails - 4);
+            ed.putLong("lockUntil", now + wait);
+            msg.setText("Falsch – gesperrt für " + wait / 1000 + " s");
+        } else {
+            msg.setText("Falsch, bitte erneut versuchen");
+        }
+        ed.apply();
+        msg.setTextColor(RED);
+        shake(input);
+        if (input != null) input.performHapticFeedback(HapticFeedbackConstants.REJECT);
     }
 
     /** Passwort- oder Muster-Eingabe. */
@@ -467,6 +648,7 @@ public class MainActivity extends Activity {
         box.addView(dots, dlp);
 
         Runnable submit = () -> {
+            if (checking) return;
             String s = sb.toString();
             sb.setLength(0);
             upd.run();
@@ -499,10 +681,12 @@ public class MainActivity extends Activity {
                     t.setGravity(Gravity.CENTER);
                     t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), oval(SURF), null));
                     t.setOnClickListener(v -> {
+                        if (checking) return;
+                        if (autoLen > 0 && sb.length() >= autoLen) return;
                         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                         if (sb.length() < 16) sb.append(k);
                         upd.run();
-                        if (autoLen > 0 && sb.length() == autoLen) v.postDelayed(submit, 90);
+                        if (autoLen > 0 && sb.length() == autoLen) v.postDelayed(submit, 60);
                     });
                     key = t;
                 }
@@ -633,7 +817,7 @@ public class MainActivity extends Activity {
             head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
             head.addView(iconBtn(R.drawable.ic_sort, "Sortieren", v -> albumSortSheet(list)));
             head.addView(iconBtn(R.drawable.ic_settings, "Einstellungen", v -> showSettings(FWD)));
-            head.addView(iconBtn(R.drawable.ic_lock, "Sperren", v -> lockNow()));
+            head.addView(iconBtn(tempOpen() ? R.drawable.ic_lock_open : R.drawable.ic_lock, "Sperren", v -> lockSheet()));
         }
         page.addView(head);
         TextView subl = text(arrange ? "Album gedrückt halten und an die neue Stelle ziehen"
@@ -1069,7 +1253,10 @@ public class MainActivity extends Activity {
             sel.clear();
             refreshAlbumState();
         }));
-        items.add(new SItem(R.drawable.ic_restore, "Zurück in die Galerie", () -> restoreImages(a, s, () -> { sel.clear(); showAlbum(a, NONE); })));
+        Runnable done = () -> { sel.clear(); showAlbum(a, NONE); };
+        items.add(new SItem(R.drawable.ic_copy, "In anderes Album kopieren", () -> copyImages(a, s, done)));
+        items.add(new SItem(R.drawable.ic_copy, "In die Galerie kopieren (bleibt im Tresor)", () -> restoreImages(a, s, false, done)));
+        items.add(new SItem(R.drawable.ic_restore, "In die Galerie verschieben (aus Tresor entfernen)", () -> restoreImages(a, s, true, done)));
         SItem del = new SItem(R.drawable.ic_delete, "Löschen", () -> deleteImages(a, s, () -> { sel.clear(); showAlbum(a, NONE); }));
         del.color = RED;
         items.add(del);
@@ -1091,16 +1278,42 @@ public class MainActivity extends Activity {
                 });
     }
 
-    void moveImages(Vault.Album from, List<Vault.Img> imgs, Runnable after) {
+    void moveImages(Vault.Album from, List<Vault.Img> imgs, Runnable after) { albumTarget(from, imgs, false, after); }
+
+    void copyImages(Vault.Album from, List<Vault.Img> imgs, Runnable after) { albumTarget(from, imgs, true, after); }
+
+    void albumTarget(Vault.Album from, List<Vault.Img> imgs, boolean copy, Runnable after) {
         if (imgs.isEmpty()) return;
+        Consumer<Vault.Album> go = to -> {
+            if (!copy) {
+                vault.moveImages(from, to, imgs);
+                toast("Verschoben nach „" + to.name + "“");
+                after.run();
+                return;
+            }
+            Prog pd = imgs.size() > 3 ? progress("Kopieren", imgs.size()) : null;
+            ArrayList<Vault.Img> src = new ArrayList<>(imgs);
+            importExec.execute(() -> {
+                ArrayList<Vault.Img> out = new ArrayList<>();
+                int k = 0;
+                for (Vault.Img i : src) {
+                    k++;
+                    try { out.add(vault.duplicate(i)); } catch (Exception ignored) { }
+                    final int kk = k;
+                    if (pd != null) ui.post(() -> pd.set(kk));
+                }
+                ui.post(() -> {
+                    if (pd != null) pd.dismiss();
+                    vault.addImages(to, out);
+                    toast(out.size() + (out.size() == 1 ? " Bild" : " Bilder") + " kopiert nach „" + to.name + "“");
+                    if (!locked) after.run();
+                });
+            });
+        };
         ArrayList<SItem> items = new ArrayList<>();
         for (Vault.Album x : vault.sortedAlbums(albumSort())) {
             if (x == from) continue;
-            items.add(new SItem(R.drawable.ic_photos, x.name, () -> {
-                vault.moveImages(from, x, imgs);
-                toast("Verschoben nach „" + x.name + "“");
-                after.run();
-            }));
+            items.add(new SItem(R.drawable.ic_photos, x.name, () -> go.accept(x)));
         }
         items.add(new SItem(R.drawable.ic_add, "Neues Album …", () -> {
             EditText et = field("Albumname");
@@ -1113,23 +1326,22 @@ public class MainActivity extends Activity {
                     .setView(f)
                     .setPositiveButton("Erstellen", (d2, w2) -> {
                         String n = et.getText().toString().trim();
-                        Vault.Album na = vault.createAlbum(n.isEmpty() ? "Album" : n);
-                        vault.moveImages(from, na, imgs);
-                        toast("Verschoben nach „" + na.name + "“");
-                        after.run();
+                        go.accept(vault.createAlbum(n.isEmpty() ? "Album" : n));
                     })
                     .setNegativeButton("Abbrechen", null));
             et.requestFocus();
         }));
-        sheet("Verschieben nach", items);
+        sheet(copy ? "Kopieren nach" : "Verschieben nach", items);
     }
 
     /** Bilder wieder in die normale Galerie (Bilder/Tresor) legen und aus dem Tresor entfernen. */
-    void restoreImages(Vault.Album a, List<Vault.Img> imgs, Runnable after) {
+    void restoreImages(Vault.Album a, List<Vault.Img> imgs, boolean remove, Runnable after) {
         if (imgs.isEmpty()) return;
-        confirm("Zurück in die Galerie?", (imgs.size() == 1 ? "Das Bild wird" : imgs.size() + " Bilder werden")
-                + " im Ordner Bilder/Tresor gespeichert und aus dem Tresor entfernt.", "Wiederherstellen", () -> {
-            Prog pd = progress("Wiederherstellen", imgs.size());
+        confirm(remove ? "In die Galerie verschieben?" : "In die Galerie kopieren?",
+                (imgs.size() == 1 ? "Das Bild wird" : imgs.size() + " Bilder werden")
+                + " im Ordner Bilder/Tresor gespeichert" + (remove ? " und aus dem Tresor entfernt." : ". Im Tresor bleibt es erhalten."),
+                remove ? "Verschieben" : "Kopieren", () -> {
+            Prog pd = progress(remove ? "In Galerie verschieben" : "In Galerie kopieren", imgs.size());
             importExec.execute(() -> {
                 ArrayList<Vault.Img> ok = new ArrayList<>();
                 ContentResolver cr = getContentResolver();
@@ -1163,8 +1375,8 @@ public class MainActivity extends Activity {
                 }
                 ui.post(() -> {
                     pd.dismiss();
-                    vault.removeImages(a, ok);
-                    toast(ok.size() + " in der Galerie wiederhergestellt"
+                    if (remove) vault.removeImages(a, ok);
+                    toast(ok.size() + (remove ? " in die Galerie verschoben" : " in die Galerie kopiert")
                             + (ok.size() < imgs.size() ? " (" + (imgs.size() - ok.size()) + " Fehler)" : ""));
                     if (!locked) after.run();
                 });
@@ -1290,7 +1502,9 @@ public class MainActivity extends Activity {
             one.add(img);
             ArrayList<SItem> items = new ArrayList<>();
             items.add(new SItem(R.drawable.ic_move, "In anderes Album verschieben", () -> moveImages(a, one, afterRemove)));
-            items.add(new SItem(R.drawable.ic_restore, "Zurück in die Galerie", () -> restoreImages(a, one, afterRemove)));
+            items.add(new SItem(R.drawable.ic_copy, "In anderes Album kopieren", () -> copyImages(a, one, () -> { })));
+            items.add(new SItem(R.drawable.ic_copy, "In die Galerie kopieren (bleibt im Tresor)", () -> restoreImages(a, one, false, () -> { })));
+            items.add(new SItem(R.drawable.ic_restore, "In die Galerie verschieben (aus Tresor entfernen)", () -> restoreImages(a, one, true, afterRemove)));
             SItem del = new SItem(R.drawable.ic_delete, "Löschen", () -> deleteImages(a, one, afterRemove));
             del.color = RED;
             items.add(del);
@@ -1651,12 +1865,27 @@ public class MainActivity extends Activity {
                         + (fail > 0 ? ", " + fail + " fehlgeschlagen" : ""));
                 if (!locked) {
                     if ("album".equals(screen) && curAlbum == a) showAlbum(a, NONE);
-                    if (!okUris.isEmpty()) deleteFromGallery(okUris);
+                    if (!okUris.isEmpty()) afterImportGallery(okUris);
                 } else {
                     pendingGalleryDelete.addAll(okUris);
                 }
             });
         });
+    }
+
+    void afterImportGallery(ArrayList<Uri> uris) {
+        int m = sp.getInt("afterImport", 0);
+        if (m == 2 || uris.isEmpty()) return;
+        if (m == 1) {
+            dlg(new AlertDialog.Builder(this, R.style.Dlg)
+                    .setTitle("Aus der Galerie löschen?")
+                    .setMessage((uris.size() == 1 ? "Das Bild ist" : uris.size() + " Bilder sind")
+                            + " jetzt im Tresor. Soll" + (uris.size() == 1 ? " es" : "en sie") + " aus der Galerie gelöscht werden?")
+                    .setPositiveButton("Löschen", (d, w) -> deleteFromGallery(uris))
+                    .setNegativeButton("In Galerie lassen", null));
+        } else {
+            deleteFromGallery(uris);
+        }
     }
 
     void deleteFromGallery(ArrayList<Uri> uris) {
@@ -1768,22 +1997,36 @@ public class MainActivity extends Activity {
         LinearLayout c3 = card();
         l.addView(c3);
         c3.addView(row(R.drawable.ic_lock, "Sperrmethode", typeName(lockType()), null, v -> showSetup(true)));
-        Switch bio = new Switch(this);
-        bio.setChecked(sp.getBoolean("bio", false));
+        Switch bio = makeSwitch(sp.getBoolean("bio", false));
         bio.setEnabled(bioAvailable());
-        bio.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACC, 0xFFB0B4BC}));
-        bio.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x888AB4F8, 0xFF3A3E48}));
         bio.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean("bio", on).apply());
         View bioRow = row(R.drawable.ic_fingerprint, "Biometrie",
                 bioAvailable() ? "Fingerabdruck / Gesicht" : "Nicht eingerichtet (Android-Einstellungen)", bio,
                 v -> { if (bio.isEnabled()) bio.toggle(); });
         c3.addView(bioRow);
-        c3.addView(row(R.drawable.ic_shield, "Automatisch sperren", "Sofort beim Verlassen · App-Vorschau verborgen", null, null));
+        int gi = Math.min(sp.getInt("grace", 0), GRACE_NAMES.length - 1);
+        c3.addView(row(R.drawable.ic_shield, "Sperren beim Verlassen", GRACE_NAMES[gi], null,
+                v -> pickSetting("Sperren beim Verlassen", GRACE_NAMES, "grace", 0)));
+        int ti = Math.min(sp.getInt("tempDur", 2), TEMP_NAMES.length - 1);
+        c3.addView(row(R.drawable.ic_lock_open, "„Offen lassen“-Dauer", TEMP_NAMES[ti]
+                        + (tempOpen() ? " · gerade aktiv" : " · über das Schloss oben starten"), null,
+                v -> pickSetting("„Offen lassen“-Dauer", TEMP_NAMES, "tempDur", 2)));
+        Switch so = makeSwitch(sp.getBoolean("lockScreenOff", true));
+        so.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean("lockScreenOff", on).apply());
+        c3.addView(row(R.drawable.ic_lock, "Bei Bildschirm aus sperren", "Auch im Offen-Modus sofort sperren", so,
+                v -> so.toggle()));
+        TextView lockHint = text("Die App-Vorschau im App-Wechsler ist immer verborgen. Im Offen-Modus bleibt der Tresor "
+                + "beim Verlassen offen, bis die Zeit abgelaufen ist – danach sperrt er sich automatisch.", 13, SUB);
+        lockHint.setPadding(dp(8), dp(8), dp(8), 0);
+        l.addView(lockHint);
 
         // Galerie
         section(l, "Galerie");
         LinearLayout c4 = card();
         l.addView(c4);
+        int ai = Math.min(sp.getInt("afterImport", 0), AFTER_IMPORT.length - 1);
+        c4.addView(row(R.drawable.ic_photos, "Nach dem Hinzufügen", AFTER_IMPORT[ai], null,
+                v -> pickSetting("Nach dem Hinzufügen in den Tresor", AFTER_IMPORT, "afterImport", 0)));
         boolean canManage = Build.VERSION.SDK_INT >= 31 && MediaStore.canManageMedia(this);
         c4.addView(row(R.drawable.ic_delete, "Ohne Nachfrage löschen",
                 canManage ? "Aktiv – hinzugefügte Bilder werden direkt aus der Galerie gelöscht"
@@ -1816,6 +2059,26 @@ public class MainActivity extends Activity {
         sv.addView(l);
         page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
         setScreen("settings", page, dir);
+    }
+
+    Switch makeSwitch(boolean on) {
+        Switch sw = new Switch(this);
+        sw.setChecked(on);
+        sw.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACC, 0xFFB0B4BC}));
+        sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x888AB4F8, 0xFF3A3E48}));
+        return sw;
+    }
+
+    void pickSetting(String title, String[] names, String key, int def) {
+        int cur = Math.min(sp.getInt(key, def), names.length - 1);
+        ArrayList<SItem> s = new ArrayList<>();
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            SItem it = new SItem(0, names[i], () -> { sp.edit().putInt(key, k).apply(); showSettings(NONE); });
+            it.checked = cur == i;
+            s.add(it);
+        }
+        sheet(title, s);
     }
 
     void section(LinearLayout l, String title) {
