@@ -6,6 +6,7 @@ import '../services/audio_player_service.dart';
 import '../services/cover_service.dart';
 import '../services/music_scanner.dart';
 import '../services/permissions.dart';
+import '../services/settings_service.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -24,6 +25,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   List<Map<String, dynamic>> _playlists = [];
   bool _loading = true;
   bool _busy = false;
+  bool _reorder = false;
 
   @override
   void initState() {
@@ -250,11 +252,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     onPressed: () => Navigator.of(context)
                         .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
                   ),
-                  IconButton(
-                    tooltip: 'Playlist erstellen',
-                    icon: const Icon(Icons.add, size: 30),
-                    onPressed: _busy ? null : _createPlaylist,
-                  ),
+                  if (_reorder)
+                    TextButton(onPressed: () => setState(() => _reorder = false), child: const Text('Fertig'))
+                  else ...[
+                    IconButton(
+                      tooltip: 'Playlists sortieren',
+                      icon: const Icon(Icons.sort, size: 26),
+                      onPressed: _showSort,
+                    ),
+                    IconButton(
+                      tooltip: 'Playlist erstellen',
+                      icon: const Icon(Icons.add, size: 30),
+                      onPressed: _busy ? null : _createPlaylist,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -272,17 +283,116 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ? _buildEmpty()
                       : ValueListenableBuilder<int>(
                           valueListenable: AudioPlayerService.instance.changes,
-                          builder: (context, _, __) => ListView.builder(
-                            padding: const EdgeInsets.only(top: 4, bottom: 16),
-                            itemCount: _playlists.length,
-                            itemBuilder: (context, i) => _buildRow(_playlists[i]),
-                          ),
+                          builder: (context, _, __) => _reorder
+                              ? ReorderableListView.builder(
+                                  padding: const EdgeInsets.only(top: 4, bottom: 16),
+                                  buildDefaultDragHandles: false,
+                                  itemCount: _playlists.length,
+                                  onReorder: _onReorder,
+                                  itemBuilder: (context, i) {
+                                    final pl = _playlists[i];
+                                    return Material(
+                                      key: ValueKey('pl_${pl['id']}'),
+                                      color: AppColors.background,
+                                      child: ListTile(
+                                        leading: CoverArt(
+                                            path: pl['cover_path'] as String?, size: 48, icon: Icons.queue_music),
+                                        title: Text(pl['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                        subtitle: Text('${pl['track_count'] ?? 0} Songs',
+                                            style: const TextStyle(color: AppColors.textSecondary)),
+                                        trailing: ReorderableDragStartListener(
+                                          index: i,
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(8),
+                                            child: Icon(Icons.drag_handle, color: AppColors.textSecondary),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                )
+                              : ListView.builder(
+                                  padding: const EdgeInsets.only(top: 4, bottom: 16),
+                                  itemCount: _playlists.length,
+                                  itemBuilder: (context, i) => _buildRow(_playlists[i]),
+                                ),
                         ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  // ---------- Playlists sortieren / verschieben ----------
+
+  static const _sortLabels = ['Eigene Reihenfolge', 'Zuletzt erstellt', 'Name (A–Z)', 'Meiste Songs'];
+
+  void _showSort() {
+    final st = AppSettings.instance;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text('Playlists sortieren', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              ),
+              for (var m = 0; m < _sortLabels.length; m++)
+                ListTile(
+                  leading: Icon(st.playlistSortMode.value == m ? Icons.radio_button_checked : Icons.radio_button_off,
+                      color: st.playlistSortMode.value == m ? AppColors.accentLight : AppColors.textSecondary),
+                  title: Text(_sortLabels[m]),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _setSort(m);
+                  },
+                ),
+              const Divider(height: 1),
+              SheetItem(
+                icon: Icons.swap_vert,
+                label: 'Reihenfolge selbst festlegen (verschieben)',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _startReorder();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _setSort(int m) {
+    final st = AppSettings.instance;
+    st.setInt(st.playlistSortMode, m);
+    MusicScanner.libraryChanged.value++;
+  }
+
+  /// Verschieben: aktuelle Anzeige wird zur eigenen Reihenfolge.
+  Future<void> _startReorder() async {
+    final st = AppSettings.instance;
+    if (st.playlistSortMode.value != 0) {
+      await DatabaseHelper.instance.updatePlaylistsOrder(_playlists.map((p) => p['id'] as int).toList());
+      _setSort(0);
+    }
+    setState(() => _reorder = true);
+  }
+
+  Future<void> _onReorder(int oldIndex, int newIndex) async {
+    if (oldIndex < newIndex) newIndex -= 1;
+    final list = List<Map<String, dynamic>>.of(_playlists);
+    final m = list.removeAt(oldIndex);
+    list.insert(newIndex, m);
+    setState(() => _playlists = list);
+    await DatabaseHelper.instance.updatePlaylistsOrder(list.map((p) => p['id'] as int).toList());
+    MusicScanner.libraryChanged.value++;
   }
 
   /// Läuft gerade ein Hörbuch: Musik genau an der gemerkten Stelle fortsetzen.

@@ -41,6 +41,9 @@ class AppSettings {
   /// PC: Lautstärke-Regler in der Player-Leiste (0–100)
   final desktopVolumePct = ValueNotifier<int>(80);
 
+  /// Bibliothek: 0 = eigene Reihenfolge, 1 = zuletzt erstellt, 2 = Name A–Z, 3 = meiste Songs
+  final playlistSortMode = ValueNotifier<int>(0);
+
   // PC-Ansicht
   final pcSidebarWidth = ValueNotifier<int>(300);
   final pcSidebarCollapsed = ValueNotifier<bool>(false);
@@ -146,6 +149,7 @@ class AppSettings {
     'preview_seconds': previewSeconds,
     'desktop_volume_pct': desktopVolumePct,
     'pc_sidebar_width': pcSidebarWidth,
+    'playlist_sort_mode': playlistSortMode,
     'pc_big_mode': pcBigMode,
     'pc_wave_height': pcWaveHeight,
     'pc_wave_pos': pcWavePos,

@@ -598,14 +598,32 @@ class _SidebarState extends State<_Sidebar> {
                 ),
                 Expanded(
                   child: Scrollbar(
-                    child: ListView.builder(
+                    child: ReorderableListView.builder(
                       padding: const EdgeInsets.only(bottom: 8),
+                      buildDefaultDragHandles: false,
                       itemCount: _playlists.length,
+                      onReorder: (oldIndex, newIndex) async {
+                        if (oldIndex < newIndex) newIndex -= 1;
+                        final list = List<Map<String, dynamic>>.of(_playlists);
+                        final m = list.removeAt(oldIndex);
+                        list.insert(newIndex, m);
+                        setState(() => _playlists = list);
+                        await DatabaseHelper.instance.updatePlaylistsOrder(list.map((e) => e['id'] as int).toList());
+                        final st = AppSettings.instance;
+                        if (st.playlistSortMode.value != 0) st.setInt(st.playlistSortMode, 0);
+                        MusicScanner.libraryChanged.value++;
+                      },
                       itemBuilder: (context, i) {
                         final p = _playlists[i];
                         final isPlaying = p['id'] == playing;
                         final cover = CoverArt(path: p['cover_path'] as String?, size: collapsed ? 48 : 44);
-                        return GestureDetector(
+                        // gedrückt halten + ziehen = verschieben
+                        return ReorderableDelayedDragStartListener(
+                          key: ValueKey('sb_${p['id']}'),
+                          index: i,
+                          child: Material(
+                          color: AppColors.surface,
+                          child: GestureDetector(
                           onSecondaryTapUp: (d) => _menu(p, d.globalPosition),
                           child: collapsed
                               ? Tooltip(
@@ -646,6 +664,8 @@ class _SidebarState extends State<_Sidebar> {
                                       : null,
                                   onTap: () => widget.onPlaylist(p),
                                 ),
+                          ),
+                          ),
                         );
                       },
                     ),

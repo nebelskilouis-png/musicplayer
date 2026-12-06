@@ -41,6 +41,8 @@ class AppAudioHandler extends BaseAudioHandler with SeekHandler {
     s.player.durationStream.listen((_) => _updateItem());
     s.changes.addListener(_updateItem);
     s.mode.addListener(_updateItem);
+    s.shuffle.addListener(_updateState);
+    s.loopMode.addListener(_updateState);
     a.changes.addListener(_updateItem);
     CoverService.instance.version.addListener(_updateItem);
     st.headsetFeature.addListener(_applyHeadsetMode);
@@ -92,7 +94,26 @@ class AppAudioHandler extends BaseAudioHandler with SeekHandler {
     playbackState.add(playbackState.value.copyWith(
       controls: book
           ? [MediaControl.rewind, playing ? MediaControl.pause : MediaControl.play, MediaControl.fastForward]
-          : [MediaControl.skipToPrevious, playing ? MediaControl.pause : MediaControl.play, MediaControl.skipToNext],
+          : [
+              MediaControl.skipToPrevious,
+              playing ? MediaControl.pause : MediaControl.play,
+              MediaControl.skipToNext,
+              // Zusatz-Knöpfe (Sperrbildschirm / Benachrichtigung)
+              MediaControl.custom(
+                androidIcon: s.shuffle.value ? 'drawable/ic_kobalt_shuffle_on' : 'drawable/ic_kobalt_shuffle',
+                label: s.shuffle.value ? 'Zufall aus' : 'Zufall an',
+                name: 'shuffle',
+              ),
+              MediaControl.custom(
+                androidIcon: switch (s.loopMode.value) {
+                  LoopMode.one => 'drawable/ic_kobalt_repeat_one',
+                  LoopMode.all => 'drawable/ic_kobalt_repeat_on',
+                  _ => 'drawable/ic_kobalt_repeat',
+                },
+                label: 'Wiederholen',
+                name: 'repeat',
+              ),
+            ],
       systemActions: const {MediaAction.seek, MediaAction.seekForward, MediaAction.seekBackward},
       androidCompactActionIndices: const [0, 1, 2],
       processingState: const {
@@ -123,6 +144,18 @@ class AppAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> pause() => s.player.pause();
+
+  @override
+  Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
+    switch (name) {
+      case 'shuffle':
+        s.toggleShuffle();
+      case 'repeat':
+        s.cycleLoopMode();
+    }
+    _updateState();
+    return null;
+  }
 
   @override
   Future<void> stop() => s.player.pause();

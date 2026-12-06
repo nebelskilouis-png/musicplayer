@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import '../services/settings_service.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -33,6 +34,11 @@ class DatabaseHelper {
       onOpen: (db) async {
         await db.execute('CREATE TABLE IF NOT EXISTS playlist_excluded ('
             'playlist_id INTEGER NOT NULL, file_path TEXT NOT NULL, PRIMARY KEY (playlist_id, file_path))');
+        // Eigene Reihenfolge der Playlists (Spalte nachrüsten, bestehende Daten bleiben)
+        final cols = await db.rawQuery('PRAGMA table_info(playlists)');
+        if (!cols.any((c) => c['name'] == 'sort_index')) {
+          await db.execute('ALTER TABLE playlists ADD COLUMN sort_index INTEGER');
+        }
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 3) {
@@ -235,8 +241,26 @@ class DatabaseHelper {
       FROM playlists p
       LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
       GROUP BY p.id
-      ORDER BY p.created_at DESC
+      ORDER BY $_playlistOrder
     ''');
+  }
+
+  String get _playlistOrder => switch (AppSettings.instance.playlistSortMode.value) {
+        1 => 'p.created_at DESC',
+        2 => 'p.name COLLATE NOCASE ASC',
+        3 => 'track_count DESC, p.name COLLATE NOCASE ASC',
+        // eigene Reihenfolge; neue Playlists (noch ohne Platz) oben
+        _ => '(p.sort_index IS NOT NULL), p.sort_index ASC, p.created_at DESC',
+      };
+
+  /// Eigene Reihenfolge der Playlists speichern (IDs in gewünschter Reihenfolge).
+  Future<void> updatePlaylistsOrder(List<int> ids) async {
+    final db = await database;
+    final batch = db.batch();
+    for (var i = 0; i < ids.length; i++) {
+      batch.update('playlists', {'sort_index': i}, where: 'id = ?', whereArgs: [ids[i]]);
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<Map<String, dynamic>?> getPlaylist(int id) async {
