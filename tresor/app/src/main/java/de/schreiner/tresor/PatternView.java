@@ -24,9 +24,9 @@ public class PatternView extends View {
     public PatternView(Context c) {
         super(c);
         float d = getResources().getDisplayMetrics().density;
-        dot.setColor(0xFF4A505C);
-        dotOn.setColor(0xFF4F8EF7);
-        line.setColor(0xAA4F8EF7);
+        dot.setColor(0xFF3A3E48);
+        dotOn.setColor(0xFF8AB4F8);
+        line.setColor(0x998AB4F8);
         line.setStrokeWidth(6 * d);
         line.setStrokeCap(Paint.Cap.ROUND);
     }

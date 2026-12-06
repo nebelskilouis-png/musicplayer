@@ -1,7 +1,9 @@
 package de.schreiner.tresor;
 
+import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentUris;
@@ -13,8 +15,12 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.hardware.biometrics.BiometricManager;
@@ -35,27 +41,36 @@ import android.util.LruCache;
 import android.util.Size;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
-import android.widget.BaseAdapter;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridView;
+import android.widget.BaseAdapter;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewpager2.widget.CompositePageTransformer;
+import androidx.viewpager2.widget.MarginPageTransformer;
+import androidx.viewpager2.widget.ViewPager2;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -63,7 +78,6 @@ import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -77,9 +91,10 @@ import javax.crypto.spec.PBEKeySpec;
 
 public class MainActivity extends Activity {
 
-    static final int BG = 0xFF101216, CARD = 0xFF1E222A, CARD2 = 0xFF2A2F38, TXT = 0xFFECEFF4,
-            SUB = 0xFF9AA3B2, ACC = 0xFF4F8EF7, RED = 0xFFE5534B;
+    static final int BG = 0xFF0E0F13, SURF = 0xFF181A20, SURF2 = 0xFF23262E, TXT = 0xFFF2F3F7,
+            SUB = 0xFF9097A6, ACC = 0xFF8AB4F8, ON_ACC = 0xFF0A1C3A, RED = 0xFFF28B82, GREEN = 0xFF81C995;
     static final int REQ_DELETE = 10, REQ_PERM = 11;
+    static final int NONE = 0, FWD = 1, BACK = -1, FADE = 2;
 
     FrameLayout root;
     Vault vault;
@@ -89,11 +104,18 @@ public class MainActivity extends Activity {
     final ExecutorService importExec = Executors.newSingleThreadExecutor();
     LruCache<String, Bitmap> cache;
 
-    boolean locked = true, allowLeave = false, bioPrompted = false;
+    boolean locked = true, allowLeave = false, bioPrompted = false, arrange = false;
     String screen = "", lastScreen = "albums";
     Vault.Album curAlbum;
     final Set<String> sel = new LinkedHashSet<>();
     ArrayList<Uri> pendingGalleryDelete = new ArrayList<>();
+    int insL, insT, insR, insB, imeB;
+
+    // Album-Ansicht (für Auswahl ohne Neuaufbau)
+    ArrayList<Vault.Img> curImgs;
+    RecyclerView curRv;
+    FrameLayout headBox;
+    View curFab;
 
     // ======================================================================
     // Lebenszyklus / Sperre
@@ -102,15 +124,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        // Tresor: keine Screenshots, leere Vorschau im App-Wechsler
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        Window w = getWindow();
+        w.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        w.setDecorFitsSystemWindows(false);
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v, ins) -> {
-            android.graphics.Insets i = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
-            v.setPadding(i.left, i.top, i.right, i.bottom);
+            android.graphics.Insets s = ins.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
+            android.graphics.Insets im = ins.getInsets(WindowInsets.Type.ime());
+            insL = s.left; insT = s.top; insR = s.right; insB = s.bottom; imeB = im.bottom;
+            applyPadding();
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
@@ -124,7 +149,7 @@ public class MainActivity extends Activity {
             vault = Vault.get(this);
         } catch (Exception e) {
             TextView t = text("Tresor konnte nicht geöffnet werden:\n" + e, 16, RED);
-            t.setPadding(dp(24), dp(24), dp(24), dp(24));
+            t.setPadding(dp(24), dp(48), dp(24), dp(24));
             root.addView(t);
             return;
         }
@@ -139,21 +164,21 @@ public class MainActivity extends Activity {
         if (vault == null) return;
         if (locked && "lock".equals(screen) && !bioPrompted && bioOn()) {
             bioPrompted = true;
-            root.postDelayed(this::startBio, 250);
+            root.postDelayed(this::startBio, 300);
         }
-        if (!locked && "settings".equals(screen)) showSettings();
+        if (!locked && "settings".equals(screen)) showSettings(NONE);
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        // App verlassen -> sofort sperren (außer bei eigenen Systemdialogen)
         if (!allowLeave && vault != null && sp.contains("hash") && !"setup".equals(screen)) lockNow();
     }
 
     void lockNow() {
         locked = true;
         bioPrompted = false;
+        arrange = false;
         sel.clear();
         cache.evictAll();
         showLock();
@@ -163,9 +188,9 @@ public class MainActivity extends Activity {
         locked = false;
         sp.edit().putInt("fails", 0).putLong("lockUntil", 0).apply();
         hideKeyboard();
-        if ("album".equals(lastScreen) && curAlbum != null && vault.albums.contains(curAlbum)) showAlbum(curAlbum);
-        else if ("settings".equals(lastScreen)) showSettings();
-        else showAlbums();
+        if ("album".equals(lastScreen) && curAlbum != null && vault.albums.contains(curAlbum)) showAlbum(curAlbum, FADE);
+        else if ("settings".equals(lastScreen)) showSettings(FADE);
+        else showAlbums(FADE);
         if (!pendingGalleryDelete.isEmpty()) {
             ArrayList<Uri> l = pendingGalleryDelete;
             pendingGalleryDelete = new ArrayList<>();
@@ -177,21 +202,56 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         switch (screen) {
             case "album":
-                if (!sel.isEmpty()) { sel.clear(); showAlbum(curAlbum); }
-                else showAlbums();
+                if (arrange) { arrange = false; showAlbum(curAlbum, NONE); }
+                else if (!sel.isEmpty()) { sel.clear(); refreshAlbumState(); }
+                else showAlbums(BACK);
+                return;
+            case "albums":
+                if (arrange) { arrange = false; showAlbums(NONE); return; }
+                super.onBackPressed();
                 return;
             case "viewer":
             case "picker":
-                showAlbum(curAlbum);
+                showAlbum(curAlbum, BACK);
                 return;
             case "settings":
-                showAlbums();
+                showAlbums(BACK);
                 return;
             case "setupChange":
-                showSettings();
+                showSettings(BACK);
                 return;
             default:
                 super.onBackPressed();
+        }
+    }
+
+    // ---------- Bildschirmwechsel ----------
+
+    void setScreen(String name, View v, int dir) {
+        screen = name;
+        if (!"viewer".equals(name)) systemBars(true);
+        root.removeAllViews();
+        root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        applyPadding();
+        if (dir == NONE) return;
+        v.setAlpha(0f);
+        if (dir == FWD || dir == BACK) v.setTranslationX(dp(32) * dir);
+        v.animate().alpha(1f).translationX(0f).setDuration(dir == FADE ? 180 : 230)
+                .setInterpolator(new DecelerateInterpolator(1.8f)).start();
+    }
+
+    void applyPadding() {
+        if ("viewer".equals(screen)) root.setPadding(0, 0, 0, 0);
+        else root.setPadding(insL, insT, insR, Math.max(insB, imeB));
+    }
+
+    void systemBars(boolean show) {
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        if (show) c.show(WindowInsets.Type.systemBars());
+        else {
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            c.hide(WindowInsets.Type.systemBars());
         }
     }
 
@@ -222,6 +282,7 @@ public class MainActivity extends Activity {
         sp.edit().putString("type", type)
                 .putString("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
                 .putString("hash", Base64.encodeToString(pbkdf2(s, salt), Base64.NO_WRAP))
+                .putInt("plen", "pin".equals(type) ? s.length() : 0)
                 .putInt("fails", 0).putLong("lockUntil", 0).commit();
     }
 
@@ -233,12 +294,9 @@ public class MainActivity extends Activity {
 
     static String validate(String type, String s) {
         switch (type) {
-            case "pattern":
-                return s.split("-").length < 4 ? "Mindestens 4 Punkte verbinden" : null;
-            case "pass":
-                return s.length() < 4 ? "Mindestens 4 Zeichen" : null;
-            default:
-                return s.length() < 4 ? "Mindestens 4 Ziffern" : null;
+            case "pattern": return s.split("-").length < 4 ? "Mindestens 4 Punkte verbinden" : null;
+            case "pass": return s.length() < 4 ? "Mindestens 4 Zeichen" : null;
+            default: return s.length() < 4 ? "Mindestens 4 Ziffern" : null;
         }
     }
 
@@ -276,31 +334,45 @@ public class MainActivity extends Activity {
     // Sperrbildschirm + Einrichtung
     // ======================================================================
 
-    void showLock() {
-        screen = "lock";
-        root.removeAllViews();
+    View lockHeader(int icon, String title, TextView msg) {
         LinearLayout l = vbox();
         l.setGravity(Gravity.CENTER_HORIZONTAL);
-        l.setPadding(dp(24), dp(40), dp(24), dp(24));
-        l.addView(text("🔒", 46, TXT));
-        TextView title = text("Tresor gesperrt", 22, TXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(0, dp(8), 0, dp(4));
-        l.addView(title);
-        TextView msg = text(typeName(lockType()) + " eingeben", 15, SUB);
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(icon);
+        ic.setColorFilter(ACC);
+        ic.setScaleType(ImageView.ScaleType.CENTER);
+        ic.setBackground(oval(SURF2));
+        l.addView(ic, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        TextView t = text(title, 26, TXT);
+        t.setTypeface(medium());
+        t.setPadding(0, dp(18), 0, dp(6));
+        l.addView(t);
         msg.setGravity(Gravity.CENTER);
-        msg.setPadding(0, 0, 0, dp(20));
         l.addView(msg);
+        return l;
+    }
 
-        l.addView(buildInput(lockType(), s -> {
+    void showLock() {
+        LinearLayout l = vbox();
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        l.setPadding(dp(24), dp(56), dp(24), dp(32));
+        TextView msg = text(typeName(lockType()) + " eingeben", 15, SUB);
+        l.addView(lockHeader(R.drawable.ic_lock, "Tresor", msg));
+        View spacer = new View(this);
+        l.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1f));
+
+        View[] inputHolder = new View[1];
+        Consumer<String> check = s -> {
             long until = sp.getLong("lockUntil", 0);
             long now = System.currentTimeMillis();
             if (now < until) {
                 msg.setText("Zu viele Fehlversuche – warte " + ((until - now) / 1000 + 1) + " s");
                 msg.setTextColor(RED);
+                shake(inputHolder[0]);
                 return;
             }
             if (checkSecret(s)) {
+                if ("pin".equals(lockType())) sp.edit().putInt("plen", s.length()).apply();
                 unlock();
             } else {
                 int fails = sp.getInt("fails", 0) + 1;
@@ -308,137 +380,189 @@ public class MainActivity extends Activity {
                 if (fails >= 5) {
                     long wait = 30000L * (fails - 4);
                     ed.putLong("lockUntil", now + wait);
-                    msg.setText("Falsch. Gesperrt für " + wait / 1000 + " s");
+                    msg.setText("Falsch – gesperrt für " + wait / 1000 + " s");
                 } else {
-                    msg.setText("Falsch (" + fails + "/5)");
+                    msg.setText("Falsch, bitte erneut versuchen");
                 }
                 ed.apply();
                 msg.setTextColor(RED);
+                shake(inputHolder[0]);
+                inputHolder[0].performHapticFeedback(HapticFeedbackConstants.REJECT);
             }
-        }));
+        };
+        String type = lockType();
+        View input;
+        if ("pin".equals(type)) input = pinPad(sp.getInt("plen", 0), check, true);
+        else input = buildInput(type, check);
+        inputHolder[0] = input;
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, -2);
+        ilp.gravity = Gravity.CENTER_HORIZONTAL;
+        ilp.topMargin = dp(28);
+        l.addView(input, ilp);
 
-        if (bioOn()) {
-            TextView bio = secondary("👆  Mit Biometrie entsperren", v -> startBio());
+        if (bioOn() && !"pin".equals(type)) {
+            TextView bio = textBtn("Mit Biometrie entsperren", v -> startBio());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.topMargin = dp(24);
+            lp.topMargin = dp(20);
             l.addView(bio, lp);
         }
-        root.addView(scroll(l));
+        View spacer2 = new View(this);
+        l.addView(spacer2, new LinearLayout.LayoutParams(1, 0, 1f));
+        setScreen("lock", scroll(l), NONE);
     }
 
-    /** Eingabefeld je nach Sperrart. Ergebnis kommt im Callback. */
+    /** Passwort- oder Muster-Eingabe. */
     View buildInput(String type, Consumer<String> done) {
         if ("pattern".equals(type)) {
             PatternView pv = new PatternView(this);
             pv.setListener(done::accept);
             return pv;
         }
-        if ("pass".equals(type)) {
-            LinearLayout box = vbox();
-            box.setGravity(Gravity.CENTER_HORIZONTAL);
-            EditText et = new EditText(this);
-            et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            et.setTextColor(TXT);
-            et.setHintTextColor(SUB);
-            et.setHint("Passwort");
-            et.setSingleLine(true);
-            et.setImeOptions(EditorInfo.IME_ACTION_DONE);
-            et.setBackground(rounded(CARD, 12));
-            et.setPadding(dp(16), dp(14), dp(16), dp(14));
-            Runnable go = () -> {
-                String s = et.getText().toString();
-                et.setText("");
-                if (!s.isEmpty()) done.accept(s);
-            };
-            et.setOnEditorActionListener((v, id, ev) -> { go.run(); return true; });
-            box.addView(et, new LinearLayout.LayoutParams(dp(280), -2));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(280), -2);
-            lp.topMargin = dp(14);
-            box.addView(primary("OK", v -> go.run()), lp);
-            et.requestFocus();
-            return box;
-        }
-        // PIN-Tastatur
+        if ("pin".equals(type)) return pinPad(0, done, false);
         LinearLayout box = vbox();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView dots = text("", 28, TXT);
+        EditText et = field("Passwort");
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        et.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        Runnable go = () -> {
+            String s = et.getText().toString();
+            et.setText("");
+            if (!s.isEmpty()) done.accept(s);
+        };
+        et.setOnEditorActionListener((v, id, ev) -> { go.run(); return true; });
+        box.addView(et, new LinearLayout.LayoutParams(dp(300), -2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(300), dp(52));
+        lp.topMargin = dp(16);
+        box.addView(filledBtn("Weiter", v -> go.run()), lp);
+        et.requestFocus();
+        return box;
+    }
+
+    /** PIN-Tastatur. autoLen>0: prüft automatisch bei dieser Länge. */
+    View pinPad(int autoLen, Consumer<String> done, boolean lockScreen) {
+        LinearLayout box = vbox();
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout dots = hbox();
         dots.setGravity(Gravity.CENTER);
-        dots.setMinHeight(dp(48));
+        dots.setMinimumHeight(dp(28));
         StringBuilder sb = new StringBuilder();
         Runnable upd = () -> {
-            StringBuilder d = new StringBuilder();
-            for (int i = 0; i < sb.length(); i++) d.append("● ");
-            dots.setText(d.toString().trim());
+            dots.removeAllViews();
+            int n = Math.max(autoLen > 0 ? autoLen : 4, sb.length());
+            for (int i = 0; i < n; i++) {
+                View d = new View(this);
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL);
+                if (i < sb.length()) g.setColor(ACC);
+                else g.setStroke(dp(1.5f), 0xFF5A606C);
+                d.setBackground(g);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(13), dp(13));
+                lp.setMargins(dp(7), 0, dp(7), 0);
+                dots.addView(d, lp);
+            }
         };
-        box.addView(dots);
-        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"};
+        upd.run();
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
+        dlp.bottomMargin = dp(28);
+        box.addView(dots, dlp);
+
+        Runnable submit = () -> {
+            String s = sb.toString();
+            sb.setLength(0);
+            upd.run();
+            if (!s.isEmpty()) done.accept(s);
+        };
+        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "0", "B"};
         for (int r = 0; r < 4; r++) {
             LinearLayout row = hbox();
             row.setGravity(Gravity.CENTER);
             for (int c = 0; c < 3; c++) {
                 final String k = keys[r * 3 + c];
-                TextView b = text(k, 26, "✓".equals(k) ? ACC : TXT);
-                b.setGravity(Gravity.CENTER);
-                b.setBackground(ripple(CARD, 40));
-                b.setOnClickListener(v -> {
-                    if ("⌫".equals(k)) {
-                        if (sb.length() > 0) sb.setLength(sb.length() - 1);
-                    } else if ("✓".equals(k)) {
-                        String s = sb.toString();
-                        sb.setLength(0);
-                        if (!s.isEmpty()) done.accept(s);
-                    } else if (sb.length() < 16) {
-                        sb.append(k);
+                View key;
+                if ("L".equals(k)) {
+                    if (autoLen == 0) {
+                        key = roundIcon(R.drawable.ic_check, ACC, v -> submit.run());
+                    } else if (lockScreen && bioOn()) {
+                        key = roundIcon(R.drawable.ic_fingerprint, TXT, v -> startBio());
+                    } else {
+                        key = new View(this);
                     }
-                    upd.run();
-                });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), dp(76));
-                lp.setMargins(dp(8), dp(6), dp(8), dp(6));
-                row.addView(b, lp);
+                } else if ("B".equals(k)) {
+                    key = roundIcon(R.drawable.ic_backspace, TXT, v -> {
+                        if (sb.length() > 0) sb.setLength(sb.length() - 1);
+                        upd.run();
+                    });
+                    key.setOnLongClickListener(v -> { sb.setLength(0); upd.run(); return true; });
+                } else {
+                    TextView t = text(k, 30, TXT);
+                    t.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+                    t.setGravity(Gravity.CENTER);
+                    t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), oval(SURF), null));
+                    t.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        if (sb.length() < 16) sb.append(k);
+                        upd.run();
+                        if (autoLen > 0 && sb.length() == autoLen) v.postDelayed(submit, 90);
+                    });
+                    key = t;
+                }
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(74), dp(74));
+                lp.setMargins(dp(12), dp(7), dp(12), dp(7));
+                row.addView(key, lp);
             }
             box.addView(row);
         }
         return box;
     }
 
+    View roundIcon(int res, int tint, View.OnClickListener l) {
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(res);
+        iv.setColorFilter(tint);
+        iv.setScaleType(ImageView.ScaleType.CENTER);
+        iv.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+        iv.setOnClickListener(l);
+        return iv;
+    }
+
     void showSetup(boolean change) {
-        screen = change ? "setupChange" : "setup";
-        root.removeAllViews();
         LinearLayout l = vbox();
-        l.setPadding(dp(24), dp(24), dp(24), dp(24));
-        if (change) l.addView(topBar(iconBtn("‹", v -> showSettings()), "Sperrmethode ändern"));
-        TextView t = text(change ? "Neue Sperre wählen" : "Willkommen im Tresor", 24, TXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(0, dp(24), 0, dp(6));
-        l.addView(t);
-        l.addView(text("Womit soll der Tresor gesperrt werden?", 16, SUB));
-        String[][] opts = {{"pin", "🔢  PIN (Zahlencode)"}, {"pass", "🔤  Passwort"}, {"pattern", "⠿  Muster"}};
-        for (String[] o : opts) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(14);
-            l.addView(secondary(o[1], v -> setupEnter(o[0], change, null)), lp);
-        }
+        if (change) l.addView(header(iconBtn(R.drawable.ic_back, "Zurück", v -> showSettings(BACK)), "Sperrmethode", null));
+        LinearLayout body = vbox();
+        body.setPadding(dp(24), dp(change ? 8 : 64), dp(24), dp(24));
+        TextView msg = text("Womit soll der Tresor gesperrt werden?", 15, SUB);
+        body.addView(lockHeader(R.drawable.ic_shield, change ? "Neue Sperre" : "Tresor einrichten", msg));
+        LinearLayout c = card();
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.topMargin = dp(32);
+        body.addView(c, clp);
+        c.addView(row(R.drawable.ic_lock, "PIN", "Zahlencode, mindestens 4 Ziffern", null, v -> setupEnter("pin", change, null)));
+        c.addView(row(R.drawable.ic_edit, "Passwort", "Buchstaben, Zahlen, Zeichen", null, v -> setupEnter("pass", change, null)));
+        c.addView(row(R.drawable.ic_grid, "Muster", "Mindestens 4 Punkte verbinden", null, v -> setupEnter("pattern", change, null)));
         if (bioAvailable()) {
-            TextView h = text("Fingerabdruck / Gesicht kannst du danach zusätzlich einschalten.", 14, SUB);
-            h.setPadding(0, dp(18), 0, 0);
-            l.addView(h);
+            TextView h = text("Fingerabdruck / Gesicht kannst du danach zusätzlich einschalten.", 13, SUB);
+            h.setGravity(Gravity.CENTER);
+            h.setPadding(dp(8), dp(18), dp(8), 0);
+            body.addView(h);
         }
-        root.addView(scroll(l));
+        l.addView(body);
+        setScreen(change ? "setupChange" : "setup", scroll(l), FADE);
     }
 
     void setupEnter(String type, boolean change, String first) {
-        root.removeAllViews();
         LinearLayout l = vbox();
-        l.setGravity(Gravity.CENTER_HORIZONTAL);
-        l.setPadding(dp(24), dp(24), dp(24), dp(24));
-        l.addView(topBar(iconBtn("‹", v -> showSetup(change)), typeName(type) + " festlegen"));
-        TextView msg = text(first == null ? "Neue(s) " + typeName(type) + " eingeben" : "Zur Bestätigung wiederholen", 16, SUB);
-        msg.setPadding(0, dp(20), 0, dp(20));
-        l.addView(msg);
-        l.addView(buildInput(type, s -> {
+        l.addView(header(iconBtn(R.drawable.ic_back, "Zurück", v -> showSetup(change)), typeName(type) + " festlegen", null));
+        LinearLayout body = vbox();
+        body.setGravity(Gravity.CENTER_HORIZONTAL);
+        body.setPadding(dp(24), dp(16), dp(24), dp(24));
+        TextView msg = text(first == null ? "Neue(s) " + typeName(type) + " eingeben" : "Zur Bestätigung wiederholen", 15, SUB);
+        body.addView(lockHeader("pattern".equals(type) ? R.drawable.ic_grid : R.drawable.ic_lock,
+                first == null ? typeName(type) : "Bestätigen", msg));
+        View[] holder = new View[1];
+        View input = buildInput(type, s -> {
             if (first == null) {
                 String err = validate(type, s);
-                if (err != null) { msg.setText(err); msg.setTextColor(RED); return; }
+                if (err != null) { msg.setText(err); msg.setTextColor(RED); shake(holder[0]); return; }
                 setupEnter(type, change, s);
             } else if (first.equals(s)) {
                 saveSecret(type, s);
@@ -448,21 +572,26 @@ public class MainActivity extends Activity {
                 toast("Stimmt nicht überein – nochmal");
                 setupEnter(type, change, null);
             }
-        }));
-        root.addView(scroll(l));
+        });
+        holder[0] = input;
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, -2);
+        ilp.topMargin = dp(32);
+        ilp.gravity = Gravity.CENTER_HORIZONTAL;
+        body.addView(input, ilp);
+        l.addView(body);
+        setScreen(change ? "setupChange" : "setup", scroll(l), FWD);
     }
 
     void afterSetup(boolean change) {
         locked = false;
-        Runnable next = () -> { if (change) showSettings(); else showAlbums(); };
+        Runnable next = () -> { if (change) showSettings(BACK); else showAlbums(FADE); };
         if (bioAvailable() && !sp.getBoolean("bio", false)) {
-            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            dlg(new AlertDialog.Builder(this, R.style.Dlg)
                     .setTitle("Biometrie")
                     .setMessage("Zusätzlich mit Fingerabdruck / Gesicht entsperren?")
                     .setPositiveButton("Ja", (d, w) -> { sp.edit().putBoolean("bio", true).apply(); next.run(); })
                     .setNegativeButton("Nein", (d, w) -> next.run())
-                    .setCancelable(false)
-                    .show();
+                    .setCancelable(false));
         } else {
             toast("Gespeichert");
             next.run();
@@ -473,79 +602,193 @@ public class MainActivity extends Activity {
     // Albenübersicht
     // ======================================================================
 
-    int imgSort() { return sp.getInt("imgSort", 0); }
-    int albumSort() { return sp.getInt("albumSort", 0); }
+    int imgSort() { return sp.getInt("imgSort", 4); }
+    int albumSort() { return sp.getInt("albumSort", 4); }
     int cols() { return sp.getInt("cols", 3); }
 
-    void showAlbums() {
-        screen = "albums";
+    void showAlbums(int dir) {
         lastScreen = "albums";
         sel.clear();
-        root.removeAllViews();
+        FrameLayout frame = new FrameLayout(this);
         LinearLayout page = vbox();
-        page.addView(topBar(null, "Tresor",
-                iconBtn("＋", v -> albumNameDialog(null)),
-                iconBtn("⚙", v -> showSettings()),
-                iconBtn("🔒", v -> lockNow())));
-        List<Vault.Album> list = vault.sortedAlbums(albumSort());
-        if (list.isEmpty()) {
-            TextView e = text("Noch keine Alben.\n\nTippe oben auf ＋ um ein Album zu erstellen.", 16, SUB);
-            e.setGravity(Gravity.CENTER);
-            e.setPadding(dp(32), dp(80), dp(32), 0);
-            page.addView(e);
-            root.addView(page);
-            return;
-        }
-        GridView g = new GridView(this);
-        g.setNumColumns(2);
-        g.setHorizontalSpacing(dp(12));
-        g.setVerticalSpacing(dp(14));
-        g.setPadding(dp(12), dp(4), dp(12), dp(12));
-        g.setClipToPadding(false);
-        g.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        g.setAdapter(new BaseAdapter() {
-            public int getCount() { return list.size(); }
-            public Object getItem(int p) { return list.get(p); }
-            public long getItemId(int p) { return p; }
 
-            public View getView(int p, View cv, ViewGroup parent) {
-                Vault.Album a = list.get(p);
-                LinearLayout cell = vbox();
-                SquareImageView iv = new SquareImageView(MainActivity.this);
-                iv.setBackground(rounded(CARD, 14));
-                iv.setClipToOutline(true);
-                cell.addView(iv, new LinearLayout.LayoutParams(-1, -2));
-                TextView n = text(a.name, 16, TXT);
-                n.setSingleLine(true);
-                n.setEllipsize(TextUtils.TruncateAt.END);
-                n.setPadding(dp(2), dp(6), dp(2), 0);
-                cell.addView(n);
-                cell.addView(text(a.images.size() + (a.images.size() == 1 ? " Bild" : " Bilder"), 13, SUB));
-                Vault.Img c = Vault.coverOf(a, imgSort());
-                if (c != null) loadThumb(iv, c);
-                else {
-                    iv.setScaleType(ImageView.ScaleType.CENTER);
-                    iv.setImageDrawable(null);
+        LinearLayout head = hbox();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(20), dp(10), dp(6), 0);
+        head.setMinimumHeight(dp(64));
+        List<Vault.Album> list = new ArrayList<>(vault.sortedAlbums(albumSort()));
+        int total = 0;
+        for (Vault.Album a : list) total += a.images.size();
+        if (arrange) {
+            head.setPadding(dp(4), dp(4), dp(6), 0);
+            head.addView(iconBtn(R.drawable.ic_close, "Fertig", v -> { arrange = false; showAlbums(NONE); }));
+            TextView t = text("Alben anordnen", 20, TXT);
+            t.setTypeface(medium());
+            t.setPadding(dp(8), 0, 0, 0);
+            head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            head.addView(pillBtn("Fertig", v -> { arrange = false; showAlbums(NONE); }));
+        } else {
+            TextView t = text("Tresor", 32, TXT);
+            t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            head.addView(iconBtn(R.drawable.ic_sort, "Sortieren", v -> albumSortSheet(list)));
+            head.addView(iconBtn(R.drawable.ic_settings, "Einstellungen", v -> showSettings(FWD)));
+            head.addView(iconBtn(R.drawable.ic_lock, "Sperren", v -> lockNow()));
+        }
+        page.addView(head);
+        TextView subl = text(arrange ? "Album gedrückt halten und an die neue Stelle ziehen"
+                : list.size() + (list.size() == 1 ? " Album" : " Alben") + " · " + total + (total == 1 ? " Bild" : " Bilder"), 14, SUB);
+        subl.setPadding(dp(20), dp(2), dp(20), dp(10));
+        page.addView(subl);
+
+        if (list.isEmpty()) {
+            page.addView(emptyState(R.drawable.ic_photos, "Noch keine Alben", "Erstelle dein erstes Album mit „Neues Album“."),
+                    new LinearLayout.LayoutParams(-1, 0, 1f));
+        } else {
+            RecyclerView rv = new RecyclerView(this);
+            rv.setLayoutManager(new GridLayoutManager(this, 2));
+            rv.setPadding(dp(14), 0, dp(14), dp(110));
+            rv.setClipToPadding(false);
+            rv.setItemAnimator(null);
+            Ad<Vault.Album> ad = new Ad<Vault.Album>(list) {
+                View create(ViewGroup p) {
+                    LinearLayout cell = vbox();
+                    cell.setPadding(dp(6), dp(4), dp(6), dp(14));
+                    cell.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                    FrameLayout coverBox = new FrameLayout(MainActivity.this);
+                    SquareImageView iv = new SquareImageView(MainActivity.this);
+                    iv.setBackground(rounded(SURF, 22));
+                    iv.setClipToOutline(true);
+                    coverBox.addView(iv, new FrameLayout.LayoutParams(-1, -2));
+                    ImageView drag = new ImageView(MainActivity.this);
+                    drag.setImageResource(R.drawable.ic_drag);
+                    drag.setColorFilter(Color.WHITE);
+                    drag.setScaleType(ImageView.ScaleType.CENTER);
+                    drag.setBackground(oval(0x88000000));
+                    FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.TOP | Gravity.END);
+                    dl.setMargins(dp(8), dp(8), dp(8), dp(8));
+                    coverBox.addView(drag, dl);
+                    cell.addView(coverBox);
+                    TextView n = text("", 16, TXT);
+                    n.setTypeface(medium());
+                    n.setSingleLine(true);
+                    n.setEllipsize(TextUtils.TruncateAt.END);
+                    n.setPadding(dp(4), dp(8), dp(4), 0);
+                    cell.addView(n);
+                    TextView c = text("", 13, SUB);
+                    c.setPadding(dp(4), dp(1), dp(4), 0);
+                    cell.addView(c);
+                    return cell;
                 }
-                return cell;
+
+                void bind(View v, Vault.Album a) {
+                    LinearLayout cell = (LinearLayout) v;
+                    FrameLayout coverBox = (FrameLayout) cell.getChildAt(0);
+                    SquareImageView iv = (SquareImageView) coverBox.getChildAt(0);
+                    coverBox.getChildAt(1).setVisibility(arrange ? View.VISIBLE : View.GONE);
+                    ((TextView) cell.getChildAt(1)).setText(a.name);
+                    ((TextView) cell.getChildAt(2)).setText(a.images.size() + (a.images.size() == 1 ? " Bild" : " Bilder"));
+                    Vault.Img c = Vault.coverOf(a, Vault.sortOf(a, imgSort()));
+                    if (c != null) loadThumb(iv, c);
+                    else {
+                        iv.setTag(null);
+                        iv.setScaleType(ImageView.ScaleType.CENTER);
+                        iv.setImageResource(R.drawable.ic_photos);
+                        iv.setColorFilter(0xFF4A505C);
+                    }
+                    pressEffect(v);
+                    if (arrange) {
+                        v.setOnClickListener(null);
+                        v.setOnLongClickListener(null);
+                        v.setClickable(false);
+                        v.setLongClickable(false);
+                    } else {
+                        v.setOnClickListener(x -> showAlbum(a, FWD));
+                        v.setOnLongClickListener(x -> {
+                            x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                            albumSheet(a);
+                            return true;
+                        });
+                    }
+                }
+            };
+            rv.setAdapter(ad);
+            if (arrange) {
+                dragHelper(list, ad, () -> {
+                    vault.setAlbumOrder(new ArrayList<>(list));
+                    sp.edit().putInt("albumSort", 4).apply();
+                }).attachToRecyclerView(rv);
             }
-        });
-        g.setOnItemClickListener((p, v, pos, id) -> showAlbum(list.get(pos)));
-        g.setOnItemLongClickListener((p, v, pos, id) -> { albumMenu(list.get(pos)); return true; });
-        page.addView(g, new LinearLayout.LayoutParams(-1, 0, 1f));
-        root.addView(page);
+            page.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1f));
+            if (!arrange) hideFabOnScroll(rv);
+        }
+        frame.addView(page);
+        curFab = null;
+        if (!arrange) {
+            View fab = extFab(R.drawable.ic_add, "Neues Album", v -> albumNameDialog(null));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, dp(56), Gravity.BOTTOM | Gravity.END);
+            lp.setMargins(dp(20), dp(20), dp(20), dp(20));
+            frame.addView(fab, lp);
+            curFab = fab;
+        }
+        setScreen("albums", frame, dir);
+    }
+
+    void albumSortSheet(List<Vault.Album> shown) {
+        ArrayList<SItem> items = new ArrayList<>();
+        int cur = albumSort();
+        for (int i = 0; i < Vault.ALBUM_SORTS.length; i++) {
+            final int k = i;
+            SItem it = new SItem(0, Vault.ALBUM_SORTS[i], () -> {
+                if (k == 4 && cur != 4) vault.setAlbumOrder(new ArrayList<>(shown));
+                sp.edit().putInt("albumSort", k).apply();
+                showAlbums(NONE);
+            });
+            it.checked = i == cur;
+            items.add(it);
+        }
+        items.add(new SItem(R.drawable.ic_drag, "Alben anordnen …", () -> startArrangeAlbums(shown)));
+        sheet("Alben sortieren", items);
+    }
+
+    void startArrangeAlbums(List<Vault.Album> shown) {
+        if (albumSort() != 4) {
+            vault.setAlbumOrder(new ArrayList<>(shown));
+            sp.edit().putInt("albumSort", 4).apply();
+        }
+        arrange = true;
+        showAlbums(NONE);
+    }
+
+    void albumSheet(Vault.Album a) {
+        ArrayList<SItem> items = new ArrayList<>();
+        items.add(new SItem(R.drawable.ic_edit, "Umbenennen", () -> albumNameDialog(a)));
+        items.add(new SItem(R.drawable.ic_star, "Cover zurücksetzen (erstes Bild)", () -> {
+            a.cover = null;
+            vault.save();
+            toast("Cover = erstes Bild");
+            if ("album".equals(screen)) showAlbum(a, NONE); else showAlbums(NONE);
+        }));
+        if ("albums".equals(screen)) {
+            items.add(new SItem(R.drawable.ic_drag, "Alben anordnen …",
+                    () -> startArrangeAlbums(vault.sortedAlbums(albumSort()))));
+        }
+        SItem del = new SItem(R.drawable.ic_delete, "Album löschen", () ->
+                confirm("Album löschen?", "„" + a.name + "“ mit " + a.images.size() + " Bildern wird endgültig gelöscht.",
+                        "Löschen", () -> { vault.deleteAlbum(a); showAlbums(BACK); }));
+        del.color = RED;
+        items.add(del);
+        sheet(a.name, items);
     }
 
     void albumNameDialog(Vault.Album a) {
-        EditText et = new EditText(this);
+        EditText et = field("Albumname");
         et.setSingleLine(true);
-        et.setHint("Name");
-        et.setTextColor(TXT);
         if (a != null) { et.setText(a.name); et.setSelection(a.name.length()); }
         FrameLayout f = new FrameLayout(this);
-        f.setPadding(dp(20), dp(8), dp(20), 0);
+        f.setPadding(dp(24), dp(8), dp(24), 0);
         f.addView(et);
-        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog d = dlg(new AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle(a == null ? "Neues Album" : "Album umbenennen")
                 .setView(f)
                 .setPositiveButton(a == null ? "Erstellen" : "Speichern", (dd, w) -> {
@@ -553,304 +796,346 @@ public class MainActivity extends Activity {
                     if (n.isEmpty()) n = "Album";
                     if (a == null) {
                         Vault.Album na = vault.createAlbum(n);
-                        showAlbum(na);
+                        showAlbum(na, FWD);
                     } else {
                         a.name = n;
                         a.modified = System.currentTimeMillis();
                         vault.save();
-                        if ("album".equals(screen)) showAlbum(a); else showAlbums();
+                        if ("album".equals(screen)) showAlbum(a, NONE); else showAlbums(NONE);
                     }
                 })
-                .setNegativeButton("Abbrechen", null)
-                .create();
-        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        d.show();
+                .setNegativeButton("Abbrechen", null));
+        if (d.getWindow() != null) d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         et.requestFocus();
-    }
-
-    void albumMenu(Vault.Album a) {
-        String[] items = {"Umbenennen", "Cover zurücksetzen (erstes Bild)", "Album löschen"};
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle(a.name)
-                .setItems(items, (d, w) -> {
-                    if (w == 0) albumNameDialog(a);
-                    else if (w == 1) {
-                        a.cover = null;
-                        vault.save();
-                        toast("Cover = erstes Bild");
-                        if ("album".equals(screen)) showAlbum(a); else showAlbums();
-                    } else confirm("Album „" + a.name + "“ mit " + a.images.size() + " Bildern endgültig löschen?",
-                            () -> { vault.deleteAlbum(a); showAlbums(); });
-                })
-                .show();
     }
 
     // ======================================================================
     // Album
     // ======================================================================
 
-    void showAlbum(Vault.Album a) {
-        if (a == null || !vault.albums.contains(a)) { showAlbums(); return; }
-        screen = "album";
+    void showAlbum(Vault.Album a, int dir) {
+        if (a == null || !vault.albums.contains(a)) { showAlbums(BACK); return; }
         lastScreen = "album";
         curAlbum = a;
-        root.removeAllViews();
+        int mode = Vault.sortOf(a, imgSort());
+        curImgs = new ArrayList<>(Vault.sorted(a, mode));
+        ArrayList<Vault.Img> imgs = curImgs;
+
         FrameLayout frame = new FrameLayout(this);
         LinearLayout page = vbox();
-        List<Vault.Img> imgs = Vault.sorted(a, imgSort());
+        headBox = new FrameLayout(this);
+        page.addView(headBox);
 
-        if (sel.isEmpty()) {
-            page.addView(topBar(iconBtn("‹", v -> showAlbums()), a.name,
-                    iconBtn("⋮", v -> albumOptions(a))));
-        } else {
-            page.addView(topBar(iconBtn("✕", v -> { sel.clear(); showAlbum(a); }), sel.size() + " ausgewählt",
-                    iconBtn("🗑", v -> deleteImages(a, selected(a))),
-                    iconBtn("⋮", v -> selectionMenu(a, imgs))));
-        }
-
+        curRv = null;
         if (imgs.isEmpty()) {
-            TextView e = text("Album ist leer.\n\nTippe unten auf „＋ Bilder“.", 16, SUB);
-            e.setGravity(Gravity.CENTER);
-            e.setPadding(dp(32), dp(80), dp(32), 0);
-            page.addView(e);
+            page.addView(emptyState(R.drawable.ic_photos, "Album ist leer",
+                    "Tippe auf „Hinzufügen“, um Bilder aus der Galerie in den Tresor zu holen."),
+                    new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
-            GridView g = new GridView(this);
             int n = cols();
-            g.setNumColumns(n);
-            int gap = n >= 5 ? dp(2) : dp(3);
-            g.setHorizontalSpacing(gap);
-            g.setVerticalSpacing(gap);
-            g.setPadding(gap, 0, gap, dp(90));
-            g.setClipToPadding(false);
-            g.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            g.setAdapter(new BaseAdapter() {
-                public int getCount() { return imgs.size(); }
-                public Object getItem(int p) { return imgs.get(p); }
-                public long getItemId(int p) { return p; }
-
-                public View getView(int p, View cv, ViewGroup parent) {
-                    FrameLayout cell;
-                    SquareImageView iv;
-                    TextView check;
-                    if (cv instanceof FrameLayout) {
-                        cell = (FrameLayout) cv;
-                        iv = (SquareImageView) cell.getChildAt(0);
-                        check = (TextView) cell.getChildAt(1);
-                    } else {
-                        cell = new FrameLayout(MainActivity.this);
-                        iv = new SquareImageView(MainActivity.this);
-                        iv.setBackgroundColor(CARD);
-                        cell.addView(iv, new FrameLayout.LayoutParams(-1, -2));
-                        check = text("✓", 16, Color.WHITE);
-                        check.setGravity(Gravity.CENTER);
-                        check.setBackground(rounded(ACC, 12));
-                        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
-                        lp.setMargins(dp(6), dp(6), dp(6), dp(6));
-                        cell.addView(check, lp);
-                    }
-                    Vault.Img img = imgs.get(p);
-                    boolean on = sel.contains(img.id);
-                    check.setVisibility(on ? View.VISIBLE : View.GONE);
-                    iv.setAlpha(on ? 0.55f : 1f);
-                    boolean isCover = img.id.equals(a.cover);
-                    iv.setPadding(0, 0, 0, 0);
-                    iv.setContentDescription(isCover ? "Cover" : null);
-                    loadThumb(iv, img);
+            int gap = n >= 5 ? dp(1.5f) : dp(2.5f);
+            RecyclerView rv = new RecyclerView(this);
+            rv.setLayoutManager(new GridLayoutManager(this, n));
+            rv.setPadding(gap, 0, gap, dp(110));
+            rv.setClipToPadding(false);
+            rv.setItemAnimator(null);
+            float radius = n <= 3 ? 6 : 3;
+            Ad<Vault.Img> ad = new Ad<Vault.Img>(imgs) {
+                View create(ViewGroup p) {
+                    FrameLayout cell = new FrameLayout(MainActivity.this);
+                    cell.setPadding(gap, gap, gap, gap);
+                    cell.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                    SquareImageView iv = new SquareImageView(MainActivity.this);
+                    iv.setBackground(rounded(SURF, radius));
+                    iv.setClipToOutline(true);
+                    cell.addView(iv, new FrameLayout.LayoutParams(-1, -2));
+                    ImageView star = new ImageView(MainActivity.this);
+                    star.setImageResource(R.drawable.ic_star);
+                    star.setColorFilter(Color.WHITE);
+                    star.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    star.setPadding(dp(3), dp(3), dp(3), dp(3));
+                    star.setBackground(oval(0x77000000));
+                    FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.BOTTOM | Gravity.START);
+                    sl.setMargins(dp(6), dp(6), dp(6), dp(6));
+                    cell.addView(star, sl);
+                    ImageView check = new ImageView(MainActivity.this);
+                    check.setImageResource(R.drawable.ic_check);
+                    check.setColorFilter(ON_ACC);
+                    check.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    check.setPadding(dp(3), dp(3), dp(3), dp(3));
+                    GradientDrawable cg = new GradientDrawable();
+                    cg.setShape(GradientDrawable.OVAL);
+                    cg.setColor(ACC);
+                    cg.setStroke(dp(2), BG);
+                    check.setBackground(cg);
+                    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
+                    cl.setMargins(dp(6), dp(6), dp(6), dp(6));
+                    cell.addView(check, cl);
+                    View ring = new View(MainActivity.this);
+                    cell.addView(ring, new FrameLayout.LayoutParams(-1, -1));
                     return cell;
                 }
-            });
-            g.setOnItemClickListener((p, v, pos, id) -> {
-                if (!sel.isEmpty()) toggleSel(a, imgs.get(pos), g);
-                else showViewer(a, imgs, pos);
-            });
-            g.setOnItemLongClickListener((p, v, pos, id) -> { toggleSel(a, imgs.get(pos), g); return true; });
-            page.addView(g, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                void bind(View v, Vault.Img img) {
+                    FrameLayout cell = (FrameLayout) v;
+                    SquareImageView iv = (SquareImageView) cell.getChildAt(0);
+                    boolean on = sel.contains(img.id);
+                    cell.getChildAt(1).setVisibility(img.id.equals(a.cover) && sel.isEmpty() ? View.VISIBLE : View.GONE);
+                    cell.getChildAt(2).setVisibility(on ? View.VISIBLE : View.GONE);
+                    float s = on ? 0.84f : 1f;
+                    iv.setScaleX(s);
+                    iv.setScaleY(s);
+                    loadThumb(iv, img);
+                    if (arrange) {
+                        v.setOnClickListener(null);
+                        v.setOnLongClickListener(null);
+                        v.setClickable(false);
+                        v.setLongClickable(false);
+                    } else {
+                        v.setOnClickListener(x -> {
+                            if (!sel.isEmpty()) toggleSel(img);
+                            else showViewer(a, curImgs, curImgs.indexOf(img));
+                        });
+                        v.setOnLongClickListener(x -> {
+                            x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                            toggleSel(img);
+                            return true;
+                        });
+                    }
+                }
+            };
+            rv.setAdapter(ad);
+            if (arrange) {
+                dragHelper(imgs, ad, () -> vault.setImageOrder(a, new ArrayList<>(imgs))).attachToRecyclerView(rv);
+            } else {
+                hideFabOnScroll(rv);
+            }
+            page.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1f));
+            curRv = rv;
         }
         frame.addView(page);
 
-        if (sel.isEmpty()) {
-            TextView fab = primary("＋ Bilder", v -> pickImages());
-            fab.setTextSize(17);
-            fab.setElevation(dp(6));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-            lp.setMargins(dp(20), dp(20), dp(20), dp(24));
-            frame.addView(fab, lp);
-        }
-        root.addView(frame);
+        View fab = extFab(R.drawable.ic_add, "Hinzufügen", v -> pickImages());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, dp(56), Gravity.BOTTOM | Gravity.END);
+        lp.setMargins(dp(20), dp(20), dp(20), dp(20));
+        frame.addView(fab, lp);
+        curFab = fab;
+        buildAlbumHeader();
+        setScreen("album", frame, dir);
     }
 
-    void toggleSel(Vault.Album a, Vault.Img img, GridView g) {
-        boolean wasEmpty = sel.isEmpty();
-        if (!sel.remove(img.id)) sel.add(img.id);
-        if (wasEmpty != sel.isEmpty()) {
-            int first = g.getFirstVisiblePosition();
-            showAlbum(a);
-            restoreScroll(first);
+    void buildAlbumHeader() {
+        Vault.Album a = curAlbum;
+        headBox.removeAllViews();
+        LinearLayout box = vbox();
+        int mode = Vault.sortOf(a, imgSort());
+        if (arrange) {
+            box.addView(header(iconBtn(R.drawable.ic_close, "Fertig", v -> { arrange = false; showAlbum(a, NONE); }),
+                    "Anordnen", pillBtn("Fertig", v -> { arrange = false; showAlbum(a, NONE); })));
+            box.addView(subline("Bild gedrückt halten und an die neue Stelle ziehen"));
+        } else if (!sel.isEmpty()) {
+            box.addView(header(iconBtn(R.drawable.ic_close, "Auswahl beenden", v -> { sel.clear(); refreshAlbumState(); }),
+                    sel.size() + " ausgewählt",
+                    iconBtn(R.drawable.ic_selectall, "Alle auswählen", v -> {
+                        for (Vault.Img i : curImgs) sel.add(i.id);
+                        refreshAlbumState();
+                    }),
+                    iconBtn(R.drawable.ic_move, "Verschieben", v -> moveImages(a, selected(a), () -> { sel.clear(); showAlbum(a, NONE); })),
+                    iconBtn(R.drawable.ic_more, "Mehr", v -> selectionSheet(a))));
+            box.addView(subline(" "));
         } else {
-            ((BaseAdapter) g.getAdapter()).notifyDataSetChanged();
-            // Titel aktualisieren
-            View bar = ((ViewGroup) ((ViewGroup) root.getChildAt(0)).getChildAt(0)).getChildAt(0);
-            if (bar instanceof LinearLayout) {
-                View t = ((LinearLayout) bar).getChildAt(1);
-                if (t instanceof TextView) ((TextView) t).setText(sel.size() + " ausgewählt");
-            }
+            box.addView(header(iconBtn(R.drawable.ic_back, "Zurück", v -> showAlbums(BACK)), a.name,
+                    iconBtn(R.drawable.ic_sort, "Sortieren", v -> imgSortSheet(a)),
+                    iconBtn(R.drawable.ic_more, "Mehr", v -> albumMoreSheet(a))));
+            int n = a.images.size();
+            box.addView(subline(n + (n == 1 ? " Bild" : " Bilder") + " · " + Vault.IMG_SORTS[mode]));
         }
+        headBox.addView(box);
+        if (curFab != null) curFab.setVisibility(sel.isEmpty() && !arrange ? View.VISIBLE : View.GONE);
     }
 
-    void restoreScroll(int first) {
-        GridView g = findGrid(root);
-        if (g != null) g.setSelection(first);
+    TextView subline(String s) {
+        TextView t = text(s, 13, SUB);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(dp(20), 0, dp(20), dp(10));
+        return t;
     }
 
-    GridView findGrid(View v) {
-        if (v instanceof GridView) return (GridView) v;
-        if (v instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) v;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                GridView g = findGrid(vg.getChildAt(i));
-                if (g != null) return g;
+    void toggleSel(Vault.Img img) {
+        if (!sel.remove(img.id)) sel.add(img.id);
+        refreshAlbumState();
+    }
+
+    void refreshAlbumState() {
+        if (!"album".equals(screen)) return;
+        buildAlbumHeader();
+        if (curRv != null && curRv.getAdapter() != null) {
+            // Auswahl animiert ein-/ausblenden
+            for (int i = 0; i < curRv.getChildCount(); i++) {
+                View c = curRv.getChildAt(i);
+                int pos = curRv.getChildAdapterPosition(c);
+                if (pos < 0 || pos >= curImgs.size()) continue;
+                Vault.Img img = curImgs.get(pos);
+                boolean on = sel.contains(img.id);
+                FrameLayout cell = (FrameLayout) c;
+                float s = on ? 0.84f : 1f;
+                cell.getChildAt(0).animate().scaleX(s).scaleY(s).setDuration(140).start();
+                cell.getChildAt(1).setVisibility(img.id.equals(curAlbum.cover) && sel.isEmpty() ? View.VISIBLE : View.GONE);
+                cell.getChildAt(2).setVisibility(on ? View.VISIBLE : View.GONE);
             }
+            curRv.post(() -> {
+                RecyclerView.Adapter<?> ad = curRv.getAdapter();
+                if (ad != null) ad.notifyItemRangeChanged(0, ad.getItemCount());
+            });
         }
-        return null;
     }
 
     List<Vault.Img> selected(Vault.Album a) {
         ArrayList<Vault.Img> l = new ArrayList<>();
-        for (Vault.Img i : a.images) if (sel.contains(i.id)) l.add(i);
+        for (Vault.Img i : curImgs) if (sel.contains(i.id)) l.add(i);
         return l;
     }
 
-    void albumOptions(Vault.Album a) {
-        String[] items = {"Umbenennen", "Sortierung", "Vorschaugröße", "Cover zurücksetzen (erstes Bild)", "Album löschen"};
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setItems(items, (d, w) -> {
-                    switch (w) {
-                        case 0: albumNameDialog(a); break;
-                        case 1:
-                            choice("Sortierung", Vault.IMG_SORTS, imgSort(), i -> {
-                                sp.edit().putInt("imgSort", i).apply();
-                                showAlbum(a);
-                            });
-                            break;
-                        case 2:
-                            choice("Vorschaugröße", SIZE_NAMES, cols() - 2, i -> {
-                                sp.edit().putInt("cols", i + 2).apply();
-                                showAlbum(a);
-                            });
-                            break;
-                        case 3:
-                            a.cover = null;
-                            vault.save();
-                            toast("Cover = erstes Bild");
-                            break;
-                        default:
-                            confirm("Album „" + a.name + "“ mit " + a.images.size() + " Bildern endgültig löschen?",
-                                    () -> { vault.deleteAlbum(a); showAlbums(); });
-                    }
-                })
-                .show();
+    void imgSortSheet(Vault.Album a) {
+        int cur = Vault.sortOf(a, imgSort());
+        ArrayList<SItem> items = new ArrayList<>();
+        for (int i = 0; i < Vault.IMG_SORTS.length; i++) {
+            final int k = i;
+            SItem it = new SItem(0, Vault.IMG_SORTS[i], () -> {
+                if (k == 4 && cur != 4) vault.setImageOrder(a, new ArrayList<>(curImgs));
+                else { a.sort = k; vault.save(); }
+                showAlbum(a, NONE);
+            });
+            it.checked = i == cur;
+            items.add(it);
+        }
+        items.add(new SItem(R.drawable.ic_drag, "Bilder anordnen …", () -> startArrange(a)));
+        sheet("Sortieren", items);
+    }
+
+    void startArrange(Vault.Album a) {
+        if (Vault.sortOf(a, imgSort()) != 4) {
+            vault.setImageOrder(a, new ArrayList<>(curImgs));
+            toast("Eigene Reihenfolge aktiviert – neue Bilder kommen oben dazu");
+        }
+        sel.clear();
+        arrange = true;
+        showAlbum(a, NONE);
+    }
+
+    void albumMoreSheet(Vault.Album a) {
+        ArrayList<SItem> items = new ArrayList<>();
+        if (!a.images.isEmpty()) {
+            items.add(new SItem(R.drawable.ic_drag, "Bilder anordnen", () -> startArrange(a)));
+            items.add(new SItem(R.drawable.ic_selectall, "Bilder auswählen", () -> {
+                sel.add(curImgs.get(0).id);
+                refreshAlbumState();
+            }));
+        }
+        items.add(new SItem(R.drawable.ic_grid, "Vorschaugröße", () -> {
+            ArrayList<SItem> s = new ArrayList<>();
+            for (int i = 0; i < SIZE_NAMES.length; i++) {
+                final int k = i;
+                SItem it = new SItem(0, SIZE_NAMES[i], () -> { sp.edit().putInt("cols", k + 2).apply(); showAlbum(a, NONE); });
+                it.checked = cols() - 2 == i;
+                s.add(it);
+            }
+            sheet("Vorschaugröße", s);
+        }));
+        items.add(new SItem(R.drawable.ic_edit, "Umbenennen", () -> albumNameDialog(a)));
+        items.add(new SItem(R.drawable.ic_star, "Cover zurücksetzen (erstes Bild)", () -> {
+            a.cover = null;
+            vault.save();
+            toast("Cover = erstes Bild");
+            showAlbum(a, NONE);
+        }));
+        SItem del = new SItem(R.drawable.ic_delete, "Album löschen", () ->
+                confirm("Album löschen?", "„" + a.name + "“ mit " + a.images.size() + " Bildern wird endgültig gelöscht.",
+                        "Löschen", () -> { vault.deleteAlbum(a); showAlbums(BACK); }));
+        del.color = RED;
+        items.add(del);
+        sheet(a.name, items);
     }
 
     static final String[] SIZE_NAMES = {"Sehr groß (2 Spalten)", "Groß (3 Spalten)", "Mittel (4 Spalten)",
             "Klein (5 Spalten)", "Sehr klein (6 Spalten)"};
 
-    void selectionMenu(Vault.Album a, List<Vault.Img> all) {
+    void selectionSheet(Vault.Album a) {
         List<Vault.Img> s = selected(a);
-        ArrayList<String> items = new ArrayList<>();
-        if (s.size() == 1) items.add("Als Album-Cover setzen");
-        items.add("Alle auswählen");
-        items.add("In anderes Album verschieben");
-        items.add("Zurück in die Galerie");
-        items.add("Löschen");
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setItems(items.toArray(new String[0]), (d, w) -> {
-                    String it = items.get(w);
-                    switch (it) {
-                        case "Als Album-Cover setzen":
-                            setCover(a, s.get(0));
-                            sel.clear();
-                            showAlbum(a);
-                            break;
-                        case "Alle auswählen":
-                            for (Vault.Img i : all) sel.add(i.id);
-                            showAlbum(a);
-                            break;
-                        case "In anderes Album verschieben":
-                            moveImages(a, s, () -> { sel.clear(); showAlbum(a); });
-                            break;
-                        case "Zurück in die Galerie":
-                            restoreImages(a, s, () -> { sel.clear(); showAlbum(a); });
-                            break;
-                        default:
-                            deleteImages(a, s);
-                    }
-                })
-                .show();
+        ArrayList<SItem> items = new ArrayList<>();
+        if (s.size() == 1) items.add(new SItem(R.drawable.ic_star, "Als Album-Cover setzen", () -> {
+            setCover(a, s.get(0));
+            sel.clear();
+            refreshAlbumState();
+        }));
+        items.add(new SItem(R.drawable.ic_restore, "Zurück in die Galerie", () -> restoreImages(a, s, () -> { sel.clear(); showAlbum(a, NONE); })));
+        SItem del = new SItem(R.drawable.ic_delete, "Löschen", () -> deleteImages(a, s, () -> { sel.clear(); showAlbum(a, NONE); }));
+        del.color = RED;
+        items.add(del);
+        sheet(s.size() + " ausgewählt", items);
     }
 
     void setCover(Vault.Album a, Vault.Img i) {
         a.cover = i.id;
         vault.save();
-        toast("Als Cover gesetzt");
+        toast("Als Album-Cover gesetzt");
     }
 
-    void deleteImages(Vault.Album a, List<Vault.Img> imgs) {
+    void deleteImages(Vault.Album a, List<Vault.Img> imgs, Runnable after) {
         if (imgs.isEmpty()) return;
-        confirm(imgs.size() + (imgs.size() == 1 ? " Bild" : " Bilder") + " endgültig löschen?", () -> {
-            vault.removeImages(a, imgs);
-            sel.clear();
-            showAlbum(a);
-        });
+        confirm(imgs.size() == 1 ? "Bild löschen?" : imgs.size() + " Bilder löschen?",
+                "Das kann nicht rückgängig gemacht werden.", "Löschen", () -> {
+                    vault.removeImages(a, imgs);
+                    after.run();
+                });
     }
 
     void moveImages(Vault.Album from, List<Vault.Img> imgs, Runnable after) {
-        ArrayList<Vault.Album> targets = new ArrayList<>();
-        for (Vault.Album x : vault.sortedAlbums(albumSort())) if (x != from) targets.add(x);
-        String[] names = new String[targets.size() + 1];
-        for (int i = 0; i < targets.size(); i++) names[i] = targets.get(i).name;
-        names[targets.size()] = "＋ Neues Album …";
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Verschieben nach")
-                .setItems(names, (d, w) -> {
-                    if (w < targets.size()) {
-                        vault.moveImages(from, targets.get(w), imgs);
-                        toast("Verschoben nach „" + targets.get(w).name + "“");
+        if (imgs.isEmpty()) return;
+        ArrayList<SItem> items = new ArrayList<>();
+        for (Vault.Album x : vault.sortedAlbums(albumSort())) {
+            if (x == from) continue;
+            items.add(new SItem(R.drawable.ic_photos, x.name, () -> {
+                vault.moveImages(from, x, imgs);
+                toast("Verschoben nach „" + x.name + "“");
+                after.run();
+            }));
+        }
+        items.add(new SItem(R.drawable.ic_add, "Neues Album …", () -> {
+            EditText et = field("Albumname");
+            et.setSingleLine(true);
+            FrameLayout f = new FrameLayout(this);
+            f.setPadding(dp(24), dp(8), dp(24), 0);
+            f.addView(et);
+            dlg(new AlertDialog.Builder(this, R.style.Dlg)
+                    .setTitle("Neues Album")
+                    .setView(f)
+                    .setPositiveButton("Erstellen", (d2, w2) -> {
+                        String n = et.getText().toString().trim();
+                        Vault.Album na = vault.createAlbum(n.isEmpty() ? "Album" : n);
+                        vault.moveImages(from, na, imgs);
+                        toast("Verschoben nach „" + na.name + "“");
                         after.run();
-                    } else {
-                        EditText et = new EditText(this);
-                        et.setSingleLine(true);
-                        et.setHint("Name");
-                        et.setTextColor(TXT);
-                        FrameLayout f = new FrameLayout(this);
-                        f.setPadding(dp(20), dp(8), dp(20), 0);
-                        f.addView(et);
-                        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                                .setTitle("Neues Album")
-                                .setView(f)
-                                .setPositiveButton("Erstellen", (d2, w2) -> {
-                                    String n = et.getText().toString().trim();
-                                    Vault.Album na = vault.createAlbum(n.isEmpty() ? "Album" : n);
-                                    vault.moveImages(from, na, imgs);
-                                    toast("Verschoben nach „" + na.name + "“");
-                                    after.run();
-                                })
-                                .setNegativeButton("Abbrechen", null)
-                                .show();
-                    }
-                })
-                .show();
+                    })
+                    .setNegativeButton("Abbrechen", null));
+            et.requestFocus();
+        }));
+        sheet("Verschieben nach", items);
     }
 
     /** Bilder wieder in die normale Galerie (Bilder/Tresor) legen und aus dem Tresor entfernen. */
     void restoreImages(Vault.Album a, List<Vault.Img> imgs, Runnable after) {
         if (imgs.isEmpty()) return;
-        confirm(imgs.size() + (imgs.size() == 1 ? " Bild" : " Bilder")
-                + " zurück in die Galerie legen (Ordner Bilder/Tresor) und aus dem Tresor entfernen?", () -> {
-            AlertDialog pd = progressDialog("Wiederherstellen …");
+        confirm("Zurück in die Galerie?", (imgs.size() == 1 ? "Das Bild wird" : imgs.size() + " Bilder werden")
+                + " im Ordner Bilder/Tresor gespeichert und aus dem Tresor entfernt.", "Wiederherstellen", () -> {
+            Prog pd = progress("Wiederherstellen", imgs.size());
             importExec.execute(() -> {
                 ArrayList<Vault.Img> ok = new ArrayList<>();
                 ContentResolver cr = getContentResolver();
+                int k = 0;
                 for (Vault.Img i : imgs) {
+                    k++;
                     try {
                         byte[] data = vault.readImage(i);
                         ContentValues cv = new ContentValues();
@@ -860,23 +1145,26 @@ public class MainActivity extends Activity {
                         cv.put(MediaStore.Images.Media.IS_PENDING, 1);
                         if (i.taken > 0) cv.put(MediaStore.Images.Media.DATE_TAKEN, i.taken);
                         Uri u = cr.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), cv);
-                        if (u == null) continue;
-                        try (OutputStream os = cr.openOutputStream(u)) {
-                            if (os == null) throw new Exception("no stream");
-                            os.write(data);
+                        if (u != null) {
+                            try (OutputStream os = cr.openOutputStream(u)) {
+                                if (os == null) throw new Exception("no stream");
+                                os.write(data);
+                            }
+                            ContentValues cv2 = new ContentValues();
+                            cv2.put(MediaStore.Images.Media.IS_PENDING, 0);
+                            cr.update(u, cv2, null, null);
+                            ok.add(i);
                         }
-                        ContentValues cv2 = new ContentValues();
-                        cv2.put(MediaStore.Images.Media.IS_PENDING, 0);
-                        cr.update(u, cv2, null, null);
-                        ok.add(i);
                     } catch (Exception e) {
                         // überspringen
                     }
+                    final int kk = k;
+                    ui.post(() -> pd.set(kk));
                 }
                 ui.post(() -> {
                     pd.dismiss();
                     vault.removeImages(a, ok);
-                    toast(ok.size() + " in Galerie wiederhergestellt"
+                    toast(ok.size() + " in der Galerie wiederhergestellt"
                             + (ok.size() < imgs.size() ? " (" + (imgs.size() - ok.size()) + " Fehler)" : ""));
                     if (!locked) after.run();
                 });
@@ -885,95 +1173,193 @@ public class MainActivity extends Activity {
     }
 
     // ======================================================================
-    // Bildansicht
+    // Bildansicht (Wischen mit ViewPager2)
     // ======================================================================
 
     void showViewer(Vault.Album a, List<Vault.Img> list0, int index) {
-        screen = "viewer";
+        if (index < 0) return;
         ArrayList<Vault.Img> list = new ArrayList<>(list0);
-        final int[] idx = {index};
-        root.removeAllViews();
         FrameLayout f = new FrameLayout(this);
         f.setBackgroundColor(Color.BLACK);
-        ZoomImageView z = new ZoomImageView(this);
-        f.addView(z, new FrameLayout.LayoutParams(-1, -1));
+        boolean[] barsOn = {true};
 
-        TextView title = text("", 17, TXT);
-        LinearLayout bar = hbox();
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(0xAA000000);
-        bar.setPadding(dp(4), dp(4), dp(4), dp(4));
-        bar.addView(iconBtn("‹", v -> showAlbum(a)));
-        title.setPadding(dp(8), 0, 0, 0);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        f.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        // --- Leisten (dezent, mit Verlauf) ---
+        LinearLayout top = hbox();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x8C000000, 0x00000000}));
+        top.setPadding(dp(4), insT + dp(2), dp(8), dp(28));
+        TextView counter = text("", 15, 0xE6FFFFFF);
+        LinearLayout bottom = hbox();
+        bottom.setGravity(Gravity.CENTER);
+        bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0x8C000000, 0x00000000}));
+        bottom.setPadding(dp(8), dp(32), dp(8), insB + dp(10));
 
-        Runnable[] load = new Runnable[1];
-        load[0] = () -> {
-            Vault.Img img = list.get(idx[0]);
-            title.setText((idx[0] + 1) + " / " + list.size() + (img.id.equals(a.cover) ? "   ★ Cover" : ""));
-            z.setTag(img.id);
-            Bitmap t = cache.get("t" + img.id);
-            z.setImageBitmap(t);
-            exec.execute(() -> {
-                try {
-                    byte[] d = vault.readImage(img);
-                    Bitmap bm = Vault.rotate(Vault.decodeSampled(d, 2560), img.rot);
-                    ui.post(() -> { if (!locked && img.id.equals(z.getTag())) z.setImageBitmap(bm); });
-                } catch (Throwable e) {
-                    ui.post(() -> { if (!locked) toast("Bild konnte nicht geladen werden"); });
+        ViewPager2 pager = new ViewPager2(this);
+        Runnable toggleBars = () -> {
+            barsOn[0] = !barsOn[0];
+            for (View v : new View[]{top, bottom}) {
+                if (barsOn[0]) {
+                    v.setVisibility(View.VISIBLE);
+                    v.animate().alpha(1f).setDuration(180).start();
+                } else {
+                    v.animate().alpha(0f).setDuration(180).withEndAction(() -> { if (!barsOn[0]) v.setVisibility(View.INVISIBLE); }).start();
                 }
-            });
+            }
+            systemBars(barsOn[0]);
         };
 
-        bar.addView(iconBtn("🗑", v -> {
-            Vault.Img img = list.get(idx[0]);
-            confirm("Bild endgültig löschen?", () -> {
-                ArrayList<Vault.Img> one = new ArrayList<>();
-                one.add(img);
-                vault.removeImages(a, one);
-                list.remove(idx[0]);
-                if (list.isEmpty()) { showAlbum(a); return; }
-                if (idx[0] >= list.size()) idx[0] = list.size() - 1;
-                load[0].run();
+        Ad<Vault.Img> pad = new Ad<Vault.Img>(list) {
+            View create(ViewGroup p) {
+                ZoomImageView z = new ZoomImageView(MainActivity.this);
+                z.setLayoutParams(new RecyclerView.LayoutParams(-1, -1));
+                z.setListener(toggleBars::run);
+                return z;
+            }
+
+            void bind(View v, Vault.Img img) { loadFull((ZoomImageView) v, img); }
+        };
+        pager.setAdapter(pad);
+        pager.setOffscreenPageLimit(1);
+        CompositePageTransformer tr = new CompositePageTransformer();
+        tr.addTransformer(new MarginPageTransformer(dp(18)));
+        tr.addTransformer((page, pos) -> {
+            float ap = Math.min(1f, Math.abs(pos));
+            float s = 1f - 0.08f * ap;
+            page.setScaleX(s);
+            page.setScaleY(s);
+            page.setAlpha(1f - 0.35f * ap);
+        });
+        pager.setPageTransformer(tr);
+        pager.setCurrentItem(Math.min(index, list.size() - 1), false);
+
+        Runnable updCounter = () -> {
+            if (list.isEmpty()) return;
+            int p = pager.getCurrentItem();
+            Vault.Img img = list.get(Math.min(p, list.size() - 1));
+            counter.setText((p + 1) + " von " + list.size() + (img.id.equals(a.cover) ? "  ·  Cover" : ""));
+        };
+        pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageSelected(int position) { updCounter.run(); }
+        });
+
+        f.addView(pager, new FrameLayout.LayoutParams(-1, -1));
+
+        top.addView(iconBtn(R.drawable.ic_back, "Zurück", v -> backFromViewer(a, list, pager)));
+        counter.setPadding(dp(8), 0, 0, 0);
+        top.addView(counter, new LinearLayout.LayoutParams(0, -2, 1f));
+        f.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        Runnable afterRemove = () -> {
+            int p = pager.getCurrentItem();
+            if (p >= list.size()) return;
+            list.remove(p);
+            pad.notifyItemRemoved(p);
+            if (list.isEmpty()) { showAlbum(a, BACK); return; }
+            updCounter.run();
+        };
+        boolean[] rotating = {false};
+        bottom.addView(barAction(R.drawable.ic_rotate, "Drehen", v -> {
+            if (rotating[0] || list.isEmpty()) return;
+            Vault.Img img = list.get(pager.getCurrentItem());
+            ZoomImageView z = currentPage(pager);
+            rotating[0] = true;
+            img.rot = (img.rot + 90) % 360;
+            vault.save();
+            exec.execute(() -> {
+                try { vault.rotateThumb(img); } catch (Exception ignored) { }
+                ui.post(() -> cache.remove("t" + img.id));
+            });
+            if (z == null) { rotating[0] = false; return; }
+            Bitmap before = bitmapOf(z);
+            z.rotateAnimated(() -> {
+                Bitmap now = bitmapOf(z);
+                if (now != null && now == before) z.setImageBitmap(Vault.rotateCopy(now, 90));
+                rotating[0] = false;
             });
         }));
-        bar.addView(iconBtn("⋮", v -> {
-            Vault.Img img = list.get(idx[0]);
-            String[] items = {"Als Album-Cover setzen", "In anderes Album verschieben", "Zurück in die Galerie"};
+        bottom.addView(barAction(R.drawable.ic_star, "Cover", v -> {
+            if (list.isEmpty()) return;
+            setCover(a, list.get(pager.getCurrentItem()));
+            updCounter.run();
+        }));
+        bottom.addView(barAction(R.drawable.ic_more, "Mehr", v -> {
+            if (list.isEmpty()) return;
+            Vault.Img img = list.get(pager.getCurrentItem());
             ArrayList<Vault.Img> one = new ArrayList<>();
             one.add(img);
-            Runnable afterRemove = () -> {
-                list.remove(img);
-                if (list.isEmpty()) { showAlbum(a); return; }
-                if (idx[0] >= list.size()) idx[0] = list.size() - 1;
-                if ("viewer".equals(screen)) load[0].run();
-            };
-            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                    .setItems(items, (d, w) -> {
-                        if (w == 0) { setCover(a, img); load[0].run(); }
-                        else if (w == 1) moveImages(a, one, afterRemove);
-                        else restoreImages(a, one, afterRemove);
-                    })
-                    .show();
+            ArrayList<SItem> items = new ArrayList<>();
+            items.add(new SItem(R.drawable.ic_move, "In anderes Album verschieben", () -> moveImages(a, one, afterRemove)));
+            items.add(new SItem(R.drawable.ic_restore, "Zurück in die Galerie", () -> restoreImages(a, one, afterRemove)));
+            SItem del = new SItem(R.drawable.ic_delete, "Löschen", () -> deleteImages(a, one, afterRemove));
+            del.color = RED;
+            items.add(del);
+            sheet(null, items);
         }));
+        f.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
-        z.setListener(new ZoomImageView.Listener() {
-            @Override
-            public void onSwipe(int dir) {
-                int n = idx[0] + dir;
-                if (n < 0 || n >= list.size()) return;
-                idx[0] = n;
-                load[0].run();
-            }
+        screen = "viewer";
+        setScreen("viewer", f, FADE);
+        updCounter.run();
+    }
 
-            @Override
-            public void onTap() {
-                bar.setVisibility(bar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+    void backFromViewer(Vault.Album a, List<Vault.Img> list, ViewPager2 pager) {
+        Vault.Img cur = list.isEmpty() ? null : list.get(Math.min(pager.getCurrentItem(), list.size() - 1));
+        showAlbum(a, BACK);
+        if (cur != null && curRv != null) {
+            int p = curImgs.indexOf(cur);
+            if (p >= 0) curRv.scrollToPosition(p);
+        }
+    }
+
+    View barAction(int icon, String label, View.OnClickListener l) {
+        LinearLayout b = vbox();
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(18), dp(6), dp(18), dp(6));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(icon);
+        iv.setColorFilter(Color.WHITE);
+        b.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView t = text(label, 12, 0xD9FFFFFF);
+        t.setPadding(0, dp(4), 0, 0);
+        b.addView(t);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    static Bitmap bitmapOf(ImageView v) {
+        Drawable d = v.getDrawable();
+        return d instanceof BitmapDrawable ? ((BitmapDrawable) d).getBitmap() : null;
+    }
+
+    ZoomImageView currentPage(ViewPager2 pager) {
+        View c = pager.getChildAt(0);
+        if (!(c instanceof RecyclerView)) return null;
+        RecyclerView.ViewHolder h = ((RecyclerView) c).findViewHolderForAdapterPosition(pager.getCurrentItem());
+        return h != null && h.itemView instanceof ZoomImageView ? (ZoomImageView) h.itemView : null;
+    }
+
+    void loadFull(ZoomImageView z, Vault.Img img) {
+        z.setTag(img.id);
+        Bitmap t = cache.get("t" + img.id);
+        z.setImageBitmap(t);
+        int rotAtStart = img.rot;
+        exec.execute(() -> {
+            try {
+                byte[] d = vault.readImage(img);
+                Bitmap bm = Vault.rotate(Vault.decodeSampled(d, 2560), rotAtStart);
+                ui.post(() -> {
+                    if (locked || !img.id.equals(z.getTag()) || bm == null) return;
+                    int diff = ((img.rot - rotAtStart) % 360 + 360) % 360;
+                    z.setImageBitmap(diff == 0 ? bm : Vault.rotateCopy(bm, diff));
+                });
+            } catch (Throwable e) {
+                ui.post(() -> { if (!locked) toast("Bild konnte nicht geladen werden"); });
             }
         });
-        root.addView(f);
-        load[0].run();
     }
 
     // ======================================================================
@@ -1016,48 +1402,55 @@ public class MainActivity extends Activity {
     void showPicker() {
         Vault.Album a = curAlbum;
         if (a == null) return;
-        screen = "picker";
-        root.removeAllViews();
+        FrameLayout frame = new FrameLayout(this);
         LinearLayout page = vbox();
         LinkedHashSet<Long> chosen = new LinkedHashSet<>();
         ArrayList<G> all = new ArrayList<>();
         ArrayList<G> shown = new ArrayList<>();
 
-        TextView title = text("Bilder wählen", 20, TXT);
-        TextView add = primary("Hinzufügen", null);
-        add.setPadding(dp(14), dp(8), dp(14), dp(8));
-        LinearLayout bar = topBar(iconBtn("‹", v -> showAlbum(a)), "");
-        bar.removeViewAt(1);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(dp(8), 0, 0, 0);
-        bar.addView(title, 1, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView allBtn = iconBtn("Alle", null);
-        allBtn.setTextSize(15);
-        bar.addView(allBtn);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
-        alp.setMargins(dp(4), 0, dp(8), 0);
-        bar.addView(add, alp);
+        TextView allBtn = textBtn("Alle", null);
+        LinearLayout bar = header(iconBtn(R.drawable.ic_back, "Zurück", v -> showAlbum(a, BACK)), "Fotos auswählen", allBtn);
+        TextView title = (TextView) bar.getChildAt(1);
         page.addView(bar);
 
-        Spinner sp2 = new Spinner(this);
-        sp2.setBackground(rounded(CARD, 10));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, dp(44));
-        slp.setMargins(dp(10), 0, dp(10), dp(8));
-        page.addView(sp2, slp);
+        HorizontalScrollView chipsScroll = new HorizontalScrollView(this);
+        chipsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = hbox();
+        chips.setPadding(dp(14), 0, dp(14), dp(10));
+        chipsScroll.addView(chips);
+        page.addView(chipsScroll);
 
         TextView loading = text("Lade Galerie …", 15, SUB);
-        loading.setPadding(dp(20), dp(20), dp(20), dp(20));
+        loading.setGravity(Gravity.CENTER);
+        loading.setPadding(dp(20), dp(40), dp(20), dp(20));
         page.addView(loading);
 
         GridView g = new GridView(this);
         g.setNumColumns(4);
         g.setHorizontalSpacing(dp(2));
         g.setVerticalSpacing(dp(2));
-        g.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        g.setPadding(dp(2), 0, dp(2), dp(100));
+        g.setClipToPadding(false);
+        g.setSelector(new ColorDrawable(Color.TRANSPARENT));
         page.addView(g, new LinearLayout.LayoutParams(-1, 0, 1f));
-        root.addView(page);
+        frame.addView(page);
 
-        Runnable updTitle = () -> title.setText(chosen.isEmpty() ? "Bilder wählen" : chosen.size() + " gewählt");
+        TextView add = (TextView) extFab(R.drawable.ic_add, "Hinzufügen", null);
+        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(-2, dp(56), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        alp.setMargins(dp(20), dp(20), dp(20), dp(20));
+        frame.addView(add, alp);
+        add.setVisibility(View.GONE);
+
+        Runnable upd = () -> {
+            title.setText(chosen.isEmpty() ? "Fotos auswählen" : chosen.size() + " ausgewählt");
+            add.setText(chosen.isEmpty() ? "Hinzufügen" : chosen.size() + " hinzufügen");
+            boolean show = !chosen.isEmpty();
+            if (show && add.getVisibility() != View.VISIBLE) {
+                add.setVisibility(View.VISIBLE);
+                add.setTranslationY(dp(90));
+                add.animate().translationY(0).setDuration(200).setInterpolator(new DecelerateInterpolator()).start();
+            } else if (!show) add.setVisibility(View.GONE);
+        };
 
         BaseAdapter ad = new BaseAdapter() {
             public int getCount() { return shown.size(); }
@@ -1067,27 +1460,36 @@ public class MainActivity extends Activity {
             public View getView(int p, View cv, ViewGroup parent) {
                 FrameLayout cell;
                 SquareImageView iv;
-                TextView check;
+                ImageView check;
                 if (cv instanceof FrameLayout) {
                     cell = (FrameLayout) cv;
                     iv = (SquareImageView) cell.getChildAt(0);
-                    check = (TextView) cell.getChildAt(1);
+                    check = (ImageView) cell.getChildAt(1);
                 } else {
                     cell = new FrameLayout(MainActivity.this);
                     iv = new SquareImageView(MainActivity.this);
-                    iv.setBackgroundColor(CARD);
+                    iv.setBackgroundColor(SURF);
                     cell.addView(iv, new FrameLayout.LayoutParams(-1, -2));
-                    check = text("✓", 14, Color.WHITE);
-                    check.setGravity(Gravity.CENTER);
-                    check.setBackground(rounded(ACC, 11));
-                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
+                    check = new ImageView(MainActivity.this);
+                    check.setImageResource(R.drawable.ic_check);
+                    check.setColorFilter(ON_ACC);
+                    check.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    check.setPadding(dp(3), dp(3), dp(3), dp(3));
+                    GradientDrawable cg = new GradientDrawable();
+                    cg.setShape(GradientDrawable.OVAL);
+                    cg.setColor(ACC);
+                    cg.setStroke(dp(2), BG);
+                    check.setBackground(cg);
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
                     lp.setMargins(dp(5), dp(5), dp(5), dp(5));
                     cell.addView(check, lp);
                 }
                 G it = shown.get(p);
                 boolean on = chosen.contains(it.id);
                 check.setVisibility(on ? View.VISIBLE : View.GONE);
-                iv.setAlpha(on ? 0.5f : 1f);
+                float s = on ? 0.84f : 1f;
+                iv.setScaleX(s);
+                iv.setScaleY(s);
                 loadGalleryThumb(iv, it);
                 return cell;
             }
@@ -1095,23 +1497,31 @@ public class MainActivity extends Activity {
         g.setAdapter(ad);
         g.setOnItemClickListener((p, v, pos, id) -> {
             G it = shown.get(pos);
-            if (!chosen.remove(it.id)) chosen.add(it.id);
-            ad.notifyDataSetChanged();
-            updTitle.run();
+            boolean on = !chosen.remove(it.id);
+            if (on) chosen.add(it.id);
+            if (v instanceof FrameLayout) {
+                FrameLayout cell = (FrameLayout) v;
+                float s = on ? 0.84f : 1f;
+                cell.getChildAt(0).animate().scaleX(s).scaleY(s).setDuration(130).start();
+                cell.getChildAt(1).setVisibility(on ? View.VISIBLE : View.GONE);
+            }
+            upd.run();
         });
         allBtn.setOnClickListener(v -> {
             boolean allOn = true;
             for (G it : shown) if (!chosen.contains(it.id)) { allOn = false; break; }
             for (G it : shown) { if (allOn) chosen.remove(it.id); else chosen.add(it.id); }
             ad.notifyDataSetChanged();
-            updTitle.run();
+            upd.run();
         });
         add.setOnClickListener(v -> {
-            if (chosen.isEmpty()) { toast("Erst Bilder antippen"); return; }
+            if (chosen.isEmpty()) return;
             ArrayList<G> picks = new ArrayList<>();
             for (G it : all) if (chosen.contains(it.id)) picks.add(it);
             importPicks(a, picks);
         });
+
+        setScreen("picker", frame, FWD);
 
         exec.execute(() -> {
             ArrayList<G> res = new ArrayList<>();
@@ -1148,50 +1558,45 @@ public class MainActivity extends Activity {
                 shown.addAll(res);
                 loading.setVisibility(res.isEmpty() ? View.VISIBLE : View.GONE);
                 if (res.isEmpty()) loading.setText("Keine Bilder gefunden.");
-                ArrayList<String> names = new ArrayList<>();
-                names.add("Alle Bilder (" + res.size() + ")");
                 ArrayList<String> keys = new ArrayList<>();
                 keys.add(null);
-                for (String bk : buckets) {
+                keys.addAll(buckets);
+                ArrayList<TextView> chipViews = new ArrayList<>();
+                for (int i = 0; i < keys.size(); i++) {
+                    String k = keys.get(i);
                     int n = 0;
-                    for (G it : res) if (bk.equals(it.bucket)) n++;
-                    names.add(bk + " (" + n + ")");
-                    keys.add(bk);
-                }
-                ArrayAdapter<String> sa = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, names) {
-                    @Override
-                    public View getView(int position, View convertView, ViewGroup parent) {
-                        TextView t = (TextView) super.getView(position, convertView, parent);
-                        t.setTextColor(TXT);
-                        t.setPadding(dp(12), 0, dp(12), 0);
-                        return t;
-                    }
-                };
-                sa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-                sp2.setAdapter(sa);
-                sp2.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                    @Override
-                    public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                        String k = keys.get(position);
+                    for (G it : res) if (k == null || k.equals(it.bucket)) n++;
+                    TextView chip = text((k == null ? "Alle" : k) + "  " + n, 14, TXT);
+                    chip.setPadding(dp(14), dp(8), dp(14), dp(8));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                    lp.setMargins(0, 0, dp(8), 0);
+                    chips.addView(chip, lp);
+                    chipViews.add(chip);
+                    chip.setOnClickListener(v -> {
+                        for (TextView cvw : chipViews) styleChip(cvw, cvw == v);
                         shown.clear();
                         for (G it : all) if (k == null || k.equals(it.bucket)) shown.add(it);
                         ad.notifyDataSetChanged();
                         g.setSelection(0);
-                    }
-
-                    @Override
-                    public void onNothingSelected(AdapterView<?> parent) { }
-                });
+                    });
+                    styleChip(chip, i == 0);
+                }
                 ad.notifyDataSetChanged();
             });
         });
+    }
+
+    void styleChip(TextView t, boolean on) {
+        t.setTextColor(on ? ON_ACC : TXT);
+        t.setTypeface(on ? medium() : Typeface.DEFAULT);
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(on ? ACC : SURF2, 18), null));
     }
 
     void loadGalleryThumb(ImageView iv, G it) {
         String key = "g" + it.id;
         iv.setTag(key);
         Bitmap b = cache.get(key);
-        if (b != null) { iv.setImageBitmap(b); return; }
+        if (b != null) { iv.setImageBitmap(b); iv.setAlpha(1f); return; }
         iv.setImageDrawable(null);
         exec.execute(() -> {
             if (!key.equals(iv.getTag())) return;
@@ -1200,7 +1605,7 @@ public class MainActivity extends Activity {
                 ui.post(() -> {
                     if (locked) return;
                     cache.put(key, bm);
-                    if (key.equals(iv.getTag())) iv.setImageBitmap(bm);
+                    if (key.equals(iv.getTag())) fadeIn(iv, bm);
                 });
             } catch (Exception ignored) { }
         });
@@ -1208,8 +1613,8 @@ public class MainActivity extends Activity {
 
     /** Bilder verschlüsselt in den Tresor kopieren, danach aus der Galerie löschen. */
     void importPicks(Vault.Album a, List<G> picks) {
-        showAlbum(a);
-        AlertDialog pd = progressDialog("Importiere 0 / " + picks.size() + " …");
+        showAlbum(a, BACK);
+        Prog pd = progress("Bilder werden verschlüsselt", picks.size());
         long now = System.currentTimeMillis();
         importExec.execute(() -> {
             ArrayList<Vault.Img> done = new ArrayList<>();
@@ -1236,18 +1641,16 @@ public class MainActivity extends Activity {
                     // Bild überspringen
                 }
                 final int kk = k;
-                ui.post(() -> {
-                    TextView tv = pd.findViewById(android.R.id.message);
-                    if (tv != null) tv.setText("Importiere " + kk + " / " + picks.size() + " …");
-                });
+                ui.post(() -> pd.set(kk));
             }
             ui.post(() -> {
                 pd.dismiss();
                 vault.addImages(a, done);
                 int fail = picks.size() - done.size();
-                toast(done.size() + " Bild(er) im Tresor" + (fail > 0 ? ", " + fail + " fehlgeschlagen" : ""));
+                toast(done.size() + (done.size() == 1 ? " Bild" : " Bilder") + " im Tresor"
+                        + (fail > 0 ? ", " + fail + " fehlgeschlagen" : ""));
                 if (!locked) {
-                    if ("album".equals(screen) && curAlbum == a) showAlbum(a);
+                    if ("album".equals(screen) && curAlbum == a) showAlbum(a, NONE);
                     if (!okUris.isEmpty()) deleteFromGallery(okUris);
                 } else {
                     pendingGalleryDelete.addAll(okUris);
@@ -1280,24 +1683,38 @@ public class MainActivity extends Activity {
     // Einstellungen
     // ======================================================================
 
-    void showSettings() {
-        screen = "settings";
+    void showSettings(int dir) {
         lastScreen = "settings";
-        root.removeAllViews();
         LinearLayout page = vbox();
-        page.addView(topBar(iconBtn("‹", v -> showAlbums()), "Einstellungen"));
+        page.addView(header(iconBtn(R.drawable.ic_back, "Zurück", v -> showAlbums(BACK)), "Einstellungen", null));
         LinearLayout l = vbox();
-        l.setPadding(dp(18), 0, dp(18), dp(40));
+        l.setPadding(dp(16), 0, dp(16), dp(40));
 
-        // Vorschaugröße
-        section(l, "Vorschaugröße in Alben");
-        TextView sizeLbl = text(SIZE_NAMES[cols() - 2], 15, TXT);
-        l.addView(sizeLbl);
+        // Darstellung
+        section(l, "Darstellung");
+        LinearLayout c1 = card();
+        l.addView(c1);
+        LinearLayout sz = vbox();
+        sz.setPadding(dp(20), dp(14), dp(20), dp(10));
+        LinearLayout szTop = hbox();
+        szTop.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView szIc = new ImageView(this);
+        szIc.setImageResource(R.drawable.ic_grid);
+        szIc.setColorFilter(SUB);
+        szTop.addView(szIc, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        LinearLayout szTx = vbox();
+        szTx.setPadding(dp(18), 0, 0, 0);
+        szTx.addView(text("Vorschaugröße in Alben", 16, TXT));
+        TextView sizeLbl = text(SIZE_NAMES[cols() - 2], 13, SUB);
+        szTx.addView(sizeLbl);
+        szTop.addView(szTx, new LinearLayout.LayoutParams(0, -2, 1f));
+        sz.addView(szTop);
         SeekBar sb = new SeekBar(this);
         sb.setMax(4);
         sb.setProgress(cols() - 2);
         sb.setProgressTintList(ColorStateList.valueOf(ACC));
         sb.setThumbTintList(ColorStateList.valueOf(ACC));
+        sb.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF3A3E48));
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar s, int p, boolean u) {
@@ -1307,154 +1724,387 @@ public class MainActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar s) { }
             @Override public void onStopTrackingTouch(SeekBar s) { }
         });
-        l.addView(sb, new LinearLayout.LayoutParams(-1, dp(44)));
-        LinearLayout hint = hbox();
-        TextView big = text("groß", 13, SUB);
-        TextView small = text("klein", 13, SUB);
-        small.setGravity(Gravity.END);
-        hint.addView(big, new LinearLayout.LayoutParams(0, -2, 1f));
-        hint.addView(small, new LinearLayout.LayoutParams(0, -2, 1f));
-        l.addView(hint);
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(-1, dp(40));
+        sblp.topMargin = dp(6);
+        sz.addView(sb, sblp);
+        c1.addView(sz);
 
-        section(l, "Sortierung der Bilder");
-        radio(l, Vault.IMG_SORTS, imgSort(), i -> sp.edit().putInt("imgSort", i).apply());
+        // Sortierung
+        section(l, "Sortierung");
+        LinearLayout c2 = card();
+        l.addView(c2);
+        c2.addView(row(R.drawable.ic_photos, "Bilder (Standard)", Vault.IMG_SORTS[imgSort()], null, v -> {
+            ArrayList<SItem> s = new ArrayList<>();
+            for (int i = 0; i < Vault.IMG_SORTS.length; i++) {
+                final int k = i;
+                SItem it = new SItem(0, Vault.IMG_SORTS[i], () -> { sp.edit().putInt("imgSort", k).apply(); showSettings(NONE); });
+                it.checked = imgSort() == i;
+                s.add(it);
+            }
+            sheet("Standard-Sortierung für Bilder", s);
+        }));
+        c2.addView(row(R.drawable.ic_sort, "Alben", Vault.ALBUM_SORTS[albumSort()], null, v -> {
+            ArrayList<SItem> s = new ArrayList<>();
+            int cur = albumSort();
+            for (int i = 0; i < Vault.ALBUM_SORTS.length; i++) {
+                final int k = i;
+                SItem it = new SItem(0, Vault.ALBUM_SORTS[i], () -> {
+                    if (k == 4 && cur != 4) vault.setAlbumOrder(new ArrayList<>(vault.sortedAlbums(cur)));
+                    sp.edit().putInt("albumSort", k).apply();
+                    showSettings(NONE);
+                });
+                it.checked = cur == i;
+                s.add(it);
+            }
+            sheet("Sortierung der Alben", s);
+        }));
+        TextView sortHint = text("Jedes Album kann über das Sortier-Symbol eine eigene Sortierung bekommen. "
+                + "Bei „Eigene Reihenfolge“ kommen neue Bilder oben dazu und lassen sich per „Anordnen“ verschieben.", 13, SUB);
+        sortHint.setPadding(dp(8), dp(8), dp(8), 0);
+        l.addView(sortHint);
 
-        section(l, "Sortierung der Alben");
-        radio(l, Vault.ALBUM_SORTS, albumSort(), i -> sp.edit().putInt("albumSort", i).apply());
-
-        section(l, "Sperre");
-        l.addView(text("Aktuell: " + typeName(lockType()), 15, TXT));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-        blp.topMargin = dp(10);
-        l.addView(secondary("Sperrmethode ändern (PIN / Passwort / Muster)", v -> showSetup(true)), blp);
+        // Sicherheit
+        section(l, "Sicherheit");
+        LinearLayout c3 = card();
+        l.addView(c3);
+        c3.addView(row(R.drawable.ic_lock, "Sperrmethode", typeName(lockType()), null, v -> showSetup(true)));
         Switch bio = new Switch(this);
-        bio.setText("Mit Fingerabdruck / Gesicht entsperren");
-        bio.setTextColor(TXT);
-        bio.setTextSize(15);
-        bio.setPadding(0, dp(14), 0, dp(6));
         bio.setChecked(sp.getBoolean("bio", false));
         bio.setEnabled(bioAvailable());
+        bio.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACC, 0xFFB0B4BC}));
+        bio.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x888AB4F8, 0xFF3A3E48}));
         bio.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean("bio", on).apply());
-        l.addView(bio);
-        if (!bioAvailable()) l.addView(text("Keine Biometrie eingerichtet (in den Android-Einstellungen hinzufügen).", 13, SUB));
-        TextView lockInfo = text("Der Tresor sperrt sich automatisch, sobald du die App verlässt. "
-                + "In der App-Übersicht ist der Inhalt unsichtbar, Screenshots sind blockiert.", 13, SUB);
-        lockInfo.setPadding(0, dp(8), 0, 0);
-        l.addView(lockInfo);
+        View bioRow = row(R.drawable.ic_fingerprint, "Biometrie",
+                bioAvailable() ? "Fingerabdruck / Gesicht" : "Nicht eingerichtet (Android-Einstellungen)", bio,
+                v -> { if (bio.isEnabled()) bio.toggle(); });
+        c3.addView(bioRow);
+        c3.addView(row(R.drawable.ic_shield, "Automatisch sperren", "Sofort beim Verlassen · App-Vorschau verborgen", null, null));
 
+        // Galerie
         section(l, "Galerie");
+        LinearLayout c4 = card();
+        l.addView(c4);
         boolean canManage = Build.VERSION.SDK_INT >= 31 && MediaStore.canManageMedia(this);
-        l.addView(text("Hinzugefügte Bilder werden aus der Galerie gelöscht. Android fragt dabei normalerweise "
-                + "nach. Mit der Erlaubnis „Medien verwalten“ fällt die Nachfrage weg.", 14, SUB));
-        TextView st = text(canManage ? "✓ Erlaubnis erteilt – Löschen ohne Nachfrage" : "✗ Erlaubnis nicht erteilt", 15,
-                canManage ? 0xFF57C47A : TXT);
-        st.setPadding(0, dp(8), 0, 0);
-        l.addView(st);
-        if (Build.VERSION.SDK_INT >= 31 && !canManage) {
-            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
-            mlp.topMargin = dp(10);
-            l.addView(secondary("Erlaubnis „Medien verwalten“ öffnen", v -> {
-                try {
-                    allowLeave = true;
-                    startActivity(new Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:" + getPackageName())));
-                } catch (Exception e) {
-                    allowLeave = false;
-                    toast("Nicht verfügbar");
-                }
-            }), mlp);
-        }
+        c4.addView(row(R.drawable.ic_delete, "Ohne Nachfrage löschen",
+                canManage ? "Aktiv – hinzugefügte Bilder werden direkt aus der Galerie gelöscht"
+                        : "Aus – Android fragt beim Hinzufügen jedes Mal nach. Tippen zum Erlauben", null,
+                canManage || Build.VERSION.SDK_INT < 31 ? null : v -> {
+                    try {
+                        allowLeave = true;
+                        startActivity(new Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) {
+                        allowLeave = false;
+                        toast("Nicht verfügbar");
+                    }
+                }));
 
+        // Info
         section(l, "Info");
+        LinearLayout c5 = card();
+        l.addView(c5);
         int total = 0;
         for (Vault.Album a : vault.albums) total += a.images.size();
-        l.addView(text(vault.albums.size() + " Alben, " + total + " Bilder.\n\n"
-                + "Bilder werden verschlüsselt (AES-256) nur in der App gespeichert. "
-                + "Achtung: Wird die App deinstalliert oder werden ihre Daten gelöscht, sind alle Bilder weg. "
-                + "Vorher mit „Zurück in die Galerie“ sichern.", 14, SUB));
+        TextView info = text(vault.albums.size() + " Alben · " + total + " Bilder\n\n"
+                + "Alle Bilder sind mit AES-256 verschlüsselt und liegen nur in dieser App. "
+                + "Wird die App deinstalliert oder werden ihre Daten gelöscht, sind die Bilder weg – "
+                + "vorher mit „Zurück in die Galerie“ sichern.", 14, SUB);
+        info.setPadding(dp(20), dp(16), dp(20), dp(16));
+        info.setLineSpacing(0, 1.15f);
+        c5.addView(info);
 
         ScrollView sv = new ScrollView(this);
         sv.addView(l);
         page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
-        root.addView(page);
+        setScreen("settings", page, dir);
     }
 
     void section(LinearLayout l, String title) {
-        TextView t = text(title.toUpperCase(), 13, ACC);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setLetterSpacing(0.06f);
-        t.setPadding(0, dp(26), 0, dp(8));
+        TextView t = text(title, 13, ACC);
+        t.setTypeface(medium());
+        t.setPadding(dp(8), dp(24), 0, dp(8));
         l.addView(t);
     }
 
-    void radio(LinearLayout l, String[] items, int cur, Consumer<Integer> onPick) {
-        RadioGroup rg = new RadioGroup(this);
-        int[] ids = new int[items.length];
-        for (int i = 0; i < items.length; i++) {
-            RadioButton rb = new RadioButton(this);
-            ids[i] = View.generateViewId();
-            rb.setId(ids[i]);
-            rb.setText(items[i]);
-            rb.setTextColor(TXT);
-            rb.setTextSize(15);
-            rb.setButtonTintList(ColorStateList.valueOf(ACC));
-            rb.setPadding(dp(6), dp(8), 0, dp(8));
-            rg.addView(rb);
+    // ======================================================================
+    // Bausteine
+    // ======================================================================
+
+    /** Einfacher RecyclerView-Adapter über eine Liste. */
+    abstract class Ad<T> extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        final List<T> items;
+
+        Ad(List<T> l) { items = l; }
+
+        abstract View create(ViewGroup p);
+
+        abstract void bind(View v, T item);
+
+        @Override
+        public int getItemCount() { return items.size(); }
+
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup p, int type) {
+            return new RecyclerView.ViewHolder(create(p)) { };
         }
-        rg.check(ids[Math.max(0, Math.min(cur, items.length - 1))]);
-        rg.setOnCheckedChangeListener((g, id) -> {
-            for (int i = 0; i < ids.length; i++) if (ids[i] == id) onPick.accept(i);
-        });
-        l.addView(rg);
+
+        @Override
+        public void onBindViewHolder(RecyclerView.ViewHolder h, int pos) { bind(h.itemView, items.get(pos)); }
     }
 
-    // ======================================================================
-    // Hilfen
-    // ======================================================================
+    static <T> void moveItem(List<T> l, int from, int to) {
+        T x = l.remove(from);
+        l.add(to, x);
+    }
+
+    ItemTouchHelper dragHelper(List<?> items, RecyclerView.Adapter<?> ad, Runnable commit) {
+        return new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
+            boolean moved = false;
+
+            @Override
+            public boolean onMove(RecyclerView rv, RecyclerView.ViewHolder a, RecyclerView.ViewHolder b) {
+                int from = a.getBindingAdapterPosition(), to = b.getBindingAdapterPosition();
+                if (from < 0 || to < 0) return false;
+                moveItem(items, from, to);
+                ad.notifyItemMoved(from, to);
+                moved = true;
+                return true;
+            }
+
+            @Override
+            public void onSwiped(RecyclerView.ViewHolder vh, int dir) { }
+
+            @Override
+            public boolean isLongPressDragEnabled() { return true; }
+
+            @Override
+            public void onSelectedChanged(RecyclerView.ViewHolder vh, int state) {
+                super.onSelectedChanged(vh, state);
+                if (vh != null && state == ItemTouchHelper.ACTION_STATE_DRAG) {
+                    vh.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    vh.itemView.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start();
+                    vh.itemView.setElevation(dp(10));
+                }
+            }
+
+            @Override
+            public void clearView(RecyclerView rv, RecyclerView.ViewHolder vh) {
+                super.clearView(rv, vh);
+                vh.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                vh.itemView.setElevation(0);
+                if (moved) {
+                    moved = false;
+                    commit.run();
+                }
+            }
+        });
+    }
+
+    void hideFabOnScroll(RecyclerView rv) {
+        rv.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(RecyclerView r, int dx, int dy) {
+                View fab = curFab;
+                if (fab == null || fab.getVisibility() != View.VISIBLE) return;
+                if (dy > 6) fab.animate().translationY(dp(120)).setDuration(180).start();
+                else if (dy < -6) fab.animate().translationY(0).setDuration(180).start();
+            }
+        });
+    }
+
+    static class SItem {
+        int icon, color;
+        String label;
+        Runnable run;
+        boolean checked;
+
+        SItem(int icon, String label, Runnable run) {
+            this.icon = icon;
+            this.label = label;
+            this.run = run;
+        }
+    }
+
+    /** Menü, das von unten hereinfährt. */
+    void sheet(String title, List<SItem> items) {
+        Dialog d = new Dialog(this, R.style.Sheet);
+        LinearLayout box = vbox();
+        GradientDrawable bg = new GradientDrawable();
+        float r = dp(28);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        bg.setColor(SURF);
+        box.setBackground(bg);
+        box.setPadding(0, dp(10), 0, dp(16));
+        View handle = new View(this);
+        handle.setBackground(rounded(0xFF3A3E48, 3));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(36), dp(4));
+        hl.gravity = Gravity.CENTER_HORIZONTAL;
+        hl.bottomMargin = dp(12);
+        box.addView(handle, hl);
+        if (title != null) {
+            TextView t = text(title, 14, SUB);
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setPadding(dp(24), 0, dp(24), dp(8));
+            box.addView(t);
+        }
+        for (SItem it : items) {
+            LinearLayout row = hbox();
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(24), 0, dp(20), 0);
+            row.setMinimumHeight(dp(54));
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, new ColorDrawable(Color.WHITE)));
+            if (it.icon != 0) {
+                ImageView ic = new ImageView(this);
+                ic.setImageResource(it.icon);
+                ic.setColorFilter(it.color != 0 ? it.color : SUB);
+                row.addView(ic, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            }
+            TextView tv = text(it.label, 16, it.color != 0 ? it.color : (it.checked ? ACC : TXT));
+            tv.setPadding(it.icon != 0 ? dp(20) : 0, 0, dp(8), 0);
+            row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (it.checked) {
+                ImageView ck = new ImageView(this);
+                ck.setImageResource(R.drawable.ic_check);
+                ck.setColorFilter(ACC);
+                row.addView(ck, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            }
+            row.setOnClickListener(v -> {
+                d.dismiss();
+                if (it.run != null) it.run.run();
+            });
+            box.addView(row);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        d.setContentView(sv);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(-1, -2);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+            w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        d.show();
+    }
+
+    AlertDialog dlg(AlertDialog.Builder b) {
+        AlertDialog d = b.create();
+        if (d.getWindow() != null) d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.show();
+        return d;
+    }
+
+    void confirm(String title, String msg, String yes, Runnable run) {
+        AlertDialog d = dlg(new AlertDialog.Builder(this, R.style.Dlg)
+                .setTitle(title)
+                .setMessage(msg)
+                .setPositiveButton(yes, (x, w) -> run.run())
+                .setNegativeButton("Abbrechen", null));
+        if ("Löschen".equals(yes) && d.getButton(AlertDialog.BUTTON_POSITIVE) != null)
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(RED);
+    }
+
+    class Prog {
+        AlertDialog d;
+        ProgressBar pb;
+        TextView t;
+        int max;
+
+        void set(int k) {
+            pb.setProgress(k);
+            t.setText(k + " von " + max);
+        }
+
+        void dismiss() { d.dismiss(); }
+    }
+
+    Prog progress(String title, int max) {
+        Prog p = new Prog();
+        p.max = max;
+        LinearLayout box = vbox();
+        box.setPadding(dp(24), dp(8), dp(24), dp(4));
+        p.pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        p.pb.setMax(Math.max(1, max));
+        p.pb.setProgressTintList(ColorStateList.valueOf(ACC));
+        p.pb.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF3A3E48));
+        box.addView(p.pb, new LinearLayout.LayoutParams(-1, dp(12)));
+        p.t = text("0 von " + max, 14, SUB);
+        p.t.setPadding(0, dp(8), 0, 0);
+        box.addView(p.t);
+        p.d = dlg(new AlertDialog.Builder(this, R.style.Dlg).setTitle(title).setView(box).setCancelable(false));
+        return p;
+    }
 
     void loadThumb(ImageView iv, Vault.Img img) {
         String key = "t" + img.id;
+        iv.clearColorFilter();
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        if (key.equals(iv.getTag()) && bitmapOf(iv) != null && bitmapOf(iv) == cache.get(key)) return;
         iv.setTag(key);
-        if (iv instanceof SquareImageView) iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         Bitmap b = cache.get(key);
-        if (b != null) { iv.setImageBitmap(b); return; }
+        if (b != null) { iv.setImageBitmap(b); iv.setAlpha(1f); return; }
         iv.setImageDrawable(null);
         exec.execute(() -> {
             if (!key.equals(iv.getTag())) return;
             try {
                 byte[] d = vault.readThumb(img);
-                Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(d, 0, d.length);
+                Bitmap bm = BitmapFactory.decodeByteArray(d, 0, d.length);
                 if (bm == null) return;
                 ui.post(() -> {
                     if (locked) return;
                     cache.put(key, bm);
-                    if (key.equals(iv.getTag())) iv.setImageBitmap(bm);
+                    if (key.equals(iv.getTag())) fadeIn(iv, bm);
                 });
             } catch (Exception ignored) { }
         });
     }
 
-    void choice(String title, String[] items, int cur, Consumer<Integer> onPick) {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle(title)
-                .setSingleChoiceItems(items, cur, (d, w) -> { d.dismiss(); onPick.accept(w); })
-                .show();
+    void fadeIn(ImageView iv, Bitmap bm) {
+        iv.setImageBitmap(bm);
+        iv.setAlpha(0f);
+        iv.animate().alpha(1f).setDuration(160).start();
     }
 
-    void confirm(String msg, Runnable yes) {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setMessage(msg)
-                .setPositiveButton("Ja", (d, w) -> yes.run())
-                .setNegativeButton("Abbrechen", null)
-                .show();
+    void pressEffect(View v) {
+        v.setOnTouchListener((x, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    if (!arrange) x.animate().scaleX(0.96f).scaleY(0.96f).setDuration(100).start();
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    x.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+                    break;
+            }
+            return false;
+        });
     }
 
-    AlertDialog progressDialog(String msg) {
-        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setMessage(msg)
-                .setCancelable(false)
-                .create();
-        d.show();
-        return d;
+    View emptyState(int icon, String title, String sub) {
+        LinearLayout l = vbox();
+        l.setGravity(Gravity.CENTER);
+        l.setPadding(dp(40), 0, dp(40), dp(80));
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(icon);
+        ic.setColorFilter(SUB);
+        ic.setScaleType(ImageView.ScaleType.CENTER);
+        ic.setBackground(oval(SURF));
+        l.addView(ic, new LinearLayout.LayoutParams(dp(88), dp(88)));
+        TextView t = text(title, 18, TXT);
+        t.setTypeface(medium());
+        t.setPadding(0, dp(18), 0, dp(6));
+        l.addView(t);
+        TextView s = text(sub, 14, SUB);
+        s.setGravity(Gravity.CENTER);
+        l.addView(s);
+        return l;
+    }
+
+    void shake(View v) {
+        if (v == null) return;
+        ObjectAnimator.ofFloat(v, "translationX", 0, dp(14), -dp(14), dp(10), -dp(10), dp(5), -dp(5), 0)
+                .setDuration(380).start();
     }
 
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
@@ -1462,13 +2112,14 @@ public class MainActivity extends Activity {
     void hideKeyboard() {
         View v = getCurrentFocus();
         if (v != null) {
-            android.view.inputmethod.InputMethodManager imm =
-                    (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
         }
     }
 
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    static Typeface medium() { return Typeface.create("sans-serif-medium", Typeface.NORMAL); }
 
     LinearLayout vbox() {
         LinearLayout l = new LinearLayout(this);
@@ -1497,6 +2148,18 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    EditText field(String hint) {
+        EditText et = new EditText(this);
+        et.setHint(hint);
+        et.setTextColor(TXT);
+        et.setHintTextColor(SUB);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        et.setSingleLine(true);
+        et.setBackground(rounded(SURF2, 14));
+        et.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return et;
+    }
+
     GradientDrawable rounded(int color, float radiusDp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
@@ -1504,54 +2167,117 @@ public class MainActivity extends Activity {
         return g;
     }
 
-    RippleDrawable ripple(int color, float radiusDp) {
-        return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), rounded(color, radiusDp), null);
+    GradientDrawable oval(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        return g;
     }
 
-    TextView primary(String s, View.OnClickListener l) {
-        TextView t = text(s, 16, Color.WHITE);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+    LinearLayout card() {
+        LinearLayout c = vbox();
+        c.setBackground(rounded(SURF, 22));
+        c.setClipToOutline(true);
+        c.setPadding(0, dp(4), 0, dp(4));
+        return c;
+    }
+
+    View row(int icon, String title, String sub, View right, View.OnClickListener l) {
+        LinearLayout r = hbox();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(20), dp(14), dp(16), dp(14));
+        r.setMinimumHeight(dp(64));
+        if (l != null) {
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, new ColorDrawable(Color.WHITE)));
+            r.setOnClickListener(l);
+        }
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(icon);
+        ic.setColorFilter(SUB);
+        r.addView(ic, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        LinearLayout tx = vbox();
+        tx.setPadding(dp(18), 0, dp(8), 0);
+        tx.addView(text(title, 16, TXT));
+        if (sub != null) tx.addView(text(sub, 13, SUB));
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (right != null) r.addView(right);
+        return r;
+    }
+
+    TextView filledBtn(String s, View.OnClickListener l) {
+        TextView t = text(s, 16, ON_ACC);
+        t.setTypeface(medium());
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(22), dp(14), dp(22), dp(14));
-        t.setBackground(ripple(ACC, 24));
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), rounded(ACC, 26), null));
         if (l != null) t.setOnClickListener(l);
         return t;
     }
 
-    TextView secondary(String s, View.OnClickListener l) {
-        TextView t = text(s, 16, TXT);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(18), dp(16), dp(18), dp(16));
-        t.setBackground(ripple(CARD, 14));
-        t.setOnClickListener(l);
+    TextView pillBtn(String s, View.OnClickListener l) {
+        TextView t = filledBtn(s, l);
+        t.setPadding(dp(18), dp(8), dp(18), dp(8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMargins(0, 0, dp(10), 0);
+        t.setLayoutParams(lp);
         return t;
     }
 
-    TextView iconBtn(String s, View.OnClickListener l) {
-        TextView t = text(s, 22, TXT);
+    TextView textBtn(String s, View.OnClickListener l) {
+        TextView t = text(s, 15, ACC);
+        t.setTypeface(medium());
         t.setGravity(Gravity.CENTER);
-        t.setMinWidth(dp(48));
-        t.setMinHeight(dp(48));
-        t.setPadding(dp(10), 0, dp(10), 0);
-        t.setBackground(ripple(Color.TRANSPARENT, 24));
+        t.setPadding(dp(14), dp(10), dp(14), dp(10));
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x228AB4F8), null, new ColorDrawable(Color.WHITE)));
         if (l != null) t.setOnClickListener(l);
         return t;
     }
 
-    LinearLayout topBar(View left, String title, View... actions) {
+    /** Erweiterter Schwebe-Button (Icon + Text). */
+    View extFab(int icon, String label, View.OnClickListener l) {
+        TextView t = text(label, 16, ON_ACC);
+        t.setTypeface(medium());
+        t.setGravity(Gravity.CENTER);
+        Drawable ic = getDrawable(icon);
+        if (ic != null) {
+            ic = ic.mutate();
+            ic.setTint(ON_ACC);
+            ic.setBounds(0, 0, dp(22), dp(22));
+            t.setCompoundDrawables(ic, null, null, null);
+            t.setCompoundDrawablePadding(dp(10));
+        }
+        t.setPadding(dp(18), 0, dp(22), 0);
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), rounded(ACC, 18), null));
+        t.setElevation(dp(6));
+        if (l != null) t.setOnClickListener(l);
+        return t;
+    }
+
+    ImageView iconBtn(int res, String desc, View.OnClickListener l) {
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(res);
+        iv.setColorFilter(TXT);
+        iv.setScaleType(ImageView.ScaleType.CENTER);
+        iv.setContentDescription(desc);
+        iv.setTooltipText(desc);
+        iv.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        if (l != null) iv.setOnClickListener(l);
+        return iv;
+    }
+
+    LinearLayout header(View left, String title, View... actions) {
         LinearLayout b = hbox();
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setPadding(dp(4), dp(4), dp(4), dp(4));
-        b.setMinimumHeight(dp(56));
+        b.setMinimumHeight(dp(64));
         if (left != null) b.addView(left);
-        else b.addView(new View(this), new LinearLayout.LayoutParams(dp(8), 1));
         TextView t = text(title, 20, TXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(medium());
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setPadding(dp(8), 0, dp(8), 0);
+        t.setPadding(dp(left != null ? 8 : 20), 0, dp(8), 0);
         b.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        for (View a : actions) b.addView(a);
+        if (actions != null) for (View a : actions) if (a != null) b.addView(a);
         return b;
     }
 }

@@ -48,6 +48,8 @@ public class Vault {
     public static class Album {
         public String id, name, cover;
         public long created, modified;
+        /** eigene Sortierung des Albums, -1 = Standard aus Einstellungen */
+        public int sort = -1;
         public final ArrayList<Img> images = new ArrayList<>();
     }
 
@@ -194,6 +196,7 @@ public class Vault {
             al.cover = j.has("cover") ? j.getString("cover") : null;
             al.created = j.optLong("created");
             al.modified = j.optLong("modified");
+            al.sort = j.optInt("sort", -1);
             JSONArray im = j.getJSONArray("images");
             for (int x = 0; x < im.length(); x++) {
                 JSONObject q = im.getJSONObject(x);
@@ -206,6 +209,9 @@ public class Vault {
                 i.rot = q.optInt("rot");
                 al.images.add(i);
             }
+            // ältere Tresor-Version: eigene Reihenfolge = neueste oben
+            if (!j.has("sort")) al.images.sort(Comparator.comparingLong((Img i) -> i.added)
+                    .thenComparingLong(i -> i.taken).reversed());
             albums.add(al);
         }
     }
@@ -220,6 +226,7 @@ public class Vault {
                 if (al.cover != null) j.put("cover", al.cover);
                 j.put("created", al.created);
                 j.put("modified", al.modified);
+                j.put("sort", al.sort);
                 JSONArray im = new JSONArray();
                 for (Img i : al.images) {
                     JSONObject q = new JSONObject();
@@ -267,8 +274,11 @@ public class Vault {
         thumbFile(i).delete();
     }
 
+    /** Neue Bilder kommen nach oben (in eigener Reihenfolge). */
     public void addImages(Album a, Collection<Img> imgs) {
-        a.images.addAll(imgs);
+        ArrayList<Img> l = new ArrayList<>(imgs);
+        l.sort(Comparator.comparingLong((Img i) -> i.taken).reversed());
+        a.images.addAll(0, l);
         a.modified = System.currentTimeMillis();
         save();
     }
@@ -287,7 +297,7 @@ public class Vault {
         for (Img i : imgs) {
             from.images.remove(i);
             if (i.id.equals(from.cover)) from.cover = null;
-            to.images.add(i);
+            to.images.add(0, i);
         }
         from.modified = to.modified = System.currentTimeMillis();
         save();
@@ -299,13 +309,15 @@ public class Vault {
             "Neueste zuerst (hinzugefügt)",
             "Älteste zuerst (hinzugefügt)",
             "Aufnahmedatum: neueste zuerst",
-            "Aufnahmedatum: älteste zuerst"};
+            "Aufnahmedatum: älteste zuerst",
+            "Eigene Reihenfolge (verschiebbar)"};
 
     public static final String[] ALBUM_SORTS = {
             "Neueste zuerst",
             "Älteste zuerst",
             "Name A–Z",
-            "Zuletzt geändert"};
+            "Zuletzt geändert",
+            "Eigene Reihenfolge (verschiebbar)"};
 
     public static List<Img> sorted(Album a, int mode) {
         ArrayList<Img> l = new ArrayList<>(a.images);
@@ -315,6 +327,7 @@ public class Vault {
             case 1: l.sort(byAdded); break;
             case 2: l.sort(byTaken.reversed()); break;
             case 3: l.sort(byTaken); break;
+            case 4: break;
             default: l.sort(byAdded.reversed());
         }
         return l;
@@ -326,6 +339,7 @@ public class Vault {
             case 1: l.sort(Comparator.comparingLong((Album x) -> x.created)); break;
             case 2: l.sort(Comparator.comparing((Album x) -> x.name.toLowerCase(Locale.ROOT))); break;
             case 3: l.sort(Comparator.comparingLong((Album x) -> x.modified).reversed()); break;
+            case 4: break;
             default: l.sort(Comparator.comparingLong((Album x) -> x.created).reversed());
         }
         return l;
@@ -338,6 +352,46 @@ public class Vault {
         }
         List<Img> l = sorted(a, imgSort);
         return l.isEmpty() ? null : l.get(0);
+    }
+
+    public static int sortOf(Album a, int global) { return a.sort >= 0 ? a.sort : global; }
+
+    public void setImageOrder(Album a, List<Img> order) {
+        a.images.clear();
+        a.images.addAll(order);
+        a.sort = 4;
+        save();
+    }
+
+    public void setAlbumOrder(List<Album> order) {
+        albums.clear();
+        albums.addAll(order);
+        save();
+    }
+
+    /** Dreht ein Bild um 90° im Uhrzeigersinn (Vorschau wird neu gespeichert). */
+    public synchronized void rotateThumb(Img i) throws Exception {
+        byte[] t = readThumb(i);
+        Bitmap bm = BitmapFactory.decodeByteArray(t, 0, t.length);
+        if (bm == null) return;
+        Bitmap r = rotate(bm, 90);
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        r.compress(Bitmap.CompressFormat.JPEG, 88, bo);
+        r.recycle();
+        writeFile(thumbFile(i), enc(bo.toByteArray()));
+    }
+
+    public void rotateImage(Img i) throws Exception {
+        rotateThumb(i);
+        i.rot = (i.rot + 90) % 360;
+        save();
+    }
+
+    public static Bitmap rotateCopy(Bitmap bm, int deg) {
+        if (bm == null) return null;
+        Matrix m = new Matrix();
+        m.postRotate(deg);
+        return Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
     }
 
     // ---------- Bild-Helfer ----------

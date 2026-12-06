@@ -1,5 +1,6 @@
 package de.schreiner.tresor;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Matrix;
@@ -8,15 +9,14 @@ import android.graphics.drawable.Drawable;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
+import android.view.ViewParent;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 
-/** Bildanzeige mit Zoom (Pinch/Doppeltipp), Verschieben und Wischen zum nächsten Bild. */
+/** Bildanzeige mit Zoom (Pinch/Doppeltipp) und Verschieben. Wischen übernimmt der ViewPager. */
 public class ZoomImageView extends ImageView {
 
-    public interface Listener {
-        void onSwipe(int dir);
-        void onTap();
-    }
+    public interface Listener { void onTap(); }
 
     private final Matrix m = new Matrix();
     private float scale = 1f;
@@ -54,23 +54,9 @@ public class ZoomImageView extends ImageView {
             }
 
             @Override
-            public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
-                if (scale <= 1.01f && Math.abs(vx) > Math.abs(vy) && Math.abs(vx) > 600 && listener != null) {
-                    listener.onSwipe(vx < 0 ? 1 : -1);
-                    return true;
-                }
-                return false;
-            }
-
-            @Override
             public boolean onDoubleTap(MotionEvent e) {
-                if (scale > 1.01f) {
-                    reset();
-                } else {
-                    scale = 2.5f;
-                    m.postScale(2.5f, 2.5f, e.getX(), e.getY());
-                    fix();
-                }
+                if (scale > 1.01f) animateZoom(1f / scale, getWidth() / 2f, getHeight() / 2f);
+                else animateZoom(2.5f, e.getX(), e.getY());
                 return true;
             }
 
@@ -83,6 +69,8 @@ public class ZoomImageView extends ImageView {
     }
 
     public void setListener(Listener l) { listener = l; }
+
+    public boolean isZoomed() { return scale > 1.01f; }
 
     @Override
     public void setImageBitmap(Bitmap bm) {
@@ -100,10 +88,32 @@ public class ZoomImageView extends ImageView {
     public boolean onTouchEvent(MotionEvent e) {
         sgd.onTouchEvent(e);
         gd.onTouchEvent(e);
+        // Beim Zoomen soll der ViewPager nicht wischen
+        ViewParent p = getParent();
+        if (p != null && (scale > 1.01f || e.getPointerCount() > 1)) p.requestDisallowInterceptTouchEvent(true);
         return true;
     }
 
-    private void reset() {
+    private void animateZoom(float factor, float px, float py) {
+        ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(220);
+        va.setInterpolator(new DecelerateInterpolator());
+        final float start = scale;
+        final float end = Math.max(1f, Math.min(6f, start * factor));
+        final float[] last = {start};
+        va.addUpdateListener(a -> {
+            float t = (float) a.getAnimatedValue();
+            float cur = start + (end - start) * t;
+            float f = cur / last[0];
+            last[0] = cur;
+            scale = cur;
+            m.postScale(f, f, px, py);
+            fix();
+        });
+        va.start();
+    }
+
+    public void reset() {
         Drawable d = getDrawable();
         int vw = getWidth(), vh = getHeight();
         if (d == null || vw == 0 || vh == 0 || d.getIntrinsicWidth() <= 0) return;
@@ -114,6 +124,26 @@ public class ZoomImageView extends ImageView {
         m.postTranslate((vw - dw * s) / 2f, (vh - dh * s) / 2f);
         scale = 1f;
         setImageMatrix(m);
+    }
+
+    /** Dreht die Anzeige animiert um 90° und ruft danach end auf (dort neues Bitmap setzen). */
+    public void rotateAnimated(Runnable end) {
+        Drawable d = getDrawable();
+        if (d == null || getWidth() == 0) { end.run(); return; }
+        reset();
+        float vw = getWidth(), vh = getHeight();
+        float dw = d.getIntrinsicWidth(), dh = d.getIntrinsicHeight();
+        float f = Math.min(vw / dw, vh / dh);
+        float f2 = Math.min(vw / dh, vh / dw);
+        float s = f2 / f;
+        animate().rotationBy(90f).scaleX(s).scaleY(s).setDuration(260)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(() -> {
+                    setRotation(0f);
+                    setScaleX(1f);
+                    setScaleY(1f);
+                    end.run();
+                }).start();
     }
 
     private void fix() {

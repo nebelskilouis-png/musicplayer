@@ -43,3 +43,8 @@ android {
         abortOnError = false
     }
 }
+
+dependencies {
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
+}
