@@ -73,6 +73,22 @@ jobs:
           mkdir -p build
           cp zinken/app/build/outputs/apk/release/app-release.apk build/zinkenrechner.apk
 
+      - name: Tresor bauen
+        id: tresor
+        continue-on-error: true
+        run: |
+          cp android/app/ci-debug.keystore tresor/ci-debug.keystore 2>/dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > tresor/local.properties
+          gradle -p tresor assembleRelease -PversionCode=$(( $(date +%s) / 60 )) 2>&1 | tee tresor-build.log
+          mkdir -p build
+          cp tresor/app/build/outputs/apk/release/app-release.apk build/tresor.apk
+
+      - name: Tresor-Fehler melden
+        if: steps.tresor.outcome == 'failure'
+        run: |
+          msg=$(grep -E "error:|e: |What went wrong|FAILED|Exception" -A2 tresor-build.log | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          echo "::error title=Tresor-Build::$msg"
+
       - name: Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
@@ -85,6 +101,7 @@ jobs:
             build/uhr-app.apk
             build/wecker.apk
             build/zinkenrechner.apk
+            build/tresor.apk
 
   linux:
     # PC-Version (Linux Mint) – kommt in dasselbe Release
