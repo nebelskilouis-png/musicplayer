@@ -54,3 +54,9 @@ build_log.txt
 *.keystore
 *.jks
 .commit_msg
+
+# Thingol: Sprachmodell wird im CI geladen
+thingol/app/src/main/assets/model-de/
+thingol/local.properties
+thingol/.gradle/
+thingol/app/build/
