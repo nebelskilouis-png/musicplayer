@@ -1,4 +1,4 @@
-// Zinkenrechner-App – eigenes Gradle-Projekt, unabhängig von Flutter.
+// Holzrechner-App – eigenes Gradle-Projekt, unabhängig von Flutter.
 pluginManagement {
     repositories {
         google()
@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "zinken"
+rootProject.name = "holzrechner"
 include(":app")

@@ -63,15 +63,15 @@ jobs:
           mkdir -p build
           cp wecker/app/build/outputs/apk/release/app-release.apk build/wecker.apk
 
-      - name: Zinkenrechner bauen
-        id: zinken
+      - name: Holzrechner bauen
+        id: holzrechner
         continue-on-error: true
         run: |
-          cp android/app/ci-debug.keystore zinken/ci-debug.keystore 2>/dev/null || true
-          echo "sdk.dir=$ANDROID_HOME" > zinken/local.properties
-          gradle -p zinken assembleRelease -PversionCode=$(( $(date +%s) / 60 )) --stacktrace
+          cp android/app/ci-debug.keystore holzrechner/ci-debug.keystore 2>/dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > holzrechner/local.properties
+          gradle -p holzrechner assembleRelease -PversionCode=$(( $(date +%s) / 60 )) --stacktrace
           mkdir -p build
-          cp zinken/app/build/outputs/apk/release/app-release.apk build/zinkenrechner.apk
+          cp holzrechner/app/build/outputs/apk/release/app-release.apk build/holzrechner.apk
 
       - name: Tresor bauen
         id: tresor
@@ -100,7 +100,7 @@ jobs:
             build/app/outputs/flutter-apk/app-release.apk
             build/uhr-app.apk
             build/wecker.apk
-            build/zinkenrechner.apk
+            build/holzrechner.apk
             build/tresor.apk
 
   linux:

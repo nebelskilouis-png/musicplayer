@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
         public void copy(final String text) {
             runOnUiThread(() -> {
                 ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(ClipData.newPlainText("Zinkenrechner", text));
+                cm.setPrimaryClip(ClipData.newPlainText("Holzrechner", text));
                 Toast.makeText(MainActivity.this, "Kopiert", Toast.LENGTH_SHORT).show();
             });
         }
