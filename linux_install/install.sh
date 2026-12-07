@@ -25,7 +25,9 @@ mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.local/shar
 ln -sf "$DEST/musicplayer" "$HOME/.local/bin/kobalt"
 cp "$DIR/kobalt.png" "$HOME/.local/share/icons/hicolor/192x192/apps/kobalt.png"
 
-cat > "$HOME/.local/share/applications/kobalt.desktop" <<DESK
+# Dateiname = App-ID, damit die Taskleiste das Fenster der App zuordnet (Name, Icon, Anheften)
+rm -f "$HOME/.local/share/applications/kobalt.desktop"
+cat > "$HOME/.local/share/applications/com.example.musicplayer.desktop" <<DESK
 [Desktop Entry]
 Type=Application
 Name=Kobalt
@@ -35,7 +37,12 @@ Icon=kobalt
 Terminal=false
 Categories=AudioVideo;Audio;Player;
 StartupWMClass=Kobalt
+StartupNotify=true
 DESK
+# Autostart-Eintrag (falls vorhanden) auf den neuen Starter umstellen
+if [ -f "$HOME/.config/autostart/kobalt.desktop" ]; then
+  cp "$HOME/.local/share/applications/com.example.musicplayer.desktop" "$HOME/.config/autostart/kobalt.desktop"
+fi
 update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
 gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 
