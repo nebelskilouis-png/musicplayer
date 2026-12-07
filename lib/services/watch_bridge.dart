@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart' show LoopMode;
 
 import '../database/database_helper.dart';
 import '../models/track.dart';
@@ -36,6 +37,7 @@ class WatchBridge {
   static const _sectionsP = '/mp/sections';
   static const _manifestP = '/mp/sync/manifest';
   static const _deleteP = '/mp/sync/delete';
+  static const _queueP = '/mp/queue';
 
   final _ch = const MethodChannel('musicplayer/wear');
   final sync = ValueNotifier<WatchSync?>(null);
@@ -59,6 +61,7 @@ class WatchBridge {
     _s.player.positionDiscontinuityStream.listen((_) => _schedule());
     _s.player.durationStream.listen((_) => _schedule());
     AppSettings.instance.favoriteIds.addListener(_schedule);
+    _s.loopMode.addListener(_schedule);
   }
 
   bool get _subscribed => _subscribedUntil != null && DateTime.now().isBefore(_subscribedUntil!);
@@ -146,16 +149,48 @@ class WatchBridge {
       case 'fav':
         final id = s.currentTrack?.id;
         if (id != null) AppSettings.instance.toggleFavorite(id);
+      case 'repeat':
+        s.cycleLoopMode();
       case 'playlists':
         await _sendPlaylists();
         return;
+      case 'queue':
+        await _sendQueue();
+        return;
       default:
+        if (c.startsWith('towatch:')) {
+          final id = int.tryParse(c.substring(8));
+          if (id != null) {
+            final pls = await DatabaseHelper.instance.getPlaylists();
+            final pl = pls.where((p) => p['id'] == id).firstOrNull;
+            if (pl != null) await syncPlaylist(id, pl['name'] as String? ?? '');
+          }
+          return;
+        }
+        if (c.startsWith('qplay:') || c.startsWith('qnext:') || c.startsWith('qdel:')) {
+          await _queueCmd(c);
+          _schedule();
+          return;
+        }
         if (c.startsWith('sections:')) {
           final id = int.tryParse(c.substring(9));
           if (id != null) await _sendSections(id);
           return;
         }
-        if (c.startsWith('playat:')) {
+        if (c.startsWith('seek:')) {
+          final ms = int.tryParse(c.substring(5));
+          if (ms != null) await s.seekMusic(Duration(milliseconds: ms < 0 ? 0 : ms));
+        } else if (c.startsWith('skip:')) {
+          final d = int.tryParse(c.substring(5));
+          if (d != null) {
+            final t = s.currentTrack;
+            final dur = s.player.duration?.inMilliseconds ?? t?.durationMs ?? 0;
+            var ms = s.musicPosition.inMilliseconds + d;
+            if (ms < 0) ms = 0;
+            if (dur > 0 && ms > dur - 1000) ms = dur - 1000;
+            await s.seekMusic(Duration(milliseconds: ms));
+          }
+        } else if (c.startsWith('playat:')) {
           final parts = c.split(':');
           if (parts.length >= 3) await _playAt(int.parse(parts[1]), int.parse(parts[2]), shuffled: false);
         } else if (c.startsWith('shuffleplay:')) {
@@ -163,6 +198,47 @@ class WatchBridge {
         }
     }
     _schedule();
+  }
+
+  /// Warteschlange (aktueller Song + die nächsten) an die Uhr.
+  Future<void> _sendQueue() async {
+    final s = _s;
+    final q = s.currentQueue;
+    final ci = s.currentIndex;
+    final items = <Map<String, Object?>>[];
+    if (ci >= 0) {
+      for (int i = ci; i < q.length && i < ci + 100; i++) {
+        items.add({'i': i, 'id': q[i].id, 'title': q[i].title, 'artist': q[i].artist, if (i == ci) 'cur': true});
+      }
+    }
+    await _sendJson(_queueP, {'name': s.currentPlaylistName, 'items': items});
+  }
+
+  /// qplay/qnext/qdel:<index>:<trackId> – nur wenn der Song noch an der Stelle steht.
+  Future<void> _queueCmd(String c) async {
+    final s = _s;
+    final parts = c.split(':');
+    if (parts.length < 3) return;
+    final i = int.tryParse(parts[1]);
+    final id = int.tryParse(parts[2]);
+    final q = s.currentQueue;
+    if (i == null || i < 0 || i >= q.length || q[i].id != id) {
+      await _sendQueue(); // veraltet -> neue Liste schicken
+      return;
+    }
+    switch (parts[0]) {
+      case 'qplay':
+        await s.playIndex(i);
+      case 'qnext':
+        if (i > s.currentIndex + 1) {
+          final t = q[i];
+          s.removeFromQueue(i);
+          await s.playNext(t);
+        }
+      case 'qdel':
+        s.removeFromQueue(i);
+    }
+    await _sendQueue();
   }
 
   Future<void> _playAt(int playlistId, int index, {required bool shuffled}) async {
@@ -206,6 +282,7 @@ class WatchBridge {
       'playlistId': s.currentPlaylistId,
       'playlistName': s.currentPlaylistName,
       'trackId': t?.id,
+      'repeat': switch (s.loopMode.value) { LoopMode.one => 'one', LoopMode.all => 'all', _ => 'off' },
     });
     if (t?.id != _coverTrackId) {
       _coverTrackId = t?.id;

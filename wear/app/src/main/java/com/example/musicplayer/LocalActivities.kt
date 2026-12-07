@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.ImageButton
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -33,6 +34,7 @@ class LocalLibraryActivity : Activity() {
             when {
                 id == null -> Unit
                 id == -1L -> startActivity(Intent(this, LocalPlayerActivity::class.java))
+                id == -3L -> startActivity(Intent(this, RemoteBrowseActivity::class.java).putExtra("pick", true))
                 id >= 0 -> startActivity(Intent(this, LocalPlaylistActivity::class.java).putExtra("playlistId", id))
             }
         }
@@ -55,8 +57,9 @@ class LocalLibraryActivity : Activity() {
         val rows = ArrayList<Row>()
         val acts = ArrayList<Long>()
         rows += Row("▶  Player öffnen"); acts += -1L
+        rows += Row("＋  Vom Handy holen", "Handy-App muss offen sein"); acts += -3L
         if (pls.isEmpty()) {
-            rows += Row("Noch nichts da", "Am Handy: Playlist → ⋮ → Auf die Uhr übertragen", dim = true)
+            rows += Row("Noch nichts da", dim = true)
             acts += -2L
         }
         for (p in pls) {
@@ -145,6 +148,9 @@ class LocalPlayerActivity : Activity() {
         override fun onEvents(player: Player, events: Player.Events) = render()
     }
 
+    private lateinit var shuffleBtn: ImageButton
+    private lateinit var repeatBtn: ImageButton
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val am = getSystemService(AUDIO_SERVICE) as AudioManager
@@ -155,14 +161,48 @@ class LocalPlayerActivity : Activity() {
                 controller?.let { if (it.isPlaying) it.pause() else it.play() }
             },
             onNext = { controller?.seekToNext() },
-            onVolDown = { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) },
-            onVolUp = { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI) },
-            middleLabel = "🔀",
-            onMiddle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
+            onSkip = { d ->
+                controller?.let {
+                    val dur = it.duration.coerceAtLeast(0)
+                    var t = it.currentPosition + d
+                    if (t < 0) t = 0
+                    if (dur > 0 && t > dur - 1000) t = dur - 1000
+                    it.seekTo(t)
+                }
+            },
+            onSeek = { ms -> controller?.seekTo(ms) },
+            onVolume = { dir ->
+                am.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                    0,
+                )
+                val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                c.flash("🔊  ${cur * 100 / max} %")
+            },
             bottomLabel = "☰  Liste",
             onBottom = { finish() },
         )
+        shuffleBtn = c.addExtra(R.drawable.ic_shuffle) {
+            controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+        }
+        repeatBtn = c.addExtra(R.drawable.ic_repeat) {
+            controller?.let {
+                it.repeatMode = when (it.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+            }
+        }
         setContentView(c.root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        repeatBtn.visibility = if (Prefs.showRepeat(this)) android.view.View.VISIBLE else android.view.View.GONE
+        c.focus()
     }
 
     override fun onStart() {
@@ -214,7 +254,6 @@ class LocalPlayerActivity : Activity() {
         var start = present.indexOfFirst { it.id == startId }
         if (start < 0) start = if (shuffle) (present.indices).random() else 0
         ctl.shuffleModeEnabled = shuffle
-        ctl.repeatMode = Player.REPEAT_MODE_ALL
         ctl.setMediaItems(items, start, 0)
         ctl.prepare()
         ctl.play()
@@ -226,7 +265,9 @@ class LocalPlayerActivity : Activity() {
         c.title.text = md.title?.toString() ?: if (ctl.mediaItemCount == 0) "Nichts ausgewählt" else ""
         c.artist.text = md.artist?.toString() ?: ""
         c.setPlaying(ctl.isPlaying || (ctl.playWhenReady && ctl.playbackState == Player.STATE_BUFFERING))
-        c.setMiddle("🔀", ctl.shuffleModeEnabled)
+        c.setExtra(shuffleBtn, R.drawable.ic_shuffle, ctl.shuffleModeEnabled)
+        c.setExtra(repeatBtn, if (ctl.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+            ctl.repeatMode != Player.REPEAT_MODE_OFF)
         c.setProgress(ctl.currentPosition, ctl.duration.coerceAtLeast(0))
         val id = ctl.currentMediaItem?.mediaId
         if (id != coverFor) {

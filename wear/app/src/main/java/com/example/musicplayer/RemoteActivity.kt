@@ -6,15 +6,23 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.View
 import android.view.WindowManager
+import android.widget.ImageButton
 
 /** Fernbedienung für die Handy-App. Spricht direkt mit der App, nicht über die System-Mediensteuerung. */
 class RemoteActivity : Activity() {
     private lateinit var c: Controls
+    private lateinit var repeatBtn: ImageButton
     private val h = Handler(Looper.getMainLooper())
     private var openedAt = 0L
     private var localPlaying: Boolean? = null // sofortige Anzeige nach Tippen
     private var localPlayingAt = 0L
+    private var localRepeat: String? = null
+    private var localRepeatAt = 0L
+    private var seekTarget = -1L // sofortige Anzeige nach Spulen
+    private var seekAt = 0L
+    private var shownVolAt = 0L
 
     private val listener: () -> Unit = { render() }
 
@@ -47,17 +55,31 @@ class RemoteActivity : Activity() {
                 Phone.cmd(this, "toggle")
             },
             onNext = { Phone.cmd(this, "next") },
-            onVolDown = { Phone.cmd(this, "vol-") },
-            onVolUp = { Phone.cmd(this, "vol+") },
-            middleLabel = "♡",
-            onMiddle = {
-                val fav = Remote.state?.optBoolean("fav") ?: false
-                c.setMiddle(if (!fav) "♥" else "♡", !fav)
-                Phone.cmd(this, "fav")
+            onSkip = { d ->
+                val dur = Remote.state?.optLong("dur") ?: 0
+                var t = currentPos() + d
+                if (t < 0) t = 0
+                if (dur > 0 && t > dur - 1000) t = dur - 1000
+                setSeek(t)
+                Phone.cmd(this, "skip:$d")
             },
+            onSeek = { ms ->
+                setSeek(ms)
+                Phone.cmd(this, "seek:$ms")
+            },
+            onVolume = { dir -> Phone.cmd(this, if (dir > 0) "vol+" else "vol-") },
             bottomLabel = "☰  Playlists",
             onBottom = { startActivity(Intent(this, RemoteBrowseActivity::class.java)) },
         )
+        repeatBtn = c.addExtra(R.drawable.ic_repeat) {
+            val next = when (currentRepeat()) { "off" -> "all"; "all" -> "one"; else -> "off" }
+            localRepeat = next
+            localRepeatAt = SystemClock.elapsedRealtime()
+            renderRepeat()
+            c.flash(when (next) { "all" -> "Schleife: Playlist"; "one" -> "Schleife: Song"; else -> "Schleife aus" })
+            Phone.cmd(this, "repeat")
+        }
+        c.addExtra(R.drawable.ic_queue) { startActivity(Intent(this, QueueActivity::class.java)) }
         setContentView(c.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         render()
@@ -66,9 +88,12 @@ class RemoteActivity : Activity() {
     override fun onResume() {
         super.onResume()
         openedAt = SystemClock.elapsedRealtime()
+        shownVolAt = Remote.volAt
+        repeatBtn.visibility = if (Prefs.showRepeat(this)) View.VISIBLE else View.GONE
         Remote.listen(listener)
         h.post(hello)
         h.post(ticker)
+        c.focus()
         render()
     }
 
@@ -80,11 +105,32 @@ class RemoteActivity : Activity() {
         Phone.cmd(this, "bye")
     }
 
+    private fun setSeek(ms: Long) {
+        seekTarget = ms
+        seekAt = SystemClock.elapsedRealtime()
+        c.setProgress(ms, Remote.state?.optLong("dur") ?: 0)
+    }
+
+    private fun currentPos(): Long =
+        if (seekTarget >= 0 && Remote.stateAt < seekAt && SystemClock.elapsedRealtime() - seekAt < 3000) seekTarget
+        else Remote.positionMs()
+
     private fun currentPlaying(): Boolean {
         val lp = localPlaying
         if (lp != null && SystemClock.elapsedRealtime() - localPlayingAt < 2500 &&
             Remote.stateAt < localPlayingAt) return lp
         return Remote.state?.optBoolean("playing") ?: false
+    }
+
+    private fun currentRepeat(): String {
+        val lr = localRepeat
+        if (lr != null && SystemClock.elapsedRealtime() - localRepeatAt < 2500 && Remote.stateAt < localRepeatAt) return lr
+        return Remote.state?.optString("repeat", "off") ?: "off"
+    }
+
+    private fun renderRepeat() {
+        val r = currentRepeat()
+        c.setExtra(repeatBtn, if (r == "one") R.drawable.ic_repeat_one else R.drawable.ic_repeat, r != "off")
     }
 
     private fun render() {
@@ -95,28 +141,37 @@ class RemoteActivity : Activity() {
         } else {
             c.title.text = s.optString("title").ifEmpty { "Nichts ausgewählt" }
             c.artist.text = s.optString("artist")
-            val fav = s.optBoolean("fav")
-            c.setMiddle(if (fav) "♥" else "♡", fav)
         }
         c.setPlaying(currentPlaying())
+        renderRepeat()
         c.setCover(Remote.cover)
+        // Lautstärke vom Handy anzeigen
+        if (Remote.volAt > shownVolAt) {
+            shownVolAt = Remote.volAt
+            val parts = Remote.vol?.split("/")
+            val cur = parts?.getOrNull(0)?.toIntOrNull()
+            val max = parts?.getOrNull(1)?.toIntOrNull()
+            if (cur != null && max != null && max > 0) c.flash("🔊  ${cur * 100 / max} %")
+        }
         renderProgress()
         renderStatus()
     }
 
     private fun renderProgress() {
         val s = Remote.state ?: return c.setProgress(0, 0)
-        c.setProgress(Remote.positionMs(), s.optLong("dur"))
+        c.setProgress(currentPos(), s.optLong("dur"))
         if (localPlaying != null && Remote.stateAt >= localPlayingAt) localPlaying = null
         c.setPlaying(currentPlaying())
     }
 
     private fun renderStatus() {
         val waited = SystemClock.elapsedRealtime() - openedAt
-        c.status.text = when {
-            Remote.state == null && waited > 4000 -> "Keine Antwort – ist die App am Handy offen?"
-            Remote.state != null && Remote.stateAt < openedAt && waited > 4000 -> "Alter Stand – Handy-App offen?"
-            else -> ""
-        }
+        c.setStatus(
+            when {
+                Remote.state == null && waited > 4000 -> "Keine Antwort – ist die App am Handy offen?"
+                Remote.state != null && Remote.stateAt < openedAt && waited > 4000 -> "Alter Stand – Handy-App offen?"
+                else -> ""
+            },
+        )
     }
 }

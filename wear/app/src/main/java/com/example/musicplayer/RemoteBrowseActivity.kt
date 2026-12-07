@@ -8,14 +8,16 @@ import android.os.Bundle
 class RemoteBrowseActivity : Activity() {
     private lateinit var list: RowList
     private var playlistId: Long = -1
+    private var pick = false // Playlist zum Laden auf die Uhr auswählen
     private var actions: List<String> = emptyList() // Befehl pro Zeile
     private val listener: () -> Unit = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         playlistId = intent.getLongExtra("playlistId", -1)
+        pick = intent.getBooleanExtra("pick", false)
         val name = intent.getStringExtra("name") ?: "Playlists"
-        list = RowList(this, if (playlistId >= 0) name else "Playlists")
+        list = RowList(this, if (playlistId >= 0) name else if (pick) "Auf die Uhr laden" else "Playlists")
         list.onClick = { i -> onRow(i) }
         setContentView(list.view)
         if (playlistId >= 0) {
@@ -55,7 +57,7 @@ class RemoteBrowseActivity : Activity() {
             val p = arr.getJSONObject(i)
             val id = p.getLong("id")
             rows += Row(p.optString("name"), "${p.optInt("count")} Songs", highlight = id == current)
-            acts += "open:$id:${p.optString("name")}"
+            acts += if (pick) "towatch:$id" else "open:$id:${p.optString("name")}"
         }
         if (rows.isEmpty()) rows += Row("Keine Playlists", dim = true)
         actions = acts
@@ -67,6 +69,7 @@ class RemoteBrowseActivity : Activity() {
         val acts = ArrayList<String>()
         rows += Row("▶  Von vorne"); acts += "playat:$playlistId:0"
         rows += Row("🔀  Zufällig"); acts += "shuffleplay:$playlistId"
+        rows += Row("⌚  Auf die Uhr laden"); acts += "towatch:$playlistId"
         val s = Remote.sections
         if (s == null || s.optLong("playlistId", -1) != playlistId) {
             rows += Row("Lade Abschnitte…", dim = true); acts += ""
@@ -90,6 +93,13 @@ class RemoteBrowseActivity : Activity() {
             startActivity(Intent(this, RemoteBrowseActivity::class.java)
                 .putExtra("playlistId", parts[1].toLong())
                 .putExtra("name", parts.getOrElse(2) { "" }))
+            return
+        }
+        if (a.startsWith("towatch:")) {
+            Phone.cmd(this, a)
+            // Fortschritt sieht man in der Uhr-Bibliothek
+            startActivity(Intent(this, LocalLibraryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            finish()
             return
         }
         Phone.cmd(this, a)

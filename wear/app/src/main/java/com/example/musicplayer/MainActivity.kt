@@ -23,6 +23,9 @@ class MainActivity : Activity() {
             addView(Ui.pill(this@MainActivity, "⌚  Auf der Uhr") {
                 startActivity(Intent(this@MainActivity, LocalLibraryActivity::class.java))
             })
+            addView(Ui.pill(this@MainActivity, "⚙  Einstellungen") {
+                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+            })
         }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Ui.BG)

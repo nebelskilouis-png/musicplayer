@@ -24,6 +24,8 @@ object P {
     const val DELETE = "/mp/sync/delete"    // Handy -> Uhr: Playlist-ID entfernen
     const val NEED = "/mp/sync/need"        // Uhr -> Handy: welche Songs noch fehlen
     const val FILE = "/mp/file/"            // Kanal pro Song: /mp/file/<trackId>
+    const val VOL = "/mp/vol"               // Handy -> Uhr: "aktuell/max"
+    const val QUEUE = "/mp/queue"           // Handy -> Uhr: Warteschlange als JSON
 }
 
 /** Senden an das Handy. */
@@ -71,6 +73,9 @@ object Remote {
     @Volatile var cover: Bitmap? = null
     @Volatile var playlists: JSONArray? = null
     @Volatile var sections: JSONObject? = null
+    @Volatile var queue: JSONObject? = null
+    @Volatile var vol: String? = null
+    @Volatile var volAt = 0L
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = LinkedHashSet<() -> Unit>()

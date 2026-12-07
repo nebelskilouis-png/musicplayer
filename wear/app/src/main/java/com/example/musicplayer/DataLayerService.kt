@@ -33,6 +33,15 @@ class DataLayerService : WearableListenerService() {
                     Remote.sections = JSONObject(String(d))
                     Remote.changed()
                 }
+                P.QUEUE -> {
+                    Remote.queue = JSONObject(String(d))
+                    Remote.changed()
+                }
+                P.VOL -> {
+                    Remote.vol = String(d)
+                    Remote.volAt = SystemClock.elapsedRealtime()
+                    Remote.changed()
+                }
                 P.MANIFEST -> Library.onManifest(this, String(d))
                 P.DELETE -> String(d).trim().toLongOrNull()?.let { Library.deletePlaylist(this, it) }
             }

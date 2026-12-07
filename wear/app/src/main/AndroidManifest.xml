@@ -17,6 +17,12 @@
             android:name="com.google.android.wearable.standalone"
             android:value="true" />
 
+        <!-- Benachrichtigungen der Handy-App (inkl. Mediensteuerung) nicht auf die Uhr spiegeln:
+             gesteuert wird über diese App -->
+        <meta-data
+            android:name="com.google.android.wearable.notificationBridgeMode"
+            android:value="NO_BRIDGING" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -31,6 +37,8 @@
         <activity android:name=".LocalLibraryActivity" android:exported="false" />
         <activity android:name=".LocalPlaylistActivity" android:exported="false" />
         <activity android:name=".LocalPlayerActivity" android:exported="false" />
+        <activity android:name=".QueueActivity" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
 
         <!-- Nachrichten + Dateien vom Handy -->
         <service

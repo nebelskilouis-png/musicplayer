@@ -18,6 +18,15 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import android.os.Handler
+import android.os.Looper
+
+/** Einstellungen der Uhr-App. */
+object Prefs {
+    private fun sp(c: Context) = c.getSharedPreferences("kobalt_wear", Context.MODE_PRIVATE)
+    fun showRepeat(c: Context) = sp(c).getBoolean("show_repeat", true)
+    fun setShowRepeat(c: Context, v: Boolean) = sp(c).edit().putBoolean("show_repeat", v).apply()
+}
 
 /** Kleine Helfer für die Uhr-Oberfläche (ohne XML-Layouts). */
 object Ui {
@@ -96,6 +105,65 @@ object Ui {
             setOnClickListener { haptic(it); onClick(it) }
         }
 
+    /** Kleines Symbol ohne Hintergrund. */
+    fun smallIcon(c: Context, res: Int, sizeDp: Int = 36, onClick: (View) -> Unit) =
+        ImageButton(c).apply {
+            setImageResource(res)
+            setColorFilter(Color.WHITE)
+            background = null
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            val pad = dp(c, sizeDp / 6)
+            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)).apply {
+                setMargins(dp(c, 8), 0, dp(c, 8), 0)
+            }
+            setOnClickListener { haptic(it); onClick(it) }
+        }
+
+    /** Symbol ohne Hintergrund: Tippen = onClick, Gedrückthalten = onHold wiederholt (z. B. Spulen). */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    fun holdIcon(c: Context, res: Int, sizeDp: Int, onClick: () -> Unit, onHold: () -> Unit) =
+        ImageButton(c).apply {
+            setImageResource(res)
+            setColorFilter(Color.WHITE)
+            background = null
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            val pad = dp(c, sizeDp / 6)
+            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp))
+            val h = Handler(Looper.getMainLooper())
+            var held = false
+            val repeat = object : Runnable {
+                override fun run() {
+                    held = true
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    onHold()
+                    h.postDelayed(this, 600)
+                }
+            }
+            setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        held = false
+                        v.alpha = 0.5f
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        h.postDelayed(repeat, 450)
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        h.removeCallbacks(repeat)
+                        v.alpha = 1f
+                        val inside = ev.x >= 0 && ev.y >= 0 && ev.x <= v.width && ev.y <= v.height
+                        if (!held && inside) { haptic(v); onClick() }
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        h.removeCallbacks(repeat)
+                        v.alpha = 1f
+                    }
+                }
+                true
+            }
+        }
+
     fun row(c: Context, horizontal: Boolean = true) = LinearLayout(c).apply {
         orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         gravity = Gravity.CENTER
@@ -131,6 +199,7 @@ data class Row(
 class RowList(private val activity: Activity, title: String) {
     private var rows: List<Row> = emptyList()
     var onClick: (Int) -> Unit = {}
+    var onLongClick: ((Int) -> Unit)? = null
 
     private val adapter = object : BaseAdapter() {
         override fun getCount() = rows.size
@@ -178,6 +247,17 @@ class RowList(private val activity: Activity, title: String) {
             if (i in rows.indices) {
                 Ui.haptic(v)
                 onClick(i)
+            }
+        }
+        setOnItemLongClickListener { _, v, pos, _ ->
+            val i = pos - headerViewsCount
+            val l = onLongClick
+            if (l != null && i in rows.indices) {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                l(i)
+                true
+            } else {
+                false
             }
         }
     }

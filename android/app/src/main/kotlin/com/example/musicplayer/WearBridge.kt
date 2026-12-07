@@ -27,6 +27,7 @@ class WearBridge(context: Context, messenger: BinaryMessenger) : MessageClient.O
         const val COVER = "/mp/cover"
         const val NEED = "/mp/sync/need"
         const val FILE = "/mp/file/"
+        const val VOL = "/mp/vol"
 
         private var current: WearBridge? = null
 
@@ -108,6 +109,10 @@ class WearBridge(context: Context, messenger: BinaryMessenger) : MessageClient.O
     private fun adjustVolume(dir: Int) {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0)
+        // Neuen Stand an die Uhr melden (Anzeige)
+        val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        msgExec.execute { sendNow(VOL, "$cur/$max".toByteArray()) }
     }
 
     private fun nodeIds(force: Boolean = false): List<String> {
