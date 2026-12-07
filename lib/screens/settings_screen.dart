@@ -6,6 +6,7 @@ import '../services/media_handler.dart';
 import '../services/music_scanner.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
+import '../database/database_helper.dart';
 import 'sync_screen.dart';
 import '../widgets/common.dart';
 import 'book_player_screen.dart' show speedOptions;
@@ -184,6 +185,12 @@ class SettingsScreen extends StatelessWidget {
                 format: (v) => '$v',
               ),
               _SwitchTile(title: 'Cover im großen Player unscharf', notifier: st.pcCoverBlur),
+              const _StartPlaylistTile(),
+              _SwitchTile(
+                title: 'Beim Start zufällig in die Playlist springen',
+                subtitle: 'Wie der Würfel-Knopf – scrollt nur, spielt nichts ab',
+                notifier: st.pcStartRandom,
+              ),
               _SwitchTile(
                 title: 'Zurück-Taste der Maus',
                 subtitle: 'Geht in der App eine Seite zurück / schließt den großen Player',
@@ -553,4 +560,47 @@ class _ActionTile extends StatelessWidget {
             : Text(subtitle!, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
         onTap: onTap,
       );
+}
+
+
+/// PC: welche Playlist beim Start geöffnet wird
+class _StartPlaylistTile extends StatelessWidget {
+  const _StartPlaylistTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final st = AppSettings.instance;
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: DatabaseHelper.instance.getPlaylists(),
+      builder: (context, snap) {
+        final pls = snap.data ?? const [];
+        final items = <DropdownMenuItem<int>>[
+          const DropdownMenuItem(value: -1, child: Text('Automatisch: Lieblingssongs')),
+          const DropdownMenuItem(value: 0, child: Text('Keine')),
+          for (final p in pls)
+            DropdownMenuItem(
+              value: p['id'] as int,
+              child: Text(p['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+        ];
+        var v = st.pcStartPlaylist.value;
+        if (!items.any((i) => i.value == v)) v = -1;
+        return ListTile(
+          title: const Text('Beim Start öffnen'),
+          subtitle: const Text('Diese Playlist ist nach dem Hochfahren direkt offen'),
+          trailing: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: DropdownButton<int>(
+              value: v,
+              isExpanded: true,
+              items: items,
+              onChanged: (n) {
+                if (n != null) st.setInt(st.pcStartPlaylist, n);
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

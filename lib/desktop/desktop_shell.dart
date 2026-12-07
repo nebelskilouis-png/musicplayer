@@ -54,6 +54,22 @@ class _DesktopShellState extends State<DesktopShell> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openStartPlaylist());
+  }
+
+  /// Beim Start: gewählte Playlist (Standard: „Lieblingssongs“) öffnen und zufällig hinscrollen.
+  Future<void> _openStartPlaylist() async {
+    final choice = st.pcStartPlaylist.value;
+    if (choice == 0) return;
+    final pls = await DatabaseHelper.instance.getPlaylists();
+    Map<String, dynamic>? pl;
+    if (choice > 0) {
+      pl = pls.where((p) => p['id'] == choice).firstOrNull;
+    } else {
+      pl = pls.where((p) => (p['name'] as String).toLowerCase().contains('lieblings')).firstOrNull;
+    }
+    if (pl == null || !mounted) return;
+    _openPlaylist(pl, randomJump: st.pcStartRandom.value);
   }
 
   @override
@@ -71,7 +87,7 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   }
 
-  void _openPlaylist(Map<String, dynamic> pl) {
+  void _openPlaylist(Map<String, dynamic> pl, {bool randomJump = false}) {
     setState(() {
       _tab = 0;
       _big = false;
@@ -80,7 +96,11 @@ class _DesktopShellState extends State<DesktopShell> {
     if (nav == null) return;
     nav.popUntil((r) => r.isFirst);
     nav.push(MaterialPageRoute(
-      builder: (_) => PlaylistScreen(playlistId: pl['id'] as int, playlistName: pl['name'] as String),
+      builder: (_) => PlaylistScreen(
+        playlistId: pl['id'] as int,
+        playlistName: pl['name'] as String,
+        randomJump: randomJump,
+      ),
     ));
   }
 

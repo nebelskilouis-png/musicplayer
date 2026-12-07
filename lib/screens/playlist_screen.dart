@@ -37,8 +37,16 @@ class PlaylistScreen extends StatefulWidget {
   /// Aus der Suche: zu diesem Song springen und ihn kurz markieren
   final int? focusTrackId;
   final String playlistName;
+  /// Beim Öffnen an eine zufällige Stelle scrollen (wie der Würfel-Knopf, ohne abzuspielen)
+  final bool randomJump;
 
-  const PlaylistScreen({super.key, required this.playlistId, required this.playlistName, this.focusTrackId});
+  const PlaylistScreen({
+    super.key,
+    required this.playlistId,
+    required this.playlistName,
+    this.focusTrackId,
+    this.randomJump = false,
+  });
 
   @override
   State<PlaylistScreen> createState() => _PlaylistScreenState();
@@ -122,6 +130,14 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
   /// Aus der Suche gekommen: direkt zum Song springen und ihn kurz hervorheben.
   void _focusFromSearch() {
+    if (widget.randomJump && !_randomDone && _tracks.isNotEmpty) {
+      _randomDone = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 250), () {
+          if (mounted && _itemScroll.isAttached) _jumpToRandom();
+        });
+      });
+    }
     final id = widget.focusTrackId;
     if (id == null || _focusDone) return;
     final i = _tracks.indexWhere((t) => t.id == id);
@@ -336,6 +352,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   }
 
   Timer? _randomHighlight;
+  bool _randomDone = false;
 
   /// Zufällig irgendwo in die Liste springen (Song kurz markiert).
   void _jumpToRandom() {

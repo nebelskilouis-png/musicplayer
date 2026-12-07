@@ -72,6 +72,9 @@ class AppSettings {
   final pcWaveReal = ValueNotifier<bool>(true); // Welle reagiert auf den echten Ton (parec)
   final pcCoverBlur = ValueNotifier<bool>(false); // Cover im großen Player unscharf
   final pcMouseBack = ValueNotifier<bool>(true); // Zurück-Taste der Maus
+  /// PC-Start: Playlist öffnen. -1 = automatisch „Lieblingssongs“, 0 = keine, sonst Playlist-ID
+  final pcStartPlaylist = ValueNotifier<int>(-1);
+  final pcStartRandom = ValueNotifier<bool>(true); // dabei an zufällige Stelle springen
 
   // Handy -> PC
   final syncMusicRoot = ValueNotifier<String>(''); // PC: Musik-Ordner
@@ -127,6 +130,7 @@ class AppSettings {
     'pc_wave_glow': pcWaveGlow,
     'pc_cover_blur': pcCoverBlur,
     'pc_mouse_back': pcMouseBack,
+    'pc_start_random': pcStartRandom,
   };
 
   late final Map<String, ValueNotifier<int>> _ints = {
@@ -150,6 +154,7 @@ class AppSettings {
     'desktop_volume_pct': desktopVolumePct,
     'pc_sidebar_width': pcSidebarWidth,
     'playlist_sort_mode': playlistSortMode,
+    'pc_start_playlist': pcStartPlaylist,
     'pc_big_mode': pcBigMode,
     'pc_wave_height': pcWaveHeight,
     'pc_wave_pos': pcWavePos,
