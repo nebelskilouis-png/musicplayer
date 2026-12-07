@@ -1215,7 +1215,8 @@ class _WavePainter extends CustomPainter {
   bool shouldRepaint(_WavePainter old) => true;
 }
 
-/// Lyrics im großen Player: aktuelle Zeile groß, ein paar davor/danach blasser, läuft mit.
+/// Lyrics im großen Player: läuft fließend nach oben (wie ein Wisch), aktuelle Zeile groß,
+/// Zeilen davor/danach kleiner und blasser – Größe und Helligkeit gleiten mit.
 class _BigLyrics extends StatelessWidget {
   final double maxHeight;
   const _BigLyrics({required this.maxHeight});
@@ -1242,43 +1243,68 @@ class _BigLyrics extends StatelessWidget {
             }
             final around = st.pcLyricsAround.value;
             final size = st.pcLyricsSize.value.toDouble();
-            final children = <Widget>[];
-            for (var k = idx - around; k <= idx + around; k++) {
-              final d = (k - idx).abs();
-              final txt = (k >= 0 && k < lines.length) ? lines[k].text.trim() : '';
-              final cur = k == idx;
-              children.add(Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  txt.isEmpty && cur ? '♪' : txt,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: cur ? size : size * 0.62,
-                    fontWeight: cur ? FontWeight.w900 : FontWeight.w600,
-                    color: Colors.white.withValues(alpha: cur ? 1 : (0.55 - d * 0.12).clamp(0.15, 0.55)),
-                    height: 1.15,
-                    shadows: const [Shadow(blurRadius: 14, color: Colors.black)],
+            final small = size * 0.62;
+            // feste Zeilenhöhe (Platz für 2 Zeilen der großen Schrift), damit das Gleiten gleichmäßig ist
+            final rowH = size * 1.2 * 2 + 8;
+            final rows = around * 2 + 1;
+            final height = min(maxHeight, rows * rowH);
+            return SizedBox(
+              height: height,
+              width: 1000,
+              child: ShaderMask(
+                // oben/unten weich ausblenden
+                shaderCallback: (r) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
+                  stops: [0, 0.18, 0.82, 1],
+                ).createShader(r),
+                blendMode: BlendMode.dstIn,
+                child: ClipRect(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: idx.toDouble()),
+                    duration: const Duration(milliseconds: 650),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, v, _) {
+                      final center = height / 2;
+                      final first = max(0, (v - around - 2).floor());
+                      final last = min(lines.length - 1, (v + around + 2).ceil());
+                      return Stack(
+                        clipBehavior: Clip.hardEdge,
+                        children: [
+                          for (var k = first; k <= last; k++)
+                            () {
+                              final d = (k - v).abs(); // fließender Abstand zur aktuellen Zeile
+                              final t = d.clamp(0.0, 1.0);
+                              final fs = size + (small - size) * t;
+                              final alpha = d < 1 ? 1 - 0.45 * d : (0.55 - (d - 1) * 0.14).clamp(0.12, 0.55);
+                              final txt = lines[k].text.trim();
+                              return Positioned(
+                                left: 0,
+                                right: 0,
+                                top: center + (k - v) * rowH - rowH / 2,
+                                height: rowH,
+                                child: Center(
+                                  child: Text(
+                                    txt.isEmpty ? '♪' : txt,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: fs,
+                                      fontWeight: d < 0.5 ? FontWeight.w900 : FontWeight.w600,
+                                      color: Colors.white.withValues(alpha: alpha),
+                                      height: 1.15,
+                                      shadows: const [Shadow(blurRadius: 14, color: Colors.black)],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }(),
+                        ],
+                      );
+                    },
                   ),
-                ),
-              ));
-            }
-            return ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: 1000),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween(begin: const Offset(0, 0.08), end: Offset.zero).animate(anim),
-                    child: child,
-                  ),
-                ),
-                child: Column(
-                  key: ValueKey(idx),
-                  mainAxisSize: MainAxisSize.min,
-                  children: children,
                 ),
               ),
             );
