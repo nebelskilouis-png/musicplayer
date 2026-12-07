@@ -44,6 +44,7 @@ class SyncReceiver {
   /// Handy-Song-ID -> Datei auf dem PC (für die laufende Übertragung)
   final Map<int, String> _paths = {};
   final Map<int, String> _covers = {}; // Handy-Playlist-ID -> Cover-Datei
+  final Map<int, (String, String)> _infos = {}; // Handy-Song-ID -> (Titel, Künstler)
 
   void _log(String s) => log.value = [...log.value, s];
 
@@ -65,6 +66,7 @@ class SyncReceiver {
     log.value = [];
     _paths.clear();
     _covers.clear();
+    _infos.clear();
     _server = await HttpServer.bind(InternetAddress.anyIPv4, SyncProtocol.httpPort, shared: true);
     _server!.listen(_handle, onError: (e) => _log('Fehler: $e'));
     try {
@@ -161,6 +163,8 @@ class SyncReceiver {
     final missing = <int>[];
     for (final t in tracks) {
       final k = (t['k'] as num).toInt();
+      final tt = (t['t'] as String?)?.trim();
+      if (tt != null && tt.isNotEmpty) _infos[k] = (tt, (t['a'] as String?) ?? '');
       final name = (t['n'] as String).toLowerCase();
       final size = (t['s'] as num).toInt();
       final key = SyncProtocol.cleanKey(name);
@@ -234,7 +238,11 @@ class SyncReceiver {
     final trackIds = <int, int>{};
     for (final e in _paths.entries) {
       final id = await MusicScanner.trackIdForFile(File(e.value));
-      if (id != null) trackIds[e.key] = id;
+      if (id != null) {
+        trackIds[e.key] = id;
+        final info = _infos[e.key];
+        if (info != null) await db.updateTrackInfo(id, info.$1, info.$2); // Namen wie am Handy
+      }
     }
 
     var songs = 0;
@@ -416,6 +424,7 @@ class SyncSender {
       final allPls = {for (final p in await db.getPlaylists()) p['id'] as int: p};
       final playlists = <Map<String, Object?>>[];
       final files = <int, File>{};
+      final infos = <int, (String, String)>{}; // Titel/Künstler (auch umbenannte)
       for (final id in playlistIds) {
         final pl = allPls[id];
         if (pl == null) continue;
@@ -426,6 +435,7 @@ class SyncSender {
           final f = File(r['file_path'] as String);
           if (!f.existsSync()) continue;
           files[tid] = f;
+          infos[tid] = ((r['title'] as String?) ?? '', (r['artist'] as String?) ?? '');
           tracks.add({'k': tid, 'sec': r['section_name'], 'at': r['pl_added_at'] ?? r['added_at']});
         }
         playlists.add({'id': id, 'name': pl['name'], 'cover': pl['cover_path'], 'tracks': tracks});
@@ -435,7 +445,13 @@ class SyncSender {
       final plan = await _post(c, _u(ip, '/plan', code), {
         'tracks': [
           for (final e in files.entries)
-            {'k': e.key, 'n': p.basename(e.value.path), 's': e.value.lengthSync()},
+            {
+              'k': e.key,
+              'n': p.basename(e.value.path),
+              's': e.value.lengthSync(),
+              if (infos[e.key] != null) 't': infos[e.key]!.$1,
+              if (infos[e.key] != null) 'a': infos[e.key]!.$2,
+            },
         ],
       }) as Map;
       final missing = (plan['missing'] as List).map((e) => (e as num).toInt()).toList();

@@ -496,6 +496,17 @@ class AudioPlayerService {
     _notify();
   }
 
+  /// Geänderte Song-Daten (Name/Cover) überall in der Warteschlange übernehmen.
+  void replaceTrack(Track t) {
+    for (var i = 0; i < currentQueue.length; i++) {
+      if (currentQueue[i].id == t.id) currentQueue[i] = t;
+    }
+    for (var i = 0; i < _original.length; i++) {
+      if (_original[i].id == t.id) _original[i] = t;
+    }
+    _notify();
+  }
+
   void removeFromQueue(int index) {
     if (index < 0 || index >= currentQueue.length || index == currentIndex) return;
     currentQueue.removeAt(index);

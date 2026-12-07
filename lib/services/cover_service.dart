@@ -18,7 +18,25 @@ class CoverService {
   /// Zählt hoch, sobald neue Cover da sind.
   final ValueNotifier<int> version = ValueNotifier(0);
 
-  String? pathFor(Track t) => t.coverPath ?? (t.id == null ? null : _paths[t.id]);
+  /// In dieser Sitzung geändert (eigenes Cover / zurückgesetzt = '')
+  final Map<int, String> _override = {};
+
+  String? pathFor(Track t) {
+    final o = t.id == null ? null : _override[t.id];
+    if (o != null) return o.isEmpty ? null : o;
+    return t.coverPath ?? (t.id == null ? null : _paths[t.id]);
+  }
+
+  /// Eigenes Cover setzen (null = zurück zum Original aus der MP3)
+  void setCustom(int trackId, String? path) {
+    if (path == null) {
+      _override[trackId] = '';
+      _paths.remove(trackId);
+    } else {
+      _override[trackId] = path;
+    }
+    version.value++;
+  }
 
   Future<String> _coverDir() async {
     final base = await getApplicationSupportDirectory();
@@ -41,7 +59,10 @@ class CoverService {
         for (int i = 0; i < ids.length; i++) {
           final p = i < results.length ? results[i] : null;
           await DatabaseHelper.instance.setTrackCover(ids[i], p);
-          if (p != null) _paths[ids[i]] = p;
+          if (p != null) {
+            _paths[ids[i]] = p;
+            _override.remove(ids[i]);
+          }
         }
         version.value++;
       }

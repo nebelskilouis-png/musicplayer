@@ -19,6 +19,7 @@ import 'pick_from_playlist_screen.dart';
 import '../services/watch_bridge.dart';
 import '../services/preview_service.dart';
 import '../widgets/preview_button.dart';
+import '../widgets/edit_track.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import '../widgets/add_to_playlist.dart';
@@ -724,6 +725,17 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             SheetHeader(
                 coverPath: CoverService.instance.pathFor(t) ?? _coverPath, title: t.title, subtitle: t.artist),
             const Divider(height: 1),
+            SheetItem(
+              icon: Icons.edit_outlined,
+              label: 'Song bearbeiten (Name, Künstler, Cover)',
+              onTap: () async {
+                Navigator.pop(ctx);
+                if (await showEditTrackDialog(context, t)) {
+                  MusicScanner.libraryChanged.value++;
+                  _load();
+                }
+              },
+            ),
             SheetItem(
               icon: Icons.checklist,
               label: 'Mehrere auswählen (zur Warteschlange)',

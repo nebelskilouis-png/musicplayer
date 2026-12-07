@@ -353,7 +353,21 @@ class DatabaseHelper {
 
   Future<void> resetCoverChecks() async {
     final db = await database;
-    await db.update('tracks', {'cover_path': null, 'cover_checked': 0});
+    // selbst gewählte Cover behalten
+    await db.update('tracks', {'cover_path': null, 'cover_checked': 0},
+        where: "cover_path IS NULL OR cover_path NOT LIKE '%custom_covers%'");
+  }
+
+  /// Song umbenennen (nur in Kobalt, die Datei bleibt)
+  Future<void> updateTrackInfo(int trackId, String title, String artist) async {
+    final db = await database;
+    await db.update('tracks', {'title': title, 'artist': artist}, where: 'id = ?', whereArgs: [trackId]);
+  }
+
+  /// Eigenes Cover entfernen -> Original aus der MP3 wird neu eingelesen
+  Future<void> resetTrackCover(int trackId) async {
+    final db = await database;
+    await db.update('tracks', {'cover_path': null, 'cover_checked': 0}, where: 'id = ?', whereArgs: [trackId]);
   }
 
   Future<int> getMaxPosition(int playlistId) async {
