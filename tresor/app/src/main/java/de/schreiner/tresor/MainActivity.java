@@ -814,6 +814,7 @@ public class MainActivity extends Activity {
             TextView t = text("Tresor", 32, TXT);
             t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
             head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            head.addView(iconBtn(R.drawable.ic_add, "Neues Album", v -> albumNameDialog(null)));
             head.addView(iconBtn(R.drawable.ic_sort, "Sortieren", v -> albumSortSheet(list)));
             head.addView(iconBtn(R.drawable.ic_settings, "Einstellungen", v -> showSettings(FWD)));
             head.addView(iconBtn(tempOpen() ? R.drawable.ic_lock_open : R.drawable.ic_lock, "Sperren", v -> lockSheet()));
@@ -825,14 +826,14 @@ public class MainActivity extends Activity {
         page.addView(subl);
 
         if (list.isEmpty()) {
-            page.addView(emptyState(R.drawable.ic_photos, "Noch keine Alben", "Erstelle dein erstes Album mit „Neues Album“."),
+            page.addView(emptyState(R.drawable.ic_photos, "Noch keine Alben", "Tippe auf „Hinzufügen“ oder oben auf ＋ für ein neues Album."),
                     new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
             RecyclerView rv = new RecyclerView(this);
             rv.setLayoutManager(new GridLayoutManager(this, 2));
             rv.setPadding(dp(14), 0, dp(14), dp(110));
             rv.setClipToPadding(false);
-            rv.setItemAnimator(null);
+            rv.setItemAnimator(arrange ? smoothAnimator() : null);
             Ad<Vault.Album> ad = new Ad<Vault.Album>(list) {
                 View create(ViewGroup p) {
                     LinearLayout cell = vbox();
@@ -907,7 +908,7 @@ public class MainActivity extends Activity {
         frame.addView(page);
         curFab = null;
         if (!arrange) {
-            View fab = extFab(R.drawable.ic_add, "Neues Album", v -> albumNameDialog(null));
+            View fab = extFab(R.drawable.ic_add, "Hinzufügen", v -> { curAlbum = null; pickImages(); });
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, dp(56), Gravity.BOTTOM | Gravity.END);
             lp.setMargins(dp(20), dp(20), dp(20), dp(20));
             frame.addView(fab, lp);
@@ -1020,7 +1021,7 @@ public class MainActivity extends Activity {
             rv.setLayoutManager(new GridLayoutManager(this, n));
             rv.setPadding(gap, 0, gap, dp(110));
             rv.setClipToPadding(false);
-            rv.setItemAnimator(null);
+            rv.setItemAnimator(arrange ? smoothAnimator() : null);
             float radius = n <= 3 ? 6 : 3;
             Ad<Vault.Img> ad = new Ad<Vault.Img>(imgs) {
                 View create(ViewGroup p) {
@@ -1691,7 +1692,6 @@ public class MainActivity extends Activity {
 
     void showPicker() {
         Vault.Album a = curAlbum;
-        if (a == null) return;
         FrameLayout frame = new FrameLayout(this);
         LinearLayout page = vbox();
         LinkedHashSet<Long> chosen = new LinkedHashSet<>();
@@ -1699,7 +1699,7 @@ public class MainActivity extends Activity {
         ArrayList<G> shown = new ArrayList<>();
 
         TextView allBtn = textBtn("Alle", null);
-        LinearLayout bar = header(iconBtn(R.drawable.ic_back, "Zurück", v -> showAlbum(a, BACK)), "Fotos & Videos auswählen", allBtn);
+        LinearLayout bar = header(iconBtn(R.drawable.ic_back, "Zurück", v -> { if (a != null) showAlbum(a, BACK); else showAlbums(BACK); }), "Fotos & Videos auswählen", allBtn);
         TextView title = (TextView) bar.getChildAt(1);
         page.addView(bar);
 
@@ -1825,7 +1825,8 @@ public class MainActivity extends Activity {
             if (chosen.isEmpty()) return;
             ArrayList<G> picks = new ArrayList<>();
             for (G it : all) if (chosen.contains(it.id)) picks.add(it);
-            importPicks(a, picks);
+            if (a != null) importPicks(a, picks);
+            else chooseAlbumFor(picks);
         });
 
         setScreen("picker", frame, FWD);
@@ -1919,6 +1920,32 @@ public class MainActivity extends Activity {
                 ad.notifyDataSetChanged();
             });
         });
+    }
+
+    /** Nach der Auswahl: Ziel-Album aussuchen (oder neues anlegen). */
+    void chooseAlbumFor(List<G> picks) {
+        ArrayList<SItem> items = new ArrayList<>();
+        for (Vault.Album x : vault.sortedAlbums(albumSort())) {
+            items.add(new SItem(Vault.norm(x.loc).isEmpty() ? R.drawable.ic_photos : R.drawable.ic_sd,
+                    x.name + "  ·  " + countText(x), () -> importPicks(x, picks)));
+        }
+        items.add(new SItem(R.drawable.ic_add, "Neues Album …", () -> {
+            EditText et = field("Albumname");
+            et.setSingleLine(true);
+            FrameLayout f = new FrameLayout(this);
+            f.setPadding(dp(24), dp(8), dp(24), 0);
+            f.addView(et);
+            dlg(new AlertDialog.Builder(this, R.style.Dlg)
+                    .setTitle("Neues Album")
+                    .setView(f)
+                    .setPositiveButton("Erstellen", (d2, w2) -> {
+                        String n = et.getText().toString().trim();
+                        importPicks(newAlbum(n.isEmpty() ? "Album" : n), picks);
+                    })
+                    .setNegativeButton("Abbrechen", null));
+            et.requestFocus();
+        }));
+        sheet(picks.size() + (picks.size() == 1 ? " Element" : " Elemente") + " hinzufügen zu …", items);
     }
 
     void styleChip(TextView t, boolean on) {
@@ -2662,26 +2689,49 @@ public class MainActivity extends Activity {
             public boolean isLongPressDragEnabled() { return true; }
 
             @Override
+            public float getMoveThreshold(RecyclerView.ViewHolder vh) { return 0.3f; }
+
+            @Override
+            public long getAnimationDuration(RecyclerView rv, int type, float dx, float dy) { return 220; }
+
+            @Override
+            public int interpolateOutOfBoundsScroll(RecyclerView rv, int viewSize, int viewSizeOutOfBounds,
+                                                    int totalSize, long msSinceStartScroll) {
+                // sanfteres Mitscrollen am Rand
+                int dir = (int) Math.signum(viewSizeOutOfBounds);
+                float f = Math.min(1f, Math.abs(viewSizeOutOfBounds) / (float) Math.max(1, viewSize));
+                float ramp = Math.min(1f, msSinceStartScroll / 600f);
+                return dir * Math.max(1, Math.round(dp(14) * f * ramp));
+            }
+
+            @Override
             public void onSelectedChanged(RecyclerView.ViewHolder vh, int state) {
                 super.onSelectedChanged(vh, state);
                 if (vh != null && state == ItemTouchHelper.ACTION_STATE_DRAG) {
                     vh.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    vh.itemView.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start();
-                    vh.itemView.setElevation(dp(10));
+                    vh.itemView.animate().scaleX(1.07f).scaleY(1.07f).translationZ(dp(12))
+                            .setDuration(200).setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).start();
                 }
             }
 
             @Override
             public void clearView(RecyclerView rv, RecyclerView.ViewHolder vh) {
                 super.clearView(rv, vh);
-                vh.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
-                vh.itemView.setElevation(0);
+                vh.itemView.animate().scaleX(1f).scaleY(1f).translationZ(0f)
+                        .setDuration(220).setInterpolator(new DecelerateInterpolator(1.6f)).start();
                 if (moved) {
                     moved = false;
                     commit.run();
                 }
             }
         });
+    }
+
+    RecyclerView.ItemAnimator smoothAnimator() {
+        androidx.recyclerview.widget.DefaultItemAnimator an = new androidx.recyclerview.widget.DefaultItemAnimator();
+        an.setMoveDuration(220);
+        an.setSupportsChangeAnimations(false);
+        return an;
     }
 
     void hideFabOnScroll(RecyclerView rv) {
