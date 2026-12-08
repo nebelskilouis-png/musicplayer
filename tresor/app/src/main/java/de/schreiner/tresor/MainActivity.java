@@ -568,7 +568,7 @@ public class MainActivity extends Activity {
         if ("pin".equals(type)) input = pinPad(sp.getInt("plen", 0), check, true);
         else input = buildInput(type, check);
         inputHolder[0] = input;
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams("pin".equals(type) ? -1 : -2, -2);
         ilp.gravity = Gravity.CENTER_HORIZONTAL;
         ilp.topMargin = dp(28);
         l.addView(input, ilp);
@@ -636,12 +636,8 @@ public class MainActivity extends Activity {
     /** PIN-Tastatur. autoLen>0: prüft automatisch bei dieser Länge. */
     View pinPad(int autoLen, Consumer<String> done, boolean lockScreen) {
         // feste Maße, damit immer 3 Tasten nebeneinander passen
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        int padW = Math.min(dp(320), screenW - dp(40));
-        int keySize = Math.min(dp(76), padW / 3 - dp(12));
         LinearLayout box = vbox();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setMinimumWidth(padW);
         LinearLayout dots = hbox();
         dots.setGravity(Gravity.CENTER);
         dots.setMinimumHeight(dp(28));
@@ -662,7 +658,7 @@ public class MainActivity extends Activity {
             }
         };
         upd.run();
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(padW, -2);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
         dlp.bottomMargin = dp(28);
         box.addView(dots, dlp);
 
@@ -673,48 +669,32 @@ public class MainActivity extends Activity {
             upd.run();
             if (!s.isEmpty()) done.accept(s);
         };
-        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "0", "B"};
-        for (int r = 0; r < 4; r++) {
-            LinearLayout row = hbox();
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            for (int c = 0; c < 3; c++) {
-                final String k = keys[r * 3 + c];
-                View key;
-                if ("L".equals(k)) {
-                    if (autoLen == 0) {
-                        key = roundIcon(R.drawable.ic_check, ACC, v -> submit.run());
-                    } else if (lockScreen && bioOn()) {
-                        key = roundIcon(R.drawable.ic_fingerprint, TXT, v -> startBio());
-                    } else {
-                        key = new View(this);
-                    }
-                } else if ("B".equals(k)) {
-                    key = roundIcon(R.drawable.ic_backspace, TXT, v -> {
-                        if (sb.length() > 0) sb.setLength(sb.length() - 1);
-                        upd.run();
-                    });
-                    key.setOnLongClickListener(v -> { sb.setLength(0); upd.run(); return true; });
-                } else {
-                    TextView t = text(k, 30, TXT);
-                    t.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-                    t.setGravity(Gravity.CENTER);
-                    t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), oval(SURF), null));
-                    t.setOnClickListener(v -> {
-                        if (checking) return;
-                        if (autoLen > 0 && sb.length() >= autoLen) return;
-                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                        if (sb.length() < 16) sb.append(k);
-                        upd.run();
-                        if (autoLen > 0 && sb.length() == autoLen) v.postDelayed(submit, 60);
-                    });
-                    key = t;
-                }
-                FrameLayout cellBox = new FrameLayout(this);
-                cellBox.addView(key, new FrameLayout.LayoutParams(keySize, keySize, Gravity.CENTER));
-                row.addView(cellBox, new LinearLayout.LayoutParams(0, keySize + dp(14), 1f));
+        PinPadView pad = new PinPadView(this);
+        if (autoLen == 0) pad.setLeftIcon(R.drawable.ic_check, ACC);
+        else if (lockScreen && bioOn()) pad.setLeftIcon(R.drawable.ic_fingerprint, TXT);
+        else pad.setLeftIcon(0, 0);
+        pad.setListener(k -> {
+            switch (k) {
+                case "L":
+                    if (autoLen == 0) submit.run(); else startBio();
+                    return;
+                case "B":
+                    if (sb.length() > 0) sb.setLength(sb.length() - 1);
+                    upd.run();
+                    return;
+                case "BL":
+                    sb.setLength(0);
+                    upd.run();
+                    return;
+                default:
+                    if (checking) return;
+                    if (autoLen > 0 && sb.length() >= autoLen) return;
+                    if (sb.length() < 16) sb.append(k);
+                    upd.run();
+                    if (autoLen > 0 && sb.length() == autoLen) pad.postDelayed(submit, 60);
             }
-            box.addView(row, new LinearLayout.LayoutParams(padW, keySize + dp(14)));
-        }
+        });
+        box.addView(pad, new LinearLayout.LayoutParams(-1, -2));
         return box;
     }
 
@@ -777,7 +757,7 @@ public class MainActivity extends Activity {
             }
         });
         holder[0] = input;
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams("pin".equals(type) ? -1 : -2, -2);
         ilp.topMargin = dp(32);
         ilp.gravity = Gravity.CENTER_HORIZONTAL;
         body.addView(input, ilp);
