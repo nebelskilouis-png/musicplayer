@@ -116,6 +116,8 @@ public class MainActivity extends Activity {
     Vault.Album curAlbum;
     final Set<String> sel = new LinkedHashSet<>();
     ArrayList<Uri> pendingGalleryDelete = new ArrayList<>();
+    /** Ausgewählte Fotos/Videos, für die gerade das Ziel-Album gewählt wird */
+    List<G> pendingPicks;
     int insL, insT, insR, insB, imeB;
 
     // Sperr-Timing
@@ -344,6 +346,7 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(bgCheck);
         ui.removeCallbacks(tick);
         arrange = false;
+        pendingPicks = null;
         sel.clear();
         cache.evictAll();
         showLock();
@@ -372,6 +375,7 @@ public class MainActivity extends Activity {
                 else showAlbums(BACK);
                 return;
             case "albums":
+                if (pendingPicks != null) { pendingPicks = null; showAlbums(BACK); return; }
                 if (arrange) { arrange = false; showAlbums(NONE); return; }
                 super.onBackPressed();
                 return;
@@ -802,7 +806,16 @@ public class MainActivity extends Activity {
         List<Vault.Album> list = new ArrayList<>(vault.sortedAlbums(albumSort()));
         int total = 0;
         for (Vault.Album a : list) total += a.images.size();
-        if (arrange) {
+        boolean choosing = pendingPicks != null;
+        if (choosing) {
+            head.setPadding(dp(4), dp(4), dp(6), 0);
+            head.addView(iconBtn(R.drawable.ic_close, "Abbrechen", v -> { pendingPicks = null; showAlbums(BACK); }));
+            TextView t = text("Album wählen", 20, TXT);
+            t.setTypeface(medium());
+            t.setPadding(dp(8), 0, 0, 0);
+            head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            head.addView(iconBtn(R.drawable.ic_add, "Neues Album", v -> albumNameDialog(null)));
+        } else if (arrange) {
             head.setPadding(dp(4), dp(4), dp(6), 0);
             head.addView(iconBtn(R.drawable.ic_close, "Fertig", v -> { arrange = false; showAlbums(NONE); }));
             TextView t = text("Alben anordnen", 20, TXT);
@@ -820,7 +833,9 @@ public class MainActivity extends Activity {
             head.addView(iconBtn(tempOpen() ? R.drawable.ic_lock_open : R.drawable.ic_lock, "Sperren", v -> lockSheet()));
         }
         page.addView(head);
-        TextView subl = text(arrange ? "Album gedrückt halten und an die neue Stelle ziehen"
+        TextView subl = text(choosing ? pendingPicks.size() + (pendingPicks.size() == 1 ? " Element" : " Elemente")
+                + " hinzufügen – tippe auf ein Album oder oben auf ＋"
+                : arrange ? "Album gedrückt halten und an die neue Stelle ziehen"
                 : list.size() + (list.size() == 1 ? " Album" : " Alben") + " · " + total + (total == 1 ? " Bild" : " Bilder"), 14, SUB);
         subl.setPadding(dp(20), dp(2), dp(20), dp(10));
         page.addView(subl);
@@ -887,8 +902,15 @@ public class MainActivity extends Activity {
                         v.setClickable(false);
                         v.setLongClickable(false);
                     } else {
-                        v.setOnClickListener(x -> showAlbum(a, FWD));
+                        v.setOnClickListener(x -> {
+                            if (pendingPicks != null) {
+                                List<G> pk = pendingPicks;
+                                pendingPicks = null;
+                                importPicks(a, pk);
+                            } else showAlbum(a, FWD);
+                        });
                         v.setOnLongClickListener(x -> {
+                            if (pendingPicks != null) return false;
                             x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                             albumSheet(a);
                             return true;
@@ -907,7 +929,7 @@ public class MainActivity extends Activity {
         }
         frame.addView(page);
         curFab = null;
-        if (!arrange) {
+        if (!arrange && !choosing) {
             View fab = extFab(R.drawable.ic_add, "Hinzufügen", v -> { curAlbum = null; pickImages(); });
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, dp(56), Gravity.BOTTOM | Gravity.END);
             lp.setMargins(dp(20), dp(20), dp(20), dp(20));
@@ -979,7 +1001,11 @@ public class MainActivity extends Activity {
                     if (n.isEmpty()) n = "Album";
                     if (a == null) {
                         Vault.Album na = newAlbum(n);
-                        showAlbum(na, FWD);
+                        if (pendingPicks != null) {
+                            List<G> pk = pendingPicks;
+                            pendingPicks = null;
+                            importPicks(na, pk);
+                        } else showAlbum(na, FWD);
                     } else {
                         a.name = n;
                         a.modified = System.currentTimeMillis();
@@ -1984,6 +2010,37 @@ public class MainActivity extends Activity {
                 ad.notifyDataSetChanged();
             });
         });
+    }
+
+    static class DayH {
+        String key, label;
+        final ArrayList<G> items = new ArrayList<>();
+    }
+
+    static String dayKey(long t) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(t);
+        return c.get(java.util.Calendar.YEAR) + "-" + c.get(java.util.Calendar.DAY_OF_YEAR);
+    }
+
+    static String dayLabel(long t) {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        String k = dayKey(t);
+        if (k.equals(dayKey(now.getTimeInMillis()))) return "Heute";
+        now.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        if (k.equals(dayKey(now.getTimeInMillis()))) return "Gestern";
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(t);
+        boolean sameYear = c.get(java.util.Calendar.YEAR) == java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+        return new java.text.SimpleDateFormat(sameYear ? "EEEE, d. MMMM" : "EEEE, d. MMMM yyyy", java.util.Locale.GERMANY)
+                .format(new java.util.Date(t));
+    }
+
+    /** Nach der Auswahl: Ziel-Album aussuchen (oder neues anlegen). */
+    void chooseAlbumFor(List<G> picks) {
+        arrange = false;
+        pendingPicks = new ArrayList<>(picks);
+        showAlbums(FWD);
     }
 
     static class DayH {
