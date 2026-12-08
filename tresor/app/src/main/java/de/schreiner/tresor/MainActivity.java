@@ -1726,13 +1726,12 @@ public class MainActivity extends Activity {
         loading.setPadding(dp(20), dp(40), dp(20), dp(20));
         page.addView(loading);
 
-        GridView g = new GridView(this);
-        g.setNumColumns(4);
-        g.setHorizontalSpacing(dp(2));
-        g.setVerticalSpacing(dp(2));
-        g.setPadding(dp(2), 0, dp(2), dp(100));
+        RecyclerView g = new RecyclerView(this);
+        GridLayoutManager glm = new GridLayoutManager(this, 4);
+        g.setLayoutManager(glm);
+        g.setPadding(dp(1), 0, dp(1), dp(100));
         g.setClipToPadding(false);
-        g.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        g.setItemAnimator(null);
         page.addView(g, new LinearLayout.LayoutParams(-1, 0, 1f));
         frame.addView(page);
 
@@ -1753,67 +1752,130 @@ public class MainActivity extends Activity {
             } else if (!show) add.setVisibility(View.GONE);
         };
 
-        BaseAdapter ad = new BaseAdapter() {
-            public int getCount() { return shown.size(); }
-            public Object getItem(int p) { return shown.get(p); }
-            public long getItemId(int p) { return shown.get(p).id; }
-
-            public View getView(int p, View cv, ViewGroup parent) {
-                FrameLayout cell;
-                SquareImageView iv;
-                ImageView check;
-                if (cv instanceof FrameLayout) {
-                    cell = (FrameLayout) cv;
-                    iv = (SquareImageView) cell.getChildAt(0);
-                    check = (ImageView) cell.getChildAt(1);
-                } else {
-                    cell = new FrameLayout(MainActivity.this);
-                    iv = new SquareImageView(MainActivity.this);
-                    iv.setBackgroundColor(SURF);
-                    cell.addView(iv, new FrameLayout.LayoutParams(-1, -2));
-                    check = new ImageView(MainActivity.this);
-                    check.setImageResource(R.drawable.ic_check);
-                    check.setColorFilter(ON_ACC);
-                    check.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                    check.setPadding(dp(3), dp(3), dp(3), dp(3));
-                    GradientDrawable cg = new GradientDrawable();
-                    cg.setShape(GradientDrawable.OVAL);
-                    cg.setColor(ACC);
-                    cg.setStroke(dp(2), BG);
-                    check.setBackground(cg);
-                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
-                    lp.setMargins(dp(5), dp(5), dp(5), dp(5));
-                    cell.addView(check, lp);
-                    FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-                    bl.setMargins(dp(4), dp(4), dp(4), dp(4));
-                    cell.addView(durBadge(), bl);
+        ArrayList<Object> rows = new ArrayList<>();
+        Runnable rebuild = () -> {
+            rows.clear();
+            DayH cur = null;
+            for (G it : shown) {
+                String key = dayKey(it.taken);
+                if (cur == null || !cur.key.equals(key)) {
+                    cur = new DayH();
+                    cur.key = key;
+                    cur.label = dayLabel(it.taken);
+                    rows.add(cur);
                 }
-                G it = shown.get(p);
+                cur.items.add(it);
+                rows.add(it);
+            }
+        };
+        glm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override
+            public int getSpanSize(int pos) { return pos < rows.size() && rows.get(pos) instanceof DayH ? 4 : 1; }
+        });
+
+        RecyclerView.Adapter<RecyclerView.ViewHolder> ad = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            @Override
+            public int getItemCount() { return rows.size(); }
+
+            @Override
+            public int getItemViewType(int pos) { return rows.get(pos) instanceof DayH ? 0 : 1; }
+
+            @Override
+            public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+                if (type == 0) {
+                    LinearLayout h = hbox();
+                    h.setGravity(Gravity.CENTER_VERTICAL);
+                    h.setPadding(dp(14), dp(14), dp(6), dp(6));
+                    h.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                    LinearLayout tx = vbox();
+                    TextView t = text("", 15, TXT);
+                    t.setTypeface(medium());
+                    tx.addView(t);
+                    tx.addView(text("", 12, SUB));
+                    h.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+                    h.addView(textBtn("Alle", null));
+                    return new RecyclerView.ViewHolder(h) { };
+                }
+                FrameLayout cell = new FrameLayout(MainActivity.this);
+                cell.setPadding(dp(1), dp(1), dp(1), dp(1));
+                cell.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                SquareImageView iv = new SquareImageView(MainActivity.this);
+                iv.setBackgroundColor(SURF);
+                cell.addView(iv, new FrameLayout.LayoutParams(-1, -2));
+                ImageView check = new ImageView(MainActivity.this);
+                check.setImageResource(R.drawable.ic_check);
+                check.setColorFilter(ON_ACC);
+                check.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                check.setPadding(dp(3), dp(3), dp(3), dp(3));
+                GradientDrawable cg = new GradientDrawable();
+                cg.setShape(GradientDrawable.OVAL);
+                cg.setColor(ACC);
+                cg.setStroke(dp(2), BG);
+                check.setBackground(cg);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
+                lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+                cell.addView(check, lp);
+                FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+                bl.setMargins(dp(4), dp(4), dp(4), dp(4));
+                cell.addView(durBadge(), bl);
+                return new RecyclerView.ViewHolder(cell) { };
+            }
+
+            @Override
+            public void onBindViewHolder(RecyclerView.ViewHolder h, int pos) {
+                Object o = rows.get(pos);
+                if (o instanceof DayH) {
+                    DayH d = (DayH) o;
+                    LinearLayout hv = (LinearLayout) h.itemView;
+                    LinearLayout tx = (LinearLayout) hv.getChildAt(0);
+                    ((TextView) tx.getChildAt(0)).setText(d.label);
+                    int sel = 0;
+                    for (G it : d.items) if (chosen.contains(it.id)) sel++;
+                    ((TextView) tx.getChildAt(1)).setText(d.items.size() + (d.items.size() == 1 ? " Element" : " Elemente")
+                            + (sel > 0 ? " · " + sel + " ausgewählt" : ""));
+                    TextView btn = (TextView) hv.getChildAt(1);
+                    boolean allDay = sel == d.items.size();
+                    btn.setText(allDay ? "Keine" : "Alle");
+                    btn.setOnClickListener(v -> {
+                        boolean on = !allDay;
+                        for (G it : d.items) { if (on) chosen.add(it.id); else chosen.remove(it.id); }
+                        int start = rows.indexOf(d);
+                        if (start >= 0) notifyItemRangeChanged(start, d.items.size() + 1);
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        upd.run();
+                    });
+                    return;
+                }
+                G it = (G) o;
+                FrameLayout cell = (FrameLayout) h.itemView;
+                SquareImageView iv = (SquareImageView) cell.getChildAt(0);
+                View check = cell.getChildAt(1);
                 TextView badge = (TextView) cell.getChildAt(2);
                 badge.setVisibility(it.video ? View.VISIBLE : View.GONE);
                 if (it.video) badge.setText(fmtDur(it.dur));
                 boolean on = chosen.contains(it.id);
                 check.setVisibility(on ? View.VISIBLE : View.GONE);
                 float s = on ? 0.84f : 1f;
+                iv.animate().cancel();
                 iv.setScaleX(s);
                 iv.setScaleY(s);
                 loadGalleryThumb(iv, it);
-                return cell;
+                cell.setOnClickListener(v -> {
+                    boolean nowOn = !chosen.remove(it.id);
+                    if (nowOn) chosen.add(it.id);
+                    float sc = nowOn ? 0.84f : 1f;
+                    iv.animate().scaleX(sc).scaleY(sc).setDuration(130).start();
+                    check.setVisibility(nowOn ? View.VISIBLE : View.GONE);
+                    // Überschrift des Tages aktualisieren
+                    int p = h.getBindingAdapterPosition();
+                    for (int k = p; k >= 0; k--) {
+                        if (rows.get(k) instanceof DayH) { notifyItemChanged(k); break; }
+                    }
+                    upd.run();
+                });
             }
         };
         g.setAdapter(ad);
-        g.setOnItemClickListener((p, v, pos, id) -> {
-            G it = shown.get(pos);
-            boolean on = !chosen.remove(it.id);
-            if (on) chosen.add(it.id);
-            if (v instanceof FrameLayout) {
-                FrameLayout cell = (FrameLayout) v;
-                float s = on ? 0.84f : 1f;
-                cell.getChildAt(0).animate().scaleX(s).scaleY(s).setDuration(130).start();
-                cell.getChildAt(1).setVisibility(on ? View.VISIBLE : View.GONE);
-            }
-            upd.run();
-        });
         allBtn.setOnClickListener(v -> {
             boolean allOn = true;
             for (G it : shown) if (!chosen.contains(it.id)) { allOn = false; break; }
@@ -1874,6 +1936,7 @@ public class MainActivity extends Activity {
                 if (!"picker".equals(screen)) return;
                 all.addAll(res);
                 shown.addAll(res);
+                rebuild.run();
                 loading.setVisibility(res.isEmpty() ? View.VISIBLE : View.GONE);
                 if (res.isEmpty()) loading.setText("Keine Bilder gefunden.");
                 ArrayList<String> keys = new ArrayList<>();
@@ -1911,8 +1974,9 @@ public class MainActivity extends Activity {
                         folderBtn.setText(labels.get(pos));
                         shown.clear();
                         for (G it : all) if (k == null || k.equals(it.bucket)) shown.add(it);
+                        rebuild.run();
                         ad.notifyDataSetChanged();
-                        g.setSelection(0);
+                        g.scrollToPosition(0);
                         pw.dismiss();
                     });
                     pw.show();
@@ -1920,6 +1984,30 @@ public class MainActivity extends Activity {
                 ad.notifyDataSetChanged();
             });
         });
+    }
+
+    static class DayH {
+        String key, label;
+        final ArrayList<G> items = new ArrayList<>();
+    }
+
+    static String dayKey(long t) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(t);
+        return c.get(java.util.Calendar.YEAR) + "-" + c.get(java.util.Calendar.DAY_OF_YEAR);
+    }
+
+    static String dayLabel(long t) {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        String k = dayKey(t);
+        if (k.equals(dayKey(now.getTimeInMillis()))) return "Heute";
+        now.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        if (k.equals(dayKey(now.getTimeInMillis()))) return "Gestern";
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(t);
+        boolean sameYear = c.get(java.util.Calendar.YEAR) == java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+        return new java.text.SimpleDateFormat(sameYear ? "EEEE, d. MMMM" : "EEEE, d. MMMM yyyy", java.util.Locale.GERMANY)
+                .format(new java.util.Date(t));
     }
 
     /** Nach der Auswahl: Ziel-Album aussuchen (oder neues anlegen). */
