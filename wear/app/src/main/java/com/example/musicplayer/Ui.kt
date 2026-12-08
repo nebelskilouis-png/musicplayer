@@ -146,7 +146,6 @@ object Ui {
                     MotionEvent.ACTION_DOWN -> {
                         held = false
                         v.alpha = 0.5f
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
                         h.postDelayed(repeat, 450)
                     }
                     MotionEvent.ACTION_UP -> {
@@ -163,6 +162,28 @@ object Ui {
                 true
             }
         }
+
+    /** Inhalt setzen – mit Uhrzeit ganz oben am Rand (ist ja eine Uhr). */
+    fun setContent(a: Activity, v: View) {
+        val f = android.widget.FrameLayout(a).apply { setBackgroundColor(BG) }
+        f.addView(v, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val clock = android.widget.TextClock(a).apply {
+            format24Hour = "HH:mm"
+            format12Hour = "HH:mm"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = rounded(a, BG, 10)
+            setPadding(dp(a, 8), dp(a, 3), dp(a, 8), dp(a, 1))
+        }
+        f.addView(clock, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+        ))
+        a.setContentView(f)
+        v.requestFocus()
+    }
 
     fun row(c: Context, horizontal: Boolean = true) = LinearLayout(c).apply {
         orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -229,6 +250,14 @@ class RowList(private val activity: Activity, title: String) {
         }
     }
 
+    private val header = Ui.text(activity, title, 16f, Ui.LIGHT, bold = true).apply {
+        setPadding(0, 0, 0, Ui.dp(activity, 8))
+    }
+
+    fun setTitle(t: String) {
+        header.text = t
+    }
+
     val view: ListView = ListView(activity).apply {
         setBackgroundColor(Ui.BG)
         divider = null
@@ -238,9 +267,7 @@ class RowList(private val activity: Activity, title: String) {
         setPadding(side, h / 6, side, h / 4)
         clipToPadding = false
         isVerticalScrollBarEnabled = true
-        addHeaderView(Ui.text(activity, title, 16f, Ui.LIGHT, bold = true).apply {
-            setPadding(0, 0, 0, Ui.dp(activity, 8))
-        }, null, false)
+        addHeaderView(header, null, false)
         this.adapter = this@RowList.adapter
         setOnItemClickListener { _, v, pos, _ ->
             val i = pos - headerViewsCount

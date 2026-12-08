@@ -33,6 +33,6 @@ class MainActivity : Activity() {
             addView(col, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         Ui.enableRotary(scroll) { scroll.scrollBy(0, it) }
-        setContentView(scroll)
+        Ui.setContent(this, scroll)
     }
 }

@@ -38,6 +38,7 @@ class WatchBridge {
   static const _manifestP = '/mp/sync/manifest';
   static const _deleteP = '/mp/sync/delete';
   static const _queueP = '/mp/queue';
+  static const _plistP = '/mp/plist';
 
   final _ch = const MethodChannel('musicplayer/wear');
   final sync = ValueNotifier<WatchSync?>(null);
@@ -157,6 +158,9 @@ class WatchBridge {
       case 'queue':
         await _sendQueue();
         return;
+      case 'plist':
+        await _sendPlist();
+        return;
       default:
         if (c.startsWith('towatch:')) {
           final id = int.tryParse(c.substring(8));
@@ -212,6 +216,35 @@ class WatchBridge {
       }
     }
     await _sendJson(_queueP, {'name': s.currentPlaylistName, 'items': items});
+  }
+
+  /// Aktuelle Playlist (Reihenfolge + Abschnitte) für die Auswahl auf der Uhr.
+  Future<void> _sendPlist() async {
+    final s = _s;
+    final pid = s.currentPlaylistId;
+    if (pid == null) {
+      await _sendJson(_plistP, {'playlistId': -1});
+      return;
+    }
+    final rows = await loadSortedPlaylistTracks(pid);
+    final curId = s.currentTrack?.id;
+    String cut(Object? v) {
+      final t = (v as String?) ?? '';
+      return t.length > 60 ? t.substring(0, 60) : t;
+    }
+    final items = <Map<String, Object?>>[];
+    for (int i = 0; i < rows.length && i < 1500; i++) {
+      final r = rows[i];
+      final sec = ((r['section_name'] as String?) ?? '').trim();
+      items.add({
+        'i': i,
+        'title': cut(r['title']),
+        'artist': cut(r['artist']),
+        if (sec.isNotEmpty) 'section': cut(sec),
+        if (curId != null && r['id'] == curId) 'cur': true,
+      });
+    }
+    await _sendJson(_plistP, {'playlistId': pid, 'name': s.currentPlaylistName, 'items': items});
   }
 
   /// qplay/qnext/qdel:<index>:<trackId> – nur wenn der Song noch an der Stelle steht.

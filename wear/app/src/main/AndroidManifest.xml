@@ -38,6 +38,7 @@
         <activity android:name=".LocalPlaylistActivity" android:exported="false" />
         <activity android:name=".LocalPlayerActivity" android:exported="false" />
         <activity android:name=".QueueActivity" android:exported="false" />
+        <activity android:name=".RemotePlaylistActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
 
         <!-- Nachrichten + Dateien vom Handy -->

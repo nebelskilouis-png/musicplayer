@@ -22,7 +22,7 @@ class QueueActivity : Activity() {
         list.onLongClick = { i ->
             if (selected == null) items.getOrNull(i)?.let { if (!it.optBoolean("cur")) select(it) }
         }
-        setContentView(list.view)
+        Ui.setContent(this, list.view)
         Remote.queue = null
         Phone.cmd(this, "queue")
         render()

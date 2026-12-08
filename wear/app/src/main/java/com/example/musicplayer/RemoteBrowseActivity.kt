@@ -19,7 +19,7 @@ class RemoteBrowseActivity : Activity() {
         val name = intent.getStringExtra("name") ?: "Playlists"
         list = RowList(this, if (playlistId >= 0) name else if (pick) "Auf die Uhr laden" else "Playlists")
         list.onClick = { i -> onRow(i) }
-        setContentView(list.view)
+        Ui.setContent(this, list.view)
         if (playlistId >= 0) {
             Remote.sections = null
             Phone.cmd(this, "sections:$playlistId")

@@ -16,7 +16,7 @@ class SettingsActivity : Activity() {
                 render()
             }
         }
-        setContentView(list.view)
+        Ui.setContent(this, list.view)
         render()
     }
 

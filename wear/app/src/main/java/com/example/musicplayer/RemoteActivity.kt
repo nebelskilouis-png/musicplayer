@@ -68,8 +68,14 @@ class RemoteActivity : Activity() {
                 Phone.cmd(this, "seek:$ms")
             },
             onVolume = { dir -> Phone.cmd(this, if (dir > 0) "vol+" else "vol-") },
-            bottomLabel = "☰  Playlists",
-            onBottom = { startActivity(Intent(this, RemoteBrowseActivity::class.java)) },
+            onSwipeUp = {
+                startActivity(Intent(this, QueueActivity::class.java))
+                @Suppress("DEPRECATION") overridePendingTransition(R.anim.slide_in_bottom, R.anim.slide_out_top)
+            },
+            onSwipeDown = {
+                startActivity(Intent(this, RemotePlaylistActivity::class.java))
+                @Suppress("DEPRECATION") overridePendingTransition(R.anim.slide_in_top, R.anim.slide_out_bottom)
+            },
         )
         repeatBtn = c.addExtra(R.drawable.ic_repeat) {
             val next = when (currentRepeat()) { "off" -> "all"; "all" -> "one"; else -> "off" }
@@ -79,8 +85,7 @@ class RemoteActivity : Activity() {
             c.flash(when (next) { "all" -> "Schleife: Playlist"; "one" -> "Schleife: Song"; else -> "Schleife aus" })
             Phone.cmd(this, "repeat")
         }
-        c.addExtra(R.drawable.ic_queue) { startActivity(Intent(this, QueueActivity::class.java)) }
-        setContentView(c.root)
+        Ui.setContent(this, c.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         render()
     }
@@ -151,7 +156,7 @@ class RemoteActivity : Activity() {
             val parts = Remote.vol?.split("/")
             val cur = parts?.getOrNull(0)?.toIntOrNull()
             val max = parts?.getOrNull(1)?.toIntOrNull()
-            if (cur != null && max != null && max > 0) c.flash("🔊  ${cur * 100 / max} %")
+            if (cur != null && max != null && max > 0) c.showVolume(cur.toFloat() / max)
         }
         renderProgress()
         renderStatus()

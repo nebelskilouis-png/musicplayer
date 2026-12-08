@@ -37,6 +37,10 @@ class DataLayerService : WearableListenerService() {
                     Remote.queue = JSONObject(String(d))
                     Remote.changed()
                 }
+                P.PLIST -> {
+                    Remote.plist = JSONObject(String(d))
+                    Remote.changed()
+                }
                 P.VOL -> {
                     Remote.vol = String(d)
                     Remote.volAt = SystemClock.elapsedRealtime()

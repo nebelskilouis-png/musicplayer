@@ -38,7 +38,7 @@ class LocalLibraryActivity : Activity() {
                 id >= 0 -> startActivity(Intent(this, LocalPlaylistActivity::class.java).putExtra("playlistId", id))
             }
         }
-        setContentView(list.view)
+        Ui.setContent(this, list.view)
     }
 
     override fun onResume() {
@@ -86,7 +86,7 @@ class LocalPlaylistActivity : Activity() {
         val pl = Library.playlist(this, playlistId)
         list = RowList(this, pl?.name ?: "Playlist")
         list.onClick = { i -> onRow(i) }
-        setContentView(list.view)
+        Ui.setContent(this, list.view)
     }
 
     override fun onResume() {
@@ -179,10 +179,12 @@ class LocalPlayerActivity : Activity() {
                 )
                 val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
                 val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                c.flash("🔊  ${cur * 100 / max} %")
+                c.showVolume(cur.toFloat() / max)
             },
-            bottomLabel = "☰  Liste",
-            onBottom = { finish() },
+            onSwipeDown = {
+                finish() // zurück zur Liste
+                @Suppress("DEPRECATION") overridePendingTransition(R.anim.slide_in_top, R.anim.slide_out_bottom)
+            },
         )
         shuffleBtn = c.addExtra(R.drawable.ic_shuffle) {
             controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
@@ -196,7 +198,7 @@ class LocalPlayerActivity : Activity() {
                 }
             }
         }
-        setContentView(c.root)
+        Ui.setContent(this, c.root)
     }
 
     override fun onResume() {

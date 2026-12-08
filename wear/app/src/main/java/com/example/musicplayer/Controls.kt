@@ -67,6 +67,7 @@ class PlayRing(c: Context) : View(c) {
         scrubbing = true
         scrubMoved = false
         scrubFrac = progress
+        parent?.requestDisallowInterceptTouchEvent(true) // ab jetzt gehört der Finger dem Ring
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         onScrub(scrubFrac)
         invalidate()
@@ -87,7 +88,7 @@ class PlayRing(c: Context) : View(c) {
         }
         arc.strokeWidth = stroke
         if (frac > 0f) cv.drawArc(rect, -90f, 360f * frac, false, arc)
-        val inner = r - 7 * d - 5 * d
+        val inner = r - 7 * d - 4 * d
         cv.drawCircle(cx, cy, inner, fill)
         val icon = if (playing) pauseIcon else playIcon
         val s = (inner * 0.95f).toInt()
@@ -98,7 +99,6 @@ class PlayRing(c: Context) : View(c) {
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
                 alpha = 0.85f
                 h.postDelayed(longPress, 450)
             }
@@ -143,9 +143,89 @@ class PlayRing(c: Context) : View(c) {
     }
 }
 
+/** Lautstärke-Balken am rechten Rand (Bogen), blendet sich nach kurzer Zeit aus. */
+class VolumeArc(c: Context) : View(c) {
+    private val d = c.resources.displayMetrics.density
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 6 * d
+        color = 0x40FFFFFF
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 6 * d
+        color = Ui.LIGHT
+    }
+    private val rect = RectF()
+    private var frac = 0f
+    private val hide = Runnable { animate().alpha(0f).setDuration(300).start() }
+
+    init {
+        alpha = 0f
+    }
+
+    fun show(f: Float) {
+        frac = f.coerceIn(0f, 1f)
+        invalidate()
+        animate().cancel()
+        alpha = 1f
+        removeCallbacks(hide)
+        postDelayed(hide, 1500)
+    }
+
+    override fun onDraw(cv: Canvas) {
+        val inset = 6 * d
+        rect.set(inset, inset, width - inset, height - inset)
+        // Bogen rechts: von unten (+40°) nach oben (-40°), 0° = 3 Uhr
+        cv.drawArc(rect, 40f, -80f, false, track)
+        if (frac > 0f) cv.drawArc(rect, 40f, -80f * frac, false, fill)
+    }
+}
+
+/** Erkennt Wischen hoch/runter über dem ganzen Player (Knöpfe bekommen dann „Abbrechen“). */
+class SwipeFrame(c: Context) : FrameLayout(c) {
+    var onSwipeUp: (() -> Unit)? = null
+    var onSwipeDown: (() -> Unit)? = null
+    private var x0 = 0f
+    private var y0 = 0f
+    private var fired = false
+    private val dist = 40 * c.resources.displayMetrics.density
+
+    private fun check(ev: MotionEvent): Boolean {
+        val dx = ev.x - x0
+        val dy = ev.y - y0
+        if (fired || kotlin.math.abs(dy) < dist || kotlin.math.abs(dy) < kotlin.math.abs(dx) * 1.5f) return false
+        val cb = if (dy < 0) onSwipeUp else onSwipeDown
+        if (cb == null) return false
+        fired = true
+        cb()
+        return true
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { x0 = ev.x; y0 = ev.y; fired = false }
+            MotionEvent.ACTION_MOVE -> return check(ev)
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { x0 = ev.x; y0 = ev.y; fired = false }
+            MotionEvent.ACTION_MOVE -> check(ev)
+        }
+        return true
+    }
+}
+
 /**
- * Gemeinsame Player-Oberfläche (Fernbedienung + Offline).
- * Krone = Lautstärke, Ring um Play = Fortschritt/Spulen, Vor/Zurück halten = ein Stück springen.
+ * Gemeinsame Player-Oberfläche (Fernbedienung + Offline). Kompakt fürs runde Display.
+ * Krone = Lautstärke (Balken am Rand), Ring um Play = Fortschritt/Spulen,
+ * Vor/Zurück halten = ein Stück springen, Wischen hoch/runter = andere Bildschirme.
  */
 class Controls(
     private val a: Activity,
@@ -155,8 +235,8 @@ class Controls(
     private val onSkip: (Long) -> Unit,   // relativ in ms
     private val onSeek: (Long) -> Unit,   // absolut in ms
     private val onVolume: (Int) -> Unit,  // +1 / -1
-    bottomLabel: String,
-    onBottom: () -> Unit,
+    onSwipeUp: (() -> Unit)? = null,
+    onSwipeDown: (() -> Unit)? = null,
 ) {
     companion object {
         const val SKIP_MS = 10_000L
@@ -167,47 +247,48 @@ class Controls(
         scaleType = ImageView.ScaleType.CENTER_CROP
         alpha = 0.3f
     }
-    val title: TextView = Ui.text(a, "", 15f, bold = true)
-    val artist: TextView = Ui.text(a, "", 12f, Ui.GREY)
-    private val status: TextView = Ui.text(a, "", 12f, Ui.LIGHT, lines = 2)
+    val title: TextView = Ui.text(a, "", 13f, bold = true)
+    val artist: TextView = Ui.text(a, "", 11f, Ui.GREY)
+    private val status: TextView = Ui.text(a, "", 11f, Ui.LIGHT).apply { visibility = View.GONE }
     private val ring = PlayRing(a)
+    private val volume = VolumeArc(a)
     private var dur = 0L
     private var baseStatus = ""
     private var flashUntil = 0L
-    private val unflash = Runnable { status.text = baseStatus }
+    private val unflash = Runnable { showStatus(baseStatus) }
 
-    /** Reihe für kleine Symbole (Zufall, Schleife, Warteschlange …). */
-    val extras: LinearLayout = Ui.row(a).apply { setPadding(0, Ui.dp(a, 2), 0, Ui.dp(a, 2)) }
-
-    val bottom: TextView = Ui.text(a, bottomLabel, 13f, Color.WHITE, bold = true).apply {
-        background = Ui.rounded(a, Ui.ROW, 16)
-        setPadding(Ui.dp(a, 14), Ui.dp(a, 6), Ui.dp(a, 14), Ui.dp(a, 6))
-        setOnClickListener { Ui.haptic(it); onBottom() }
-    }
+    /** Reihe für kleine Symbole (Zufall, Schleife …). */
+    val extras: LinearLayout = Ui.row(a)
 
     private var rotAcc = 0f
 
-    val root: View = FrameLayout(a).apply {
+    val root: View = SwipeFrame(a).apply {
+        this.onSwipeUp = onSwipeUp
+        this.onSwipeDown = onSwipeDown
         setBackgroundColor(Ui.BG)
         addView(cover, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val col = Ui.row(a, horizontal = false).apply {
-            val side = Ui.dp(a, 30)
-            setPadding(side, Ui.dp(a, 18), side, Ui.dp(a, 12))
-            addView(this@Controls.title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(this@Controls.artist, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(Ui.row(a).apply {
-                setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 2))
-                addView(Ui.holdIcon(a, R.drawable.ic_prev, 46, onPrev) { skip(-SKIP_MS) })
-                addView(ring, LinearLayout.LayoutParams(Ui.dp(a, 82), Ui.dp(a, 82)).apply {
-                    setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0)
-                })
-                addView(Ui.holdIcon(a, R.drawable.ic_next, 46, onNext) { skip(SKIP_MS) })
-            })
+            setPadding(0, Ui.dp(a, 22), 0, Ui.dp(a, 6))
+            val textLp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(Ui.dp(a, 40), 0, Ui.dp(a, 40), 0)
+            } }
+            addView(this@Controls.title, textLp())
+            addView(this@Controls.artist, textLp())
+            addView(status, textLp())
+            addView(LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(Ui.dp(a, 4), Ui.dp(a, 2), Ui.dp(a, 4), 0)
+                addView(Ui.holdIcon(a, R.drawable.ic_prev, 52, onPrev) { skip(-SKIP_MS) })
+                addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(ring, LinearLayout.LayoutParams(Ui.dp(a, 112), Ui.dp(a, 112)))
+                addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(Ui.holdIcon(a, R.drawable.ic_next, 52, onNext) { skip(SKIP_MS) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(extras)
-            addView(this@Controls.bottom)
         }
         addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(volume, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         // Krone = Lautstärke
         isFocusable = true
@@ -235,7 +316,7 @@ class Controls(
                 flash(fmt((f * dur).toLong()))
             } else {
                 h.removeCallbacks(unflash)
-                status.text = baseStatus
+                showStatus(baseStatus)
             }
         }
     }
@@ -250,6 +331,9 @@ class Controls(
         flash(if (d > 0) "+${d / 1000} s" else "−${-d / 1000} s")
     }
 
+    /** Lautstärke-Balken am Rand zeigen (0..1). */
+    fun showVolume(f: Float) = volume.show(f)
+
     fun setPlaying(p: Boolean) {
         ring.playing = p
     }
@@ -263,22 +347,27 @@ class Controls(
         cover.setImageBitmap(b)
     }
 
-    fun setStatus(s: String) {
-        baseStatus = s
-        if (SystemClock.elapsedRealtime() >= flashUntil && !ring.scrubbing) status.text = s
+    private fun showStatus(s: String) {
+        status.text = s
+        status.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    /** Kurz einen Hinweis zeigen (Lautstärke, Spulen). */
+    fun setStatus(s: String) {
+        baseStatus = s
+        if (SystemClock.elapsedRealtime() >= flashUntil && !ring.scrubbing) showStatus(s)
+    }
+
+    /** Kurz einen Hinweis zeigen (Spulen). */
     fun flash(s: String, ms: Long = 1500) {
         flashUntil = SystemClock.elapsedRealtime() + ms
-        status.text = s
+        showStatus(s)
         h.removeCallbacks(unflash)
         h.postDelayed(unflash, ms)
     }
 
-    /** Kleines Symbol in der Extra-Reihe. */
+    /** Kleines Symbol unter den Knöpfen. */
     fun addExtra(res: Int, onClick: () -> Unit): ImageButton =
-        Ui.smallIcon(a, res) { onClick() }.also { extras.addView(it) }
+        Ui.smallIcon(a, res, 32) { onClick() }.also { extras.addView(it) }
 
     fun setExtra(b: ImageButton, res: Int, active: Boolean) {
         b.setImageResource(res)

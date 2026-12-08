@@ -26,6 +26,7 @@ object P {
     const val FILE = "/mp/file/"            // Kanal pro Song: /mp/file/<trackId>
     const val VOL = "/mp/vol"               // Handy -> Uhr: "aktuell/max"
     const val QUEUE = "/mp/queue"           // Handy -> Uhr: Warteschlange als JSON
+    const val PLIST = "/mp/plist"           // Handy -> Uhr: aktuelle Playlist (Songs + Abschnitte)
 }
 
 /** Senden an das Handy. */
@@ -74,6 +75,7 @@ object Remote {
     @Volatile var playlists: JSONArray? = null
     @Volatile var sections: JSONObject? = null
     @Volatile var queue: JSONObject? = null
+    @Volatile var plist: JSONObject? = null
     @Volatile var vol: String? = null
     @Volatile var volAt = 0L
 
