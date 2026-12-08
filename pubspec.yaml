@@ -26,5 +26,9 @@ dependencies:
   audio_service_mpris: ^0.2.1 # Linux: Medientasten / Sound-Applet (MPRIS)
   audio_session: ^0.1.25
 
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
 flutter:
   uses-material-design: true

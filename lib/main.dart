@@ -17,6 +17,9 @@ import 'services/permissions.dart';
 import 'services/music_scanner.dart';
 import 'services/settings_service.dart';
 import 'services/watch_bridge.dart';
+import 'services/sync_service.dart';
+import 'services/remote_control.dart';
+import 'widgets/remote_player.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/watch_sync_banner.dart';
 import 'widgets/loop_banner.dart';
@@ -59,6 +62,7 @@ Future<void> main() async {
   AudioOutputService.instance.start(); // erkennt Kopfhörer / Lautsprecher
   AudioPlayerService.instance.restoreSession();
   WatchBridge.instance.start(); // Uhr-App (Fernbedienung + Offline-Übertragung)
+  KobaltLink.instance.start(); // Handy <-> PC: Abgleich + Fernsteuerung
   CoverService.instance.run();
   MusicScanner.fixAddedDatesOnce().then((_) {
     if (AppSettings.instance.scanOnStart.value) MusicScanner.scanAllPlaylists();
@@ -132,7 +136,12 @@ class _AppShellState extends State<AppShell> {
           children: [
             const WatchSyncBanner(),
             if (_tab != 1) const LoopBanner(),
-            MiniPlayer(show: _tab == 0 ? PlayMode.music : (_tab == 1 ? PlayMode.book : null)),
+            ValueListenableBuilder<bool>(
+              valueListenable: RemoteControl.instance.remote,
+              builder: (context, remote, _) => remote && _tab != 1
+                  ? const RemoteMiniBar()
+                  : MiniPlayer(show: _tab == 0 ? PlayMode.music : (_tab == 1 ? PlayMode.book : null)),
+            ),
             _BottomNav(current: _tab, onTap: _selectTab),
           ],
         ),

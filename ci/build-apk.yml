@@ -73,18 +73,63 @@ jobs:
           mkdir -p build
           cp holzrechner/app/build/outputs/apk/release/app-release.apk build/holzrechner.apk
 
+      - name: Tresor bauen
+        id: tresor
+        continue-on-error: true
+        run: |
+          cp android/app/ci-debug.keystore tresor/ci-debug.keystore 2>/dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > tresor/local.properties
+          gradle -p tresor assembleRelease -PversionCode=$(( $(date +%s) / 60 )) 2>&1 | tee tresor-build.log
+          mkdir -p build
+          cp tresor/app/build/outputs/apk/release/app-release.apk build/tresor.apk
+
+      - name: Tresor-Fehler melden
+        if: steps.tresor.outcome == 'failure'
+        run: |
+          msg=$(grep -E "error:|e: |What went wrong|FAILED|Exception" -A2 tresor-build.log | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          echo "::error title=Tresor-Build::$msg"
+
+      - name: Thingol bauen
+        id: thingol
+        continue-on-error: true
+        run: |
+          cp android/app/ci-debug.keystore thingol/ci-debug.keystore 2>/dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > thingol/local.properties
+          # deutsches Offline-Sprachmodell (Vosk, ca. 45 MB) in die App packen
+          curl -fsSL -o /tmp/vosk-de.zip https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip
+          rm -rf /tmp/vosk-de thingol/app/src/main/assets/model-de
+          unzip -q /tmp/vosk-de.zip -d /tmp/vosk-de
+          mkdir -p thingol/app/src/main/assets
+          mv /tmp/vosk-de/vosk-model-small-de-0.15 thingol/app/src/main/assets/model-de
+          gradle -p thingol assembleRelease -PversionCode=$(( $(date +%s) / 60 )) 2>&1 | tee thingol-build.log
+          mkdir -p build
+          cp thingol/app/build/outputs/apk/release/app-release.apk build/thingol.apk
+
+      - name: Thingol-Fehler melden
+        if: steps.thingol.outcome == 'failure'
+        run: |
+          msg=$(grep -E "error:|e: |What went wrong|FAILED|Exception" -A2 thingol-build.log | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          echo "::error title=Thingol-Build::$msg"
+
+      - name: Release-Text (ohne Sitzungs-Links)
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: printf '%s\n' "$MSG" | grep -v -E 'Claude-Session|claude\.ai/code/session' > release-text.md || true
+
       - name: Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Build ${{ github.run_number }}
-          body: ${{ github.event.head_commit.message }}
+          body_path: release-text.md
           make_latest: true
           files: |
             build/app/outputs/flutter-apk/app-release.apk
             build/uhr-app.apk
             build/wecker.apk
             build/holzrechner.apk
+            build/tresor.apk
+            build/thingol.apk
 
   linux:
     # PC-Version (Linux Mint) – kommt in dasselbe Release

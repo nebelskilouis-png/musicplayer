@@ -7,6 +7,8 @@ import '../services/audio_player_service.dart';
 import '../services/cover_service.dart';
 import '../services/settings_service.dart';
 import '../services/preview_service.dart';
+import '../services/remote_control.dart';
+import '../widgets/remote_player.dart';
 import '../widgets/preview_button.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -19,6 +21,11 @@ import 'lyrics_screen.dart';
 
 /// Öffnet den Vollbild-Player mit Slide-Up-Animation (über Navigationsleiste).
 void openPlayer(BuildContext context, {PlayMode? mode}) {
+  // Fernsteuerung aktiv -> Player des anderen Geräts zeigen
+  if (RemoteControl.instance.remote.value && mode != PlayMode.book) {
+    openRemotePlayer(context);
+    return;
+  }
   final m = mode ?? AudioPlayerService.instance.mode.value;
   Navigator.of(context, rootNavigator: true).push(PageRouteBuilder(
     opaque: false, // beim Runterwischen sieht man die App dahinter
@@ -55,6 +62,24 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   final AudioPlayerService s = AudioPlayerService.instance;
   double? _dragMs; // Slider-Wert während des Ziehens
+
+  @override
+  void initState() {
+    super.initState();
+    RemoteControl.instance.remote.addListener(_onRemote);
+  }
+
+  @override
+  void dispose() {
+    RemoteControl.instance.remote.removeListener(_onRemote);
+    super.dispose();
+  }
+
+  /// In der Tonausgabe das andere Gerät gewählt -> Fernsteuerung statt lokalem Player
+  void _onRemote() {
+    if (!RemoteControl.instance.remote.value || !mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const RemotePlayerScreen()));
+  }
 
   @override
   Widget build(BuildContext context) {

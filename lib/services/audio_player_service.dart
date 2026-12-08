@@ -7,6 +7,7 @@ import '../models/track.dart';
 import 'audiobook_service.dart';
 import 'playlist_sort.dart';
 import 'preview_service.dart';
+import 'remote_control.dart';
 import 'settings_service.dart';
 
 /// Was gerade den Player benutzt: Musik oder Hörbuch.
@@ -190,6 +191,12 @@ class AudioPlayerService {
     bool load = true,
   }) async {
     if (tracks.isEmpty) return;
+    // Fernsteuerung aktiv: auf dem anderen Gerät abspielen
+    if (autoplay && load && position == null && RemoteControl.instance.shouldForward) {
+      await RemoteControl.instance.playTracks(tracks, startIndex.clamp(0, tracks.length - 1),
+          playlistId: playlistId, name: playlistName, shuffle: shuffle.value);
+      return;
+    }
     _dropLoop();
     final start = startIndex.clamp(0, tracks.length - 1);
     _original = List.of(tracks);
@@ -220,6 +227,11 @@ class AudioPlayerService {
     String? coverPath,
   }) async {
     if (tracks.isEmpty) return;
+    if (RemoteControl.instance.shouldForward) {
+      await RemoteControl.instance.playTracks(tracks, Random().nextInt(tracks.length),
+          playlistId: playlistId, name: playlistName, shuffle: true);
+      return;
+    }
     shuffle.value = true;
     await playPlaylist(
       tracks,
@@ -318,6 +330,7 @@ class AudioPlayerService {
 
   /// Play/Pause für Musik. Läuft gerade ein Hörbuch, wird die Musik an der gemerkten Stelle fortgesetzt.
   Future<void> togglePlay() async {
+    if (RemoteControl.instance.shouldForward) return RemoteControl.instance.toggle();
     if (currentTrack == null) return;
     PreviewService.instance.cancelForMainPlayback();
     if (mode.value != PlayMode.music || !_musicLoaded) {
@@ -333,6 +346,7 @@ class AudioPlayerService {
 
   /// Nächster Song – spielt auch los, wenn vorher pausiert war.
   Future<void> next() async {
+    if (RemoteControl.instance.shouldForward) return RemoteControl.instance.next();
     if (currentQueue.isEmpty) return;
     if (currentIndex < currentQueue.length - 1) {
       await _playAt(currentIndex + 1);
@@ -345,6 +359,7 @@ class AudioPlayerService {
 
   /// Zurück: nach X Sekunden Neustart, sonst vorheriger Song. Spielt immer los.
   Future<void> previous() async {
+    if (RemoteControl.instance.shouldForward) return RemoteControl.instance.previous();
     if (currentQueue.isEmpty) return;
     final active = mode.value == PlayMode.music && _musicLoaded;
     final pos = active ? player.position : _musicResume;
@@ -371,6 +386,7 @@ class AudioPlayerService {
 
   /// Immer zum vorherigen Song (ohne Neustart-Regel) – für Kopfhörer-Tasten.
   Future<void> previousTrack() async {
+    if (RemoteControl.instance.shouldForward) return RemoteControl.instance.previous();
     if (currentQueue.isEmpty) return;
     if (currentIndex > 0) {
       await _playAt(currentIndex - 1);

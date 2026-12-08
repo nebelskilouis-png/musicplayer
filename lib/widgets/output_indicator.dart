@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/output_service.dart';
+import '../services/sync_service.dart';
+import 'remote_player.dart';
 import '../theme.dart';
 
 IconData _iconFor(OutputKind k) => switch (k) {
@@ -23,11 +25,15 @@ class OutputIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<AudioOutput>(
-      valueListenable: AudioOutputService.instance.output,
-      builder: (context, out, _) {
-        if (out.kind == OutputKind.unknown) return const SizedBox.shrink();
-        final color = _colorFor(out.kind);
+    return ListenableBuilder(
+      listenable: Listenable.merge([AudioOutputService.instance.output, KobaltLink.instance.peer]),
+      builder: (context, _) {
+        final out = AudioOutputService.instance.output.value;
+        final paired = KobaltLink.instance.peer.value != null;
+        // Ohne erkannten Ausgang trotzdem anzeigen, wenn ein Gerät gekoppelt ist (Ziel wählen)
+        if (out.kind == OutputKind.unknown && !paired) return const SizedBox.shrink();
+        final kind = out.kind == OutputKind.unknown ? OutputKind.speaker : out.kind;
+        final color = _colorFor(kind);
         return Padding(
           padding: const EdgeInsets.only(top: 2, bottom: 4),
           child: Material(
@@ -41,10 +47,10 @@ class OutputIndicator extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(_iconFor(out.kind), size: 16, color: color),
+                    Icon(_iconFor(kind), size: 16, color: color),
                     const SizedBox(width: 6),
                     Flexible(
-                      child: Text(_labelFor(out),
+                      child: Text(out.kind == OutputKind.unknown ? 'Hier' : _labelFor(out),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
@@ -68,16 +74,21 @@ void showOutputSheet(BuildContext context) {
   showModalBottomSheet(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
     builder: (ctx) => SafeArea(
       child: ValueListenableBuilder<List<AudioOutput>>(
         valueListenable: svc.devices,
         builder: (ctx, list, _) {
           final current = svc.output.value;
           final items = list.isEmpty ? [const AudioOutput(OutputKind.speaker)] : list;
-          return Column(
+          return SingleChildScrollView(
+           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Hier oder auf dem anderen Gerät (PC) spielen
+              PlaybackTargetSection(onDone: () => Navigator.of(ctx).pop()),
+              const Divider(height: 1),
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
                 child: Text('Audio-Ausgabe', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
@@ -125,6 +136,7 @@ void showOutputSheet(BuildContext context) {
                 ),
               ),
             ],
+           ),
           );
         },
       ),

@@ -21,6 +21,8 @@ import '../services/cover_service.dart';
 import '../services/music_scanner.dart';
 import '../services/playlist_sort.dart';
 import '../services/preview_service.dart';
+import '../services/remote_control.dart';
+import '../widgets/remote_player.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -370,15 +372,20 @@ class _DesktopShellState extends State<DesktopShell> {
                   ),
                 ),
                 const LoopBanner(),
-                DesktopPlayerBar(
-                  big: _big,
-                  lyricsOpen: _panel == _Panel.lyrics || _lyricsBig,
-                  lyricsBig: _lyricsBig,
-                  onLyricsBig: _toggleLyricsBig,
-                  queueOpen: _panel == _Panel.queue,
-                  onBig: _toggleBig,
-                  onLyrics: () => _togglePanel(_Panel.lyrics),
-                  onQueue: () => _togglePanel(_Panel.queue),
+                ValueListenableBuilder<bool>(
+                  valueListenable: RemoteControl.instance.remote,
+                  builder: (context, remote, _) => remote
+                      ? const RemoteDesktopBar()
+                      : DesktopPlayerBar(
+                          big: _big,
+                          lyricsOpen: _panel == _Panel.lyrics || _lyricsBig,
+                          lyricsBig: _lyricsBig,
+                          onLyricsBig: _toggleLyricsBig,
+                          queueOpen: _panel == _Panel.queue,
+                          onBig: _toggleBig,
+                          onLyrics: () => _togglePanel(_Panel.lyrics),
+                          onQueue: () => _togglePanel(_Panel.queue),
+                        ),
                 ),
               ],
             ),
@@ -1581,6 +1588,11 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
                     ],
                     if (st.pcBarQueue.value)
                       _barToggle(Icons.queue_music, 'Warteschlange (Strg+Q)', widget.queueOpen, widget.onQueue),
+                    IconButton(
+                      tooltip: 'Wo spielen? (hier oder Handy fernsteuern)',
+                      icon: const Icon(Icons.devices, size: 20, color: AppColors.textSecondary),
+                      onPressed: () => showPlaybackTargetSheet(context),
+                    ),
                     _barToggle(widget.big ? Icons.close_fullscreen : Icons.open_in_full,
                         widget.big ? 'Großen Player schließen (Esc)' : 'Großer Player (Strg+P)', widget.big, widget.onBig),
                     ValueListenableBuilder<double>(

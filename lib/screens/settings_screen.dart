@@ -199,20 +199,12 @@ class SettingsScreen extends StatelessWidget {
             ],
 
             const _Header('Handy ↔ PC'),
-            if (Platform.isAndroid)
-              _ActionTile(
-                icon: Icons.computer,
-                title: 'Auf den PC übertragen',
-                subtitle: 'Playlists mit Reihenfolge, Abschnitten und neuen MP3s per WLAN an Kobalt am PC',
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncSendScreen())),
-              )
-            else
-              _ActionTile(
-                icon: Icons.phone_android,
-                title: 'Vom Handy übernehmen',
-                subtitle: 'Playlists vom Handy genau so auf den PC holen',
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncReceiveScreen())),
-              ),
+            _ActionTile(
+              icon: Icons.sync_alt,
+              title: 'Koppeln & Updaten',
+              subtitle: 'Playlists abgleichen – Handy → PC oder PC → Handy, fehlende MP3s werden kopiert',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LinkScreen())),
+            ),
 
             const _Header('Song-Vorschau'),
             const Padding(
