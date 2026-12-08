@@ -635,8 +635,13 @@ public class MainActivity extends Activity {
 
     /** PIN-Tastatur. autoLen>0: prüft automatisch bei dieser Länge. */
     View pinPad(int autoLen, Consumer<String> done, boolean lockScreen) {
+        // feste Maße, damit immer 3 Tasten nebeneinander passen
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int padW = Math.min(dp(320), screenW - dp(40));
+        int keySize = Math.min(dp(76), padW / 3 - dp(12));
         LinearLayout box = vbox();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setMinimumWidth(padW);
         LinearLayout dots = hbox();
         dots.setGravity(Gravity.CENTER);
         dots.setMinimumHeight(dp(28));
@@ -657,7 +662,7 @@ public class MainActivity extends Activity {
             }
         };
         upd.run();
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(padW, -2);
         dlp.bottomMargin = dp(28);
         box.addView(dots, dlp);
 
@@ -671,7 +676,7 @@ public class MainActivity extends Activity {
         String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "0", "B"};
         for (int r = 0; r < 4; r++) {
             LinearLayout row = hbox();
-            row.setGravity(Gravity.CENTER);
+            row.setGravity(Gravity.CENTER_VERTICAL);
             for (int c = 0; c < 3; c++) {
                 final String k = keys[r * 3 + c];
                 View key;
@@ -704,11 +709,11 @@ public class MainActivity extends Activity {
                     });
                     key = t;
                 }
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(74), dp(74));
-                lp.setMargins(dp(12), dp(7), dp(12), dp(7));
-                row.addView(key, lp);
+                FrameLayout cellBox = new FrameLayout(this);
+                cellBox.addView(key, new FrameLayout.LayoutParams(keySize, keySize, Gravity.CENTER));
+                row.addView(cellBox, new LinearLayout.LayoutParams(0, keySize + dp(14), 1f));
             }
-            box.addView(row);
+            box.addView(row, new LinearLayout.LayoutParams(padW, keySize + dp(14)));
         }
         return box;
     }
@@ -1716,12 +1721,23 @@ public class MainActivity extends Activity {
         TextView title = (TextView) bar.getChildAt(1);
         page.addView(bar);
 
-        HorizontalScrollView chipsScroll = new HorizontalScrollView(this);
-        chipsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = hbox();
-        chips.setPadding(dp(14), 0, dp(14), dp(10));
-        chipsScroll.addView(chips);
-        page.addView(chipsScroll);
+        TextView folderBtn = text("Alle", 15, TXT);
+        folderBtn.setTypeface(medium());
+        folderBtn.setGravity(Gravity.CENTER_VERTICAL);
+        folderBtn.setSingleLine(true);
+        folderBtn.setEllipsize(TextUtils.TruncateAt.END);
+        Drawable dd = getDrawable(R.drawable.ic_dropdown);
+        if (dd != null) {
+            dd = dd.mutate();
+            dd.setTint(TXT);
+            dd.setBounds(0, 0, dp(24), dp(24));
+            folderBtn.setCompoundDrawables(null, null, dd, null);
+        }
+        folderBtn.setPadding(dp(16), 0, dp(10), 0);
+        folderBtn.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(SURF2, 14), null));
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, dp(48));
+        flp.setMargins(dp(14), 0, dp(14), dp(10));
+        page.addView(folderBtn, flp);
 
         TextView loading = text("Lade Galerie …", 15, SUB);
         loading.setGravity(Gravity.CENTER);
@@ -1880,26 +1896,44 @@ public class MainActivity extends Activity {
                 ArrayList<String> keys = new ArrayList<>();
                 keys.add(null);
                 keys.addAll(buckets);
-                ArrayList<TextView> chipViews = new ArrayList<>();
-                for (int i = 0; i < keys.size(); i++) {
-                    String k = keys.get(i);
+                ArrayList<String> labels = new ArrayList<>();
+                for (String k : keys) {
                     int n = 0;
                     for (G it : res) if (k == null || k.equals(it.bucket)) n++;
-                    TextView chip = text((k == null ? "Alle" : k) + "  " + n, 14, TXT);
-                    chip.setPadding(dp(14), dp(8), dp(14), dp(8));
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-                    lp.setMargins(0, 0, dp(8), 0);
-                    chips.addView(chip, lp);
-                    chipViews.add(chip);
-                    chip.setOnClickListener(v -> {
-                        for (TextView cvw : chipViews) styleChip(cvw, cvw == v);
+                    labels.add((k == null ? "Alle Ordner" : k) + "  (" + n + ")");
+                }
+                folderBtn.setText(labels.get(0));
+                folderBtn.setOnClickListener(v -> {
+                    android.widget.ListPopupWindow pw = new android.widget.ListPopupWindow(this);
+                    pw.setAnchorView(folderBtn);
+                    pw.setModal(true);
+                    pw.setWidth(folderBtn.getWidth());
+                    pw.setHeight(Math.min(dp(56) * labels.size() + dp(16), dp(420)));
+                    pw.setBackgroundDrawable(rounded(SURF2, 16));
+                    pw.setVerticalOffset(dp(4));
+                    pw.setAdapter(new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+                        @Override
+                        public View getView(int position, View convertView, ViewGroup parent) {
+                            TextView t = (TextView) super.getView(position, convertView, parent);
+                            boolean on = labels.get(position).contentEquals(folderBtn.getText());
+                            t.setTextColor(on ? ACC : TXT);
+                            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                            t.setPadding(dp(18), 0, dp(18), 0);
+                            t.setMinHeight(dp(52));
+                            return t;
+                        }
+                    });
+                    pw.setOnItemClickListener((parent, view, pos, id) -> {
+                        String k = keys.get(pos);
+                        folderBtn.setText(labels.get(pos));
                         shown.clear();
                         for (G it : all) if (k == null || k.equals(it.bucket)) shown.add(it);
                         ad.notifyDataSetChanged();
                         g.setSelection(0);
+                        pw.dismiss();
                     });
-                    styleChip(chip, i == 0);
-                }
+                    pw.show();
+                });
                 ad.notifyDataSetChanged();
             });
         });
