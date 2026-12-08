@@ -8,407 +8,420 @@ import 'package:just_audio/just_audio.dart';
 import '../database/database_helper.dart';
 import '../models/track.dart';
 import 'audio_player_service.dart';
-import 'playlist_sort.dart';
 import 'sync_service.dart';
 
-/// Ein Song in der Warteschlange des anderen Geräts
-class RemoteItem {
-  final String title;
-  final String artist;
-  final String key;
-  const RemoteItem(this.title, this.artist, this.key);
-}
-
-/// Was gerade auf dem anderen Gerät läuft
-class RemoteState {
-  final bool has;
-  final String title;
-  final String artist;
-  final int? trackId;
-  final bool playing;
-  final int posMs;
-  final int durMs;
-  final String playlistName;
-  final bool shuffle;
-  final int loop; // 0 aus, 1 alle, 2 einer
-  final int index;
-  final bool book;
-  final DateTime at;
-
-  const RemoteState({
-    required this.has,
-    required this.title,
-    required this.artist,
-    required this.trackId,
-    required this.playing,
-    required this.posMs,
-    required this.durMs,
-    required this.playlistName,
-    required this.shuffle,
-    required this.loop,
-    required this.index,
-    required this.book,
-    required this.at,
-  });
-
-  /// Position jetzt (zählt zwischen zwei Abfragen weiter)
-  int get livePosMs {
-    if (!playing) return posMs;
-    final p = posMs + DateTime.now().difference(at).inMilliseconds;
-    return durMs > 0 ? p.clamp(0, durMs) : p;
-  }
-
-  RemoteState copyWith({bool? playing, int? posMs, bool? shuffle, int? loop}) => RemoteState(
-        has: has,
-        title: title,
-        artist: artist,
-        trackId: trackId,
-        playing: playing ?? this.playing,
-        posMs: posMs ?? livePosMs,
-        durMs: durMs,
-        playlistName: playlistName,
-        shuffle: shuffle ?? this.shuffle,
-        loop: loop ?? this.loop,
-        index: index,
-        book: book,
-        at: DateTime.now(),
-      );
-}
-
-/// Fernsteuerung: dieses Gerät steuert die Musik auf dem gekoppelten Gerät –
-/// und beantwortet umgekehrt die Befehle des anderen Geräts.
+/// Gemeinsame Wiedergabe Handy <-> PC (wie Spotify Connect).
+///
+/// Wählt man in der Tonausgabe das andere Gerät, bilden beide ein System:
+/// es gibt EINEN Wiedergabe-Stand (Song, Warteschlange, Play/Pause, Stelle, Zufall, Wiederholen).
+/// Beide Geräte zeigen ihn in ihrer ganz normalen Oberfläche und können ihn ändern –
+/// Ton kommt nur aus dem gewählten Gerät. Das andere spielt stumm im Gleichschritt mit.
+///
+/// Ablauf: jede Änderung hier wird als Stand ("Snapshot") ans andere Gerät geschickt,
+/// das ihn übernimmt. Das Ausgabe-Gerät meldet zusätzlich alle 3 s seine Stelle.
 class RemoteControl {
   RemoteControl._();
   static final RemoteControl instance = RemoteControl._();
 
-  /// true = Bedienung hier steuert das andere Gerät ("Spielt auf: PC")
+  /// Ton kommt vom anderen Gerät, dieses Gerät spielt stumm mit und steuert
   final remote = ValueNotifier<bool>(false);
-  final state = ValueNotifier<RemoteState?>(null);
-  final queue = ValueNotifier<List<RemoteItem>>(const []);
+
+  /// Dieses Gerät ist die Tonausgabe für das andere (das andere steuert mit)
+  final asOutput = ValueNotifier<bool>(false);
+
   final online = ValueNotifier<bool>(true);
 
-  int _ver = -1;
-  Timer? _timer;
-  bool _polling = false;
+  /// Kurze Meldung für die Oberfläche (z.B. Song fehlt am anderen Gerät)
+  final message = ValueNotifier<String?>(null);
+
+  bool get linked => remote.value || asOutput.value;
+
+  AudioPlayerService get _s => AudioPlayerService.instance;
+
+  bool _started = false;
+  Timer? _debounce;
+
+  bool _pendingSeek = false;
+  DateTime _quietUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  int _applying = 0;
+  // Eigene Änderung unterwegs -> Positionsmeldungen von drüben solange nicht übernehmen
+  DateTime _localPendingUntil = DateTime.fromMillisecondsSinceEpoch(0);
   int _fails = 0;
 
-  static const _localZoneKey = #kobaltLocal;
-
-  /// Soll ein Befehl hier ans andere Gerät gehen? (Nicht, wenn er gerade vom anderen Gerät kommt.)
-  bool get shouldForward => remote.value && Zone.current[_localZoneKey] != true;
-
-  static Future<T> runLocal<T>(Future<T> Function() f) => runZoned(f, zoneValues: {_localZoneKey: true});
+  // Abgleich der Warteschlange: der Stand des anderen Geräts und was hier daraus wurde
+  String? _peerQh; // Kennung der Warteschlange drüben (zuletzt übernommen/gesendet)
+  String? _adoptedLocalQh; // Kennung der Warteschlange hier zu diesem Zeitpunkt
+  int _peerLen = -1; // Länge drüben (gleich lang = Index direkt nutzbar)
 
   String get peerLabel {
     final p = KobaltLink.instance.peer.value;
     if (p == null) return 'anderes Gerät';
-    return p.isPhone ? 'Handy' : 'PC (${p.name})';
+    return p.isPhone ? 'Handy' : 'PC';
   }
 
-  /// Umschalten: hier spielen (unabhängig) oder das andere Gerät steuern.
-  void setRemote(bool on) {
-    if (on == remote.value) return;
-    if (on && KobaltLink.instance.peer.value == null) return;
-    remote.value = on;
-    if (on) {
-      // Hier nichts parallel weiterlaufen lassen
-      final s = AudioPlayerService.instance;
-      if (s.player.playing) s.player.pause();
-      _ver = -1;
-      _fails = 0;
-      online.value = true;
-      refresh();
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) => refresh());
-    } else {
-      _timer?.cancel();
-      _timer = null;
-    }
+  /// Einmal beim App-Start.
+  void init() {
+    if (_started) return;
+    _started = true;
+    final s = _s;
+    s.changes.addListener(_changed);
+    s.shuffle.addListener(_changed);
+    s.loopMode.addListener(_changed);
+    s.player.playingStream.listen((_) => _changed());
+    s.player.positionDiscontinuityStream.listen((d) {
+      if (d.reason == PositionDiscontinuityReason.seek) _changed(seek: true);
+    });
+    // Stumm bleiben, egal wer die Lautstärke setzt
+    s.player.volumeStream.listen((v) {
+      if (remote.value && v > 0) s.player.setVolume(0);
+    });
+    // Hörbuch gestartet -> gemeinsame Musik-Wiedergabe beenden (Musik läuft drüben weiter)
+    s.mode.addListener(() {
+      if (!s.isMusicMode && linked) leave(stopPeer: false);
+    });
+    Timer.periodic(const Duration(seconds: 3), (_) {
+      if (asOutput.value && s.musicActive && s.player.playing) _send(heartbeat: true);
+    });
   }
 
-  Future<void> refresh() async {
-    if (_polling) return;
-    _polling = true;
+  // =====================================================================
+  // Tonausgabe wählen
+  // =====================================================================
+
+  /// Ton auf dem anderen Gerät ausgeben (dieses Gerät steuert mit).
+  /// Läuft hier gerade Musik, wandert sie mit – sonst übernimmt dieses Gerät den Stand von drüben.
+  Future<void> outputOnPeer() async {
+    if (KobaltLink.instance.peer.value == null || remote.value) return;
+    final s = _s;
+    final localPlaying = s.musicActive && s.player.playing;
+    Map? peer;
     try {
-      final m = await KobaltLink.instance.request('GET', '/state',
-          query: {'v': '$_ver'}, timeout: const Duration(seconds: 3), rediscover: _fails >= 3) as Map;
-      _apply(m);
-      _fails = 0;
+      peer = await KobaltLink.instance.request('GET', '/session') as Map;
       online.value = true;
-    } catch (_) {
-      _fails++;
-      if (_fails >= 3) online.value = false;
-    } finally {
-      _polling = false;
-    }
-  }
-
-  void _apply(Map m) {
-    state.value = RemoteState(
-      has: m['has'] == true,
-      title: (m['t'] as String?) ?? '',
-      artist: (m['a'] as String?) ?? '',
-      trackId: (m['tid'] as num?)?.toInt(),
-      playing: m['play'] == true,
-      posMs: (m['pos'] as num?)?.toInt() ?? 0,
-      durMs: (m['dur'] as num?)?.toInt() ?? 0,
-      playlistName: (m['pl'] as String?) ?? '',
-      shuffle: m['sh'] == true,
-      loop: (m['lp'] as num?)?.toInt() ?? 0,
-      index: (m['qi'] as num?)?.toInt() ?? 0,
-      book: m['book'] == true,
-      at: DateTime.now(),
-    );
-    final q = m['q'] as List?;
-    if (q != null) {
-      _ver = (m['v'] as num?)?.toInt() ?? -1;
-      queue.value = [
-        for (final e in q.cast<Map>()) RemoteItem((e['t'] as String?) ?? '', (e['a'] as String?) ?? '', (e['k'] as String?) ?? ''),
-      ];
-    }
-  }
-
-  Future<Map?> cmd(Map<String, Object?> body) async {
-    try {
-      final r = await KobaltLink.instance.request('POST', '/cmd', body: body, timeout: const Duration(seconds: 8));
-      online.value = true;
-      Future.delayed(const Duration(milliseconds: 250), refresh);
-      return r as Map?;
     } catch (e) {
       online.value = false;
-      debugPrint('Fernsteuerung: $e');
-      return null;
-    }
-  }
-
-  // ---------- Befehle ans andere Gerät ----------
-
-  Future<void> toggle() async {
-    final st = state.value;
-    if (st != null) state.value = st.copyWith(playing: !st.playing); // sofort anzeigen
-    await cmd({'a': 'toggle'});
-  }
-
-  Future<void> next() => cmd({'a': 'next'});
-  Future<void> previous() => cmd({'a': 'prev'});
-
-  Future<void> seek(int ms) async {
-    final st = state.value;
-    if (st != null) state.value = st.copyWith(posMs: ms);
-    await cmd({'a': 'seek', 'ms': ms});
-  }
-
-  Future<void> playQueueIndex(int i) => cmd({'a': 'playq', 'i': i});
-  Future<void> toggleShuffle() => cmd({'a': 'shuffle'});
-  Future<void> cycleLoop() => cmd({'a': 'loop'});
-
-  /// Playlist des anderen Geräts (dortige ID) ab Song i spielen
-  Future<void> playRemotePlaylist(int remotePlaylistId, int i, {bool shuffle = false}) =>
-      cmd({'a': 'playpl', 'pl': remotePlaylistId, 'i': i, 'sh': shuffle});
-
-  /// Songs von hier (z.B. in einer Playlist angetippt) auf dem anderen Gerät spielen.
-  Future<void> playTracks(List<Track> tracks, int index,
-      {int? playlistId, String name = '', bool shuffle = false}) async {
-    final r = await cmd({
-      'a': 'playkeys',
-      'keys': [for (final t in tracks) SyncProtocol.cleanKey(t.filePath)],
-      'i': index,
-      'src': playlistId,
-      'name': name,
-      'sh': shuffle,
-      'play': true,
-    });
-    _reportMissing(r);
-  }
-
-  final message = ValueNotifier<String?>(null);
-
-  void _reportMissing(Map? r) {
-    if (r == null) {
       message.value = '$peerLabel nicht erreichbar';
-    } else if (r['ok'] == false) {
-      message.value = (r['msg'] as String?) ?? 'Song gibt es dort nicht – erst abgleichen';
+      return;
+    }
+    final wasOutput = asOutput.value;
+    asOutput.value = false;
+    remote.value = true;
+    await s.player.setVolume(0);
+    _resetQueueSync();
+    final peerHas = peer['has'] == true && peer['book'] != true;
+    final peerPlaying = peerHas && peer['play'] == true;
+    if (s.currentTrack == null || (peerPlaying && !localPlaying)) {
+      // Drüben läuft schon etwas -> hier anzeigen und mitsteuern
+      if (peerHas) await _apply(peer, fromLink: false);
+      await _send(link: true);
+    } else {
+      // Musik von hier mitnehmen
+      await _send(link: true, seek: true);
+    }
+    if (wasOutput) message.value = null;
+  }
+
+  /// Ton wieder hier. Die Musik läuft hier an derselben Stelle weiter, drüben wird pausiert.
+  Future<void> outputHere() async {
+    if (remote.value) {
+      remote.value = false;
+      await _s.player.setVolume(_s.userVolume);
+      try {
+        await KobaltLink.instance.request('POST', '/unlink', body: {'stop': true}, timeout: const Duration(seconds: 3));
+      } catch (_) {}
+    } else if (asOutput.value) {
+      // Das andere Gerät soll nicht mehr mitsteuern; hier läuft alles weiter
+      await leave(stopPeer: false);
     }
   }
 
-  /// Laufende Musik von hier auf das andere Gerät schicken (gleicher Song, gleiche Stelle).
-  Future<void> sendThere() async {
-    final s = AudioPlayerService.instance;
-    final t = s.currentTrack;
-    if (t != null && s.isMusicMode) {
-      final wasPlaying = s.musicActive && s.player.playing;
-      final r = await cmd({
-        'a': 'playkeys',
-        'keys': [for (final q in s.currentQueue) SyncProtocol.cleanKey(q.filePath)],
-        'i': s.currentIndex,
-        'src': s.currentPlaylistId,
-        'name': s.currentPlaylistName,
-        'pos': s.musicPosition.inMilliseconds,
-        'sh': s.shuffle.value,
-        'exact': true,
-        'play': wasPlaying,
-      });
-      _reportMissing(r);
+  /// Gemeinsame Wiedergabe beenden. [stopPeer]: drüben pausieren.
+  Future<void> leave({required bool stopPeer}) async {
+    final wasRemote = remote.value;
+    if (!linked) return;
+    remote.value = false;
+    asOutput.value = false;
+    if (wasRemote) {
+      // Ton kam von drüben -> hier still anhalten statt plötzlich laut weiterzuspielen
+      if (_s.player.playing) await _s.player.pause();
+      await _s.player.setVolume(_s.userVolume);
     }
-    setRemote(true);
-  }
-
-  /// Musik vom anderen Gerät hierher holen (dort pausieren, hier weiterspielen).
-  Future<String?> pullHere() async {
     try {
-      final m = await KobaltLink.instance.request('GET', '/state', query: {'v': '-2'}) as Map;
-      setRemote(false);
-      if (m['has'] != true) return null;
-      final keys = [for (final e in (m['q'] as List? ?? const []).cast<Map>()) (e['k'] as String?) ?? ''];
-      final playing = m['play'] == true;
-      await cmd({'a': 'pause'});
-      final r = await runLocal(() => playKeysHere(
-            keys,
-            (m['qi'] as num?)?.toInt() ?? 0,
-            src: (m['plid'] as num?)?.toInt(),
-            name: (m['pl'] as String?) ?? '',
-            posMs: (m['pos'] as num?)?.toInt() ?? 0,
-            shuffle: m['sh'] == true,
-            exact: true,
-            play: playing,
-          ));
-      return r['ok'] == true ? null : r['msg'] as String?;
-    } catch (e) {
-      return '$e';
+      await KobaltLink.instance.request('POST', '/unlink', body: {'stop': stopPeer}, timeout: const Duration(seconds: 3));
+    } catch (_) {}
+  }
+
+  /// Vom anderen Gerät: Verbindung beendet.
+  Future<void> onUnlink(Map body) async {
+    final stop = body['stop'] == true;
+    if (asOutput.value) {
+      asOutput.value = false;
+      if (stop && _s.player.playing) await _s.player.pause();
+    }
+    if (remote.value) {
+      remote.value = false;
+      // Musik spielt drüben weiter – hier stumm angehalten, Lautstärke zurück
+      if (_s.player.playing) await _s.player.pause();
+      await _s.player.setVolume(_s.userVolume);
     }
   }
 
+  void _resetQueueSync() {
+    _peerQh = null;
+    _adoptedLocalQh = null;
+    _peerLen = -1;
+  }
+
   // =====================================================================
-  // Auf dem gesteuerten Gerät: Zustand melden + Befehle ausführen
+  // Stand senden
   // =====================================================================
 
-  static Map<String, Object?> stateForPeer(int? v) {
-    final s = AudioPlayerService.instance;
+  static String _keyOf(Track t) => SyncProtocol.cleanKey(t.filePath);
+
+  static String _hash(List<String> keys) {
+    // einfache, stabile Kennung (FNV-1a)
+    var h = 0x811c9dc5;
+    for (final k in keys) {
+      for (final c in k.codeUnits) {
+        h ^= c;
+        h = (h * 0x01000193) & 0xffffffff;
+      }
+      h ^= 0x7c;
+      h = (h * 0x01000193) & 0xffffffff;
+    }
+    return '${keys.length}-${h.toRadixString(16)}';
+  }
+
+  List<String> get _localKeys => [for (final t in _s.currentQueue) _keyOf(t)];
+
+  /// Kennung der Warteschlange, wie das andere Gerät sie kennt
+  String _queueId(List<String> keys) {
+    final local = _hash(keys);
+    if (_adoptedLocalQh != null && local == _adoptedLocalQh && _peerQh != null) return _peerQh!;
+    return local;
+  }
+
+  /// Aktueller Stand dieses Geräts
+  Map<String, Object?> snapshot({bool withKeys = true}) {
+    final s = _s;
     final t = s.currentTrack;
-    final dur = (t != null && t.durationMs > 0) ? t.durationMs : (s.player.duration?.inMilliseconds ?? 0);
-    final ver = s.changes.value;
+    final keys = _localKeys;
     return {
       'has': t != null,
-      't': t?.title,
-      'a': t?.artist,
-      'tid': t?.id,
-      'play': s.musicActive && s.player.playing,
+      'book': !s.isMusicMode,
+      'qh': _queueId(keys),
+      if (withKeys) 'keys': keys,
+      'n': keys.length,
+      'i': s.currentIndex,
+      'k': t == null ? null : _keyOf(t),
       'pos': s.musicPosition.inMilliseconds,
-      'dur': dur,
-      'pl': s.currentPlaylistName,
-      'plid': s.currentPlaylistId,
+      'play': s.musicActive && s.player.playing,
       'sh': s.shuffle.value,
       'lp': switch (s.loopMode.value) { LoopMode.off => 0, LoopMode.all => 1, LoopMode.one => 2 },
-      'qi': s.currentIndex,
-      'book': !s.isMusicMode,
-      'v': ver,
-      if (v != ver)
-        'q': [
-          for (final q in s.currentQueue) {'t': q.title, 'a': q.artist, 'k': SyncProtocol.cleanKey(q.filePath)},
-        ],
+      'name': s.currentPlaylistName,
+      'src': s.currentPlaylistId,
     };
   }
 
-  static Future<Map<String, Object?>> handleCommand(Map<String, dynamic> b) => runLocal(() async {
-        final s = AudioPlayerService.instance;
-        final a = b['a'] as String?;
-        // Wird hier etwas gestartet, spielt dieses Gerät wieder selbst
-        if (a == 'playpl' || a == 'playkeys' || a == 'playq') instance.setRemote(false);
-        switch (a) {
-          case 'toggle':
-            await s.togglePlay();
-          case 'play':
-            if (!(s.musicActive && s.player.playing)) await s.togglePlay();
-          case 'pause':
-            if (s.player.playing) await s.player.pause();
-          case 'next':
-            await s.next();
-          case 'prev':
-            await s.previous();
-          case 'seek':
-            await s.seekMusic(Duration(milliseconds: (b['ms'] as num).toInt()));
-          case 'playq':
-            await s.playIndex((b['i'] as num).toInt());
-          case 'shuffle':
-            s.toggleShuffle();
-          case 'loop':
-            s.cycleLoopMode();
-          case 'playpl':
-            final pid = (b['pl'] as num).toInt();
-            final pl = await DatabaseHelper.instance.getPlaylist(pid);
-            if (pl == null) return {'ok': false, 'msg': 'Playlist nicht gefunden'};
-            final tracks = (await loadSortedPlaylistTracks(pid)).map(Track.fromMap).toList();
-            if (tracks.isEmpty) return {'ok': false, 'msg': 'Playlist ist leer'};
-            final name = pl['name'] as String;
-            final cover = pl['cover_path'] as String?;
-            if (b['sh'] == true) {
-              await s.playShuffled(tracks, playlistId: pid, playlistName: name, coverPath: cover);
-            } else {
-              s.shuffle.value = false;
-              await s.playPlaylist(tracks, (b['i'] as num?)?.toInt() ?? 0,
-                  playlistId: pid, playlistName: name, coverPath: cover);
-            }
-          case 'playkeys':
-            return playKeysHere(
-              (b['keys'] as List).cast<String>(),
-              (b['i'] as num?)?.toInt() ?? 0,
-              src: (b['src'] as num?)?.toInt(),
-              name: (b['name'] as String?) ?? '',
-              posMs: (b['pos'] as num?)?.toInt() ?? 0,
-              shuffle: b['sh'] == true,
-              exact: b['exact'] == true,
-              play: b['play'] != false,
-            );
-          default:
-            return {'ok': false, 'msg': 'unbekannter Befehl'};
-        }
-        return {'ok': true};
-      });
+  void _changed({bool seek = false}) {
+    if (!linked || _applying > 0 || DateTime.now().isBefore(_quietUntil)) return;
+    if (!_s.isMusicMode) return;
+    if (seek) _pendingSeek = true;
+    _localPendingUntil = DateTime.now().add(const Duration(milliseconds: 1500));
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 150), () {
+      final sk = _pendingSeek;
+      _pendingSeek = false;
+      _send(seek: sk);
+    });
+  }
 
-  /// Songs (per Dateinamen-Schlüssel vom anderen Gerät) hier abspielen.
-  /// [src] = Playlist-ID auf dem anderen Gerät -> über die Abgleich-Zuordnung die Playlist hier.
-  /// [exact] = genau diese Reihenfolge (Übergabe der Warteschlange), sonst Playlist-Reihenfolge.
-  static Future<Map<String, Object?>> playKeysHere(
-    List<String> keys,
-    int index, {
-    int? src,
-    String name = '',
-    int posMs = 0,
-    bool shuffle = false,
-    bool exact = false,
-    bool play = true,
-  }) async {
-    final s = AudioPlayerService.instance;
-    if (keys.isEmpty) return {'ok': false, 'msg': 'Nichts zum Abspielen'};
-    final want = keys[index.clamp(0, keys.length - 1)];
-    final pos = posMs > 0 ? Duration(milliseconds: posMs) : null;
+  String? _lastSentQh;
 
-    // Zugehörige Playlist hier?
-    int? pid;
-    Map<String, dynamic>? pl;
-    if (src != null) {
-      try {
-        final settings = await DatabaseHelper.instance.getSettings();
-        final map = jsonDecode(settings['sync_playlist_map'] ?? '{}') as Map;
-        pid = (map['$src'] as num?)?.toInt();
-        if (pid != null) pl = await DatabaseHelper.instance.getPlaylist(pid);
-      } catch (_) {}
-      if (pl == null) pid = null;
+  Future<void> _send({bool seek = false, bool heartbeat = false, bool link = false, bool forceKeys = false}) async {
+    if (!linked && !link) return;
+    if (_s.currentTrack == null && !link) return;
+    final keys = _localKeys;
+    final qh = _queueId(keys);
+    final withKeys = forceKeys || link || qh != _lastSentQh;
+    final body = {
+      ...snapshot(withKeys: withKeys),
+      if (seek) 'seek': true,
+      if (heartbeat) 'hb': true,
+      if (link) 'link': 'controller',
+    };
+    try {
+      final r = await KobaltLink.instance.request('POST', '/session',
+          body: body, timeout: const Duration(seconds: 6), rediscover: _fails >= 2) as Map?;
+      _fails = 0;
+      online.value = true;
+      if (r?['needKeys'] == true && !withKeys) {
+        await _send(seek: seek, heartbeat: heartbeat, forceKeys: true);
+        return;
+      }
+      if (withKeys) _lastSentQh = qh;
+      if (keys.isNotEmpty) {
+        // Drüben ist jetzt dieser Stand
+        _peerQh = qh;
+        _adoptedLocalQh = _hash(keys);
+        _peerLen = keys.length;
+      }
+      final miss = (r?['missing'] as num?)?.toInt() ?? 0;
+      if (r?['msg'] != null) {
+        message.value = r!['msg'] as String;
+      } else if (miss > 0 && withKeys) {
+        message.value = '$miss Songs gibt es am $peerLabel nicht – dort übersprungen (Playlist abgleichen)';
+      }
+    } catch (e) {
+      _fails++;
+      if (_fails >= 2) online.value = false;
+      debugPrint('Gemeinsame Wiedergabe: $e');
     }
+  }
 
-    if (pl != null && !exact) {
-      final tracks = (await loadSortedPlaylistTracks(pid!)).map(Track.fromMap).toList();
-      final i = tracks.indexWhere((t) => SyncProtocol.cleanKey(t.filePath) == want);
-      if (i >= 0) {
-        s.shuffle.value = shuffle;
-        await s.playPlaylist(tracks, i,
-            playlistId: pid, playlistName: pl['name'] as String, coverPath: pl['cover_path'] as String?,
-            autoplay: play, position: pos);
+  // =====================================================================
+  // Stand vom anderen Gerät übernehmen
+  // =====================================================================
+
+  /// Server: POST /session
+  Future<Map<String, Object?>> receive(Map<String, dynamic> body) async {
+    if (body['link'] == 'controller') {
+      // Das andere Gerät steuert ab jetzt mit -> dieses Gerät gibt den Ton aus
+      final wasRemote = remote.value;
+      remote.value = false;
+      asOutput.value = true;
+      if (wasRemote) await _s.player.setVolume(_s.userVolume);
+      _resetQueueSync();
+    }
+    if (!linked) return {'ok': false, 'unlinked': true};
+    // Nur eine Positionsmeldung, während hier gerade etwas geändert wurde -> eigene Änderung gewinnt
+    if (body['hb'] == true && DateTime.now().isBefore(_localPendingUntil)) return {'ok': true};
+    if (body['book'] == true || body['has'] != true) return {'ok': true};
+    if (!_s.isMusicMode) return {'ok': false, 'msg': 'Am $peerLabel läuft gerade ein Hörbuch'};
+    return _apply(body, fromLink: body['link'] == 'controller');
+  }
+
+  Future<Map<String, Object?>> _apply(Map body, {required bool fromLink}) async {
+    final s = _s;
+    _applying++;
+    try {
+      final qh = body['qh'] as String?;
+      final keys = (body['keys'] as List?)?.cast<String>();
+      final peerIndex = (body['i'] as num?)?.toInt() ?? 0;
+      final key = body['k'] as String?;
+      final play = body['play'] == true;
+      final pos = Duration(milliseconds: (body['pos'] as num?)?.toInt() ?? 0);
+      final seek = body['seek'] == true;
+      final hb = body['hb'] == true;
+      var missing = 0;
+
+      // Wiederholen + Zufall (nur Anzeige/Verhalten, Reihenfolge kommt mit der Warteschlange)
+      s.setLoopMode(switch ((body['lp'] as num?)?.toInt() ?? 0) { 1 => LoopMode.all, 2 => LoopMode.one, _ => LoopMode.off });
+      if (s.shuffle.value != (body['sh'] == true)) s.shuffle.value = body['sh'] == true;
+
+      final sameQueue = qh != null && (qh == _queueId(_localKeys));
+      if (!sameQueue) {
+        if (keys == null) return {'ok': true, 'needKeys': true};
+        // Neue Warteschlange übernehmen
+        final res = await _resolve(keys, peerIndex, body['src'] as num?);
+        missing = res.missing;
+        if (res.tracks.isEmpty) {
+          return {'ok': false, 'msg': 'Diese Songs gibt es am ${KobaltLink.instance.deviceName} nicht – erst abgleichen'};
+        }
+        await s.adoptQueue(
+          res.tracks,
+          res.index,
+          playlistId: res.playlistId,
+          playlistName: res.playlistName ?? ((body['name'] as String?) ?? ''),
+          coverPath: res.cover,
+          play: play,
+          position: res.currentMissing ? null : pos,
+        );
+        _peerQh = qh;
+        _adoptedLocalQh = _hash(_localKeys);
+        _peerLen = keys.length;
+        _lastSentQh = qh;
+        if (res.currentMissing) {
+          return {'ok': true, 'missing': missing, 'msg': 'Dieser Song fehlt am ${KobaltLink.instance.deviceName}'};
+        }
+        return {'ok': true, 'missing': missing};
+      }
+
+      // Gleiche Warteschlange: Song, Stelle, Play/Pause angleichen
+      final local = s.currentQueue;
+      var idx = (_peerLen == local.length) ? peerIndex : -1;
+      if (idx < 0 || idx >= local.length || (key != null && _keyOf(local[idx]) != key)) {
+        idx = _findKey(local, key, near: s.currentIndex);
+      }
+      if (idx < 0) return {'ok': true, 'msg': 'Dieser Song fehlt am ${KobaltLink.instance.deviceName}'};
+
+      if (idx != s.currentIndex || !s.musicActive) {
+        await s.jumpTo(idx, play: play, position: pos);
         return {'ok': true};
       }
+      final diff = (s.player.position - pos).inMilliseconds.abs();
+      // Stelle: bei Spulen immer, sonst nur bei deutlicher Abweichung
+      if (seek || diff > (hb ? 1500 : 3000)) await s.player.seek(pos);
+      if (play && !s.player.playing) {
+        s.player.play();
+      } else if (!play && s.player.playing) {
+        await s.player.pause();
+      }
+      return {'ok': true};
+    } finally {
+      _quietUntil = DateTime.now().add(const Duration(milliseconds: 700));
+      _applying--;
     }
+  }
 
-    // Sonst: Songs einzeln über den Dateinamen finden
+  /// Nur für Tests (KOBALT_DEBUG=1): dieselben Aufrufe wie die Knöpfe in der Oberfläche.
+  static Future<Map<String, Object?>> debugAction(Map<String, dynamic> b) async {
+    final rc = instance;
+    final s = rc._s;
+    switch (b['a']) {
+      case 'playpl':
+        final pid = (b['pl'] as num).toInt();
+        final rows = await DatabaseHelper.instance.getTracksForPlaylist(pid);
+        await s.playPlaylist(rows.map(Track.fromMap).toList(), (b['i'] as num?)?.toInt() ?? 0,
+            playlistId: pid, playlistName: 'Test');
+      case 'toggle':
+        await s.togglePlay();
+      case 'next':
+        await s.next();
+      case 'shuffle':
+        s.toggleShuffle();
+      case 'loop':
+        s.cycleLoopMode();
+      case 'seek':
+        await s.seekMusic(Duration(milliseconds: (b['ms'] as num).toInt()));
+      case 'peer':
+        await rc.outputOnPeer();
+      case 'here':
+        await rc.outputHere();
+    }
+    await Future.delayed(const Duration(milliseconds: 50));
+    return {
+      'remote': rc.remote.value,
+      'asOutput': rc.asOutput.value,
+      'vol': s.player.volume,
+      'online': rc.online.value,
+      ...rc.snapshot(withKeys: false),
+      'keys': [for (final t in s.currentQueue) SyncProtocol.cleanKey(t.filePath)],
+    };
+  }
+
+  static int _findKey(List<Track> q, String? key, {required int near}) {
+    if (key == null) return -1;
+    var best = -1;
+    for (var i = 0; i < q.length; i++) {
+      if (_keyOf(q[i]) != key) continue;
+      if (best < 0 || (i - near).abs() < (best - near).abs()) best = i;
+    }
+    return best;
+  }
+
+  /// Schlüssel vom anderen Gerät -> Songs hier
+  Future<_Resolved> _resolve(List<String> keys, int index, num? src) async {
     final byKey = await tracksByKey();
     final list = <Track>[];
     var start = -1;
@@ -418,26 +431,53 @@ class RemoteControl {
       if (i == index) start = list.length;
       list.add(t);
     }
-    if (list.isEmpty) return {'ok': false, 'msg': 'Diese Songs gibt es hier nicht – erst abgleichen'};
-    final missingCurrent = start < 0;
-    if (start < 0) start = 0;
-    final cover = pl?['cover_path'] as String?;
-    final plName = pl?['name'] as String? ?? (name.isEmpty ? 'Vom anderen Gerät' : name);
-    if (exact) {
-      // Reihenfolge genau übernehmen, Shuffle-Anzeige wie drüben
-      s.shuffle.value = false;
-      await s.playPlaylist(list, start,
-          playlistId: pid, playlistName: plName, coverPath: cover, autoplay: play, position: missingCurrent ? null : pos);
-      s.shuffle.value = shuffle;
-    } else {
-      s.shuffle.value = shuffle;
-      await s.playPlaylist(list, start, playlistId: pid, playlistName: plName, coverPath: cover, autoplay: play);
+    // Zugehörige Playlist hier (über die Abgleich-Zuordnung)
+    int? pid;
+    String? name;
+    String? cover;
+    if (src != null) {
+      try {
+        final settings = await DatabaseHelper.instance.getSettings();
+        final map = jsonDecode(settings['sync_playlist_map'] ?? '{}') as Map;
+        pid = (map['${src.toInt()}'] as num?)?.toInt();
+        if (pid != null) {
+          final pl = await DatabaseHelper.instance.getPlaylist(pid);
+          if (pl == null) {
+            pid = null;
+          } else {
+            name = pl['name'] as String;
+            cover = pl['cover_path'] as String?;
+          }
+        }
+      } catch (_) {}
     }
-    final miss = keys.length - list.length;
-    return {
-      'ok': !missingCurrent,
-      if (missingCurrent) 'msg': 'Dieser Song fehlt dort – erst abgleichen',
-      if (miss > 0) 'missing': miss,
-    };
+    return _Resolved(
+      tracks: list,
+      index: start < 0 ? 0 : start,
+      currentMissing: start < 0,
+      missing: keys.length - list.length,
+      playlistId: pid,
+      playlistName: name,
+      cover: cover,
+    );
   }
+}
+
+class _Resolved {
+  final List<Track> tracks;
+  final int index;
+  final bool currentMissing;
+  final int missing;
+  final int? playlistId;
+  final String? playlistName;
+  final String? cover;
+  const _Resolved({
+    required this.tracks,
+    required this.index,
+    required this.currentMissing,
+    required this.missing,
+    this.playlistId,
+    this.playlistName,
+    this.cover,
+  });
 }

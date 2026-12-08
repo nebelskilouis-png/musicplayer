@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/output_service.dart';
+import '../services/remote_control.dart';
 import '../services/sync_service.dart';
 import 'remote_player.dart';
 import '../theme.dart';
@@ -26,14 +27,25 @@ class OutputIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AudioOutputService.instance.output, KobaltLink.instance.peer]),
+      listenable: Listenable.merge([
+        AudioOutputService.instance.output,
+        KobaltLink.instance.peer,
+        RemoteControl.instance.remote,
+        RemoteControl.instance.asOutput,
+      ]),
       builder: (context, _) {
         final out = AudioOutputService.instance.output.value;
-        final paired = KobaltLink.instance.peer.value != null;
+        final rc = RemoteControl.instance;
+        final pr = KobaltLink.instance.peer.value;
         // Ohne erkannten Ausgang trotzdem anzeigen, wenn ein Gerät gekoppelt ist (Ziel wählen)
-        if (out.kind == OutputKind.unknown && !paired) return const SizedBox.shrink();
+        if (out.kind == OutputKind.unknown && pr == null) return const SizedBox.shrink();
         final kind = out.kind == OutputKind.unknown ? OutputKind.speaker : out.kind;
-        final color = _colorFor(kind);
+        final onPeer = rc.remote.value;
+        final color = onPeer ? AppColors.accentLight : _colorFor(kind);
+        final icon = onPeer ? Icons.speaker_group : _iconFor(kind);
+        var label = out.kind == OutputKind.unknown ? 'Hier' : _labelFor(out);
+        if (onPeer) label = 'Spielt auf: ${pr?.kind ?? 'PC'} (${pr?.name ?? ''})';
+        if (rc.asOutput.value) label = '$label · ${rc.peerLabel} steuert mit';
         return Padding(
           padding: const EdgeInsets.only(top: 2, bottom: 4),
           child: Material(
@@ -47,10 +59,10 @@ class OutputIndicator extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(_iconFor(kind), size: 16, color: color),
+                    Icon(icon, size: 16, color: color),
                     const SizedBox(width: 6),
                     Flexible(
-                      child: Text(out.kind == OutputKind.unknown ? 'Hier' : _labelFor(out),
+                      child: Text(label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),

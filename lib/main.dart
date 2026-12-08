@@ -62,7 +62,8 @@ Future<void> main() async {
   AudioOutputService.instance.start(); // erkennt Kopfhörer / Lautsprecher
   AudioPlayerService.instance.restoreSession();
   WatchBridge.instance.start(); // Uhr-App (Fernbedienung + Offline-Übertragung)
-  KobaltLink.instance.start(); // Handy <-> PC: Abgleich + Fernsteuerung
+  KobaltLink.instance.start(); // Handy <-> PC: Abgleich + gemeinsame Wiedergabe
+  RemoteControl.instance.init();
   CoverService.instance.run();
   MusicScanner.fixAddedDatesOnce().then((_) {
     if (AppSettings.instance.scanOnStart.value) MusicScanner.scanAllPlaylists();
@@ -77,6 +78,7 @@ class MyApp extends StatelessWidget {
         title: 'Kobalt',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        builder: (context, child) => LinkMessageListener(child: child ?? const SizedBox.shrink()),
         // PC (Linux): eigene Oberfläche für Maus + Tastatur
         home: (Platform.isLinux || Platform.isWindows || Platform.isMacOS) ? const DesktopShell() : const AppShell(),
       );
@@ -136,12 +138,7 @@ class _AppShellState extends State<AppShell> {
           children: [
             const WatchSyncBanner(),
             if (_tab != 1) const LoopBanner(),
-            ValueListenableBuilder<bool>(
-              valueListenable: RemoteControl.instance.remote,
-              builder: (context, remote, _) => remote && _tab != 1
-                  ? const RemoteMiniBar()
-                  : MiniPlayer(show: _tab == 0 ? PlayMode.music : (_tab == 1 ? PlayMode.book : null)),
-            ),
+            MiniPlayer(show: _tab == 0 ? PlayMode.music : (_tab == 1 ? PlayMode.book : null)),
             _BottomNav(current: _tab, onTap: _selectTab),
           ],
         ),

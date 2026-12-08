@@ -186,14 +186,17 @@ void main() {
     expect(Directory(p.join(music, 'Vom Handy')).listSync().length, 1, reason: 'keine doppelte Kopie');
   });
 
-  test('Playlists + Songs für die Song-Wahl am anderen Gerät', () async {
-    var r = await call('GET', '/playlists');
+  test('Playlists des anderen Geräts (für "PC -> Handy")', () async {
+    final r = await call('GET', '/playlists');
     expect(r.$1, 200);
     final pls = (r.$2 as List).cast<Map>();
     final chill = pls.firstWhere((e) => e['name'] == 'Chill umbenannt');
     expect(chill['n'], 1);
-    r = await call('GET', '/tracks', q: {'pl': '${chill['id']}'});
-    expect((r.$2 as List).single['k'], SyncProtocol.cleanKey('Song B.mp3'));
+  });
+
+  test('Testzugang /debug ist ohne KOBALT_DEBUG gesperrt', () async {
+    final r = await call('POST', '/debug', body: {'a': 'state'});
+    expect(r.$1, 404);
   });
 
   test('Senden über den Sender-Weg (Gerät spricht mit sich selbst)', () async {

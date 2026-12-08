@@ -9,8 +9,6 @@ import 'package:path_provider/path_provider.dart';
 
 import '../database/database_helper.dart';
 import '../models/track.dart';
-import 'audio_player_service.dart';
-import 'cover_service.dart';
 import 'music_scanner.dart';
 import 'playlist_sort.dart';
 import 'remote_control.dart';
@@ -130,7 +128,9 @@ class KobaltLink {
     }
     peer.value = Peer.fromJson(m['link_peer']);
     try {
-      _server = await HttpServer.bind(InternetAddress.anyIPv4, SyncProtocol.httpPort, shared: true);
+      // KOBALT_BIND nur für Tests (zwei Instanzen auf einem Rechner)
+      final bind = Platform.environment['KOBALT_BIND'];
+      _server = await HttpServer.bind(bind ?? InternetAddress.anyIPv4, SyncProtocol.httpPort, shared: true);
       _server!.listen(_handle, onError: (e) => debugPrint('Link: $e'));
     } catch (e) {
       debugPrint('Link-Server startet nicht: $e');
@@ -209,7 +209,7 @@ class KobaltLink {
         await request('POST', '/unpair', timeout: const Duration(seconds: 3), rediscover: false);
       } catch (_) {}
     }
-    RemoteControl.instance.setRemote(false);
+    await RemoteControl.instance.leave(stopPeer: false);
     await _savePeer(null);
   }
 
@@ -363,12 +363,14 @@ class KobaltLink {
       }
       // Adresse des anderen Geräts aktuell halten
       final from = r.connectionInfo?.remoteAddress.address;
-      if (from != null && from != pr.ip) await _savePeer(pr.withIp(from));
+      if (from != null && from != pr.ip && Platform.environment['KOBALT_BIND'] == null) {
+        await _savePeer(pr.withIp(from));
+      }
 
       switch (path) {
         case '/unpair':
           await _json(r, {'ok': true});
-          RemoteControl.instance.setRemote(false);
+          await RemoteControl.instance.onUnlink({'stop': false});
           await _savePeer(null);
         case '/sync/plan':
           await SyncReceiver.instance.plan(r, await _readJson(r) as Map<String, dynamic>);
@@ -396,20 +398,19 @@ class KobaltLink {
           await _json(r, {'ok': true});
         case '/playlists':
           await _json(r, await _playlists());
-        case '/tracks':
-          final id = int.parse(r.uri.queryParameters['pl']!);
-          final rows = await loadSortedPlaylistTracks(id);
-          await _json(r, [
-            for (final t in rows)
-              {'t': t['title'], 'a': t['artist'], 'd': t['duration_ms'], 'k': SyncProtocol.cleanKey(t['file_path'] as String)},
-          ]);
-        case '/state':
-          await _json(r, RemoteControl.stateForPeer(int.tryParse(r.uri.queryParameters['v'] ?? '')));
-        case '/cmd':
-          final res = await RemoteControl.handleCommand(await _readJson(r) as Map<String, dynamic>);
-          await _json(r, res);
-        case '/art':
-          await _art(r);
+        case '/session':
+          // Gemeinsame Wiedergabe: Stand abfragen (GET) oder übernehmen (POST)
+          if (r.method == 'GET') {
+            await _json(r, RemoteControl.instance.snapshot());
+          } else {
+            await _json(r, await RemoteControl.instance.receive(await _readJson(r) as Map<String, dynamic>));
+          }
+        case '/debug' when Platform.environment['KOBALT_DEBUG'] == '1':
+          // Nur für Tests: Bedienung wie über die Oberfläche auslösen
+          await _json(r, await RemoteControl.debugAction(await _readJson(r) as Map<String, dynamic>));
+        case '/unlink':
+          await RemoteControl.instance.onUnlink(await _readJson(r) as Map<String, dynamic>);
+          await _json(r, {'ok': true});
         default:
           await _json(r, {'error': 'unbekannt'}, status: 404);
       }
@@ -465,22 +466,6 @@ class KobaltLink {
     return [
       for (final pl in pls) {'id': pl['id'], 'name': pl['name'], 'n': pl['track_count'] ?? 0},
     ];
-  }
-
-  /// Cover des aktuell laufenden Songs
-  Future<void> _art(HttpRequest r) async {
-    final s = AudioPlayerService.instance;
-    final t = s.currentTrack;
-    final path = t == null ? null : (CoverService.instance.pathFor(t) ?? s.currentCoverPath);
-    if (path == null || path.isEmpty || !File(path).existsSync()) {
-      r.response.statusCode = 404;
-      await r.response.close();
-      return;
-    }
-    r.response.headers.contentType = ContentType('image', path.toLowerCase().endsWith('.png') ? 'png' : 'jpeg');
-    r.response.headers.set('cache-control', 'max-age=3600');
-    await r.response.addStream(File(path).openRead());
-    await r.response.close();
   }
 }
 

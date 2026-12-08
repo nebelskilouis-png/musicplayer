@@ -372,20 +372,15 @@ class _DesktopShellState extends State<DesktopShell> {
                   ),
                 ),
                 const LoopBanner(),
-                ValueListenableBuilder<bool>(
-                  valueListenable: RemoteControl.instance.remote,
-                  builder: (context, remote, _) => remote
-                      ? const RemoteDesktopBar()
-                      : DesktopPlayerBar(
-                          big: _big,
-                          lyricsOpen: _panel == _Panel.lyrics || _lyricsBig,
-                          lyricsBig: _lyricsBig,
-                          onLyricsBig: _toggleLyricsBig,
-                          queueOpen: _panel == _Panel.queue,
-                          onBig: _toggleBig,
-                          onLyrics: () => _togglePanel(_Panel.lyrics),
-                          onQueue: () => _togglePanel(_Panel.queue),
-                        ),
+                DesktopPlayerBar(
+                  big: _big,
+                  lyricsOpen: _panel == _Panel.lyrics || _lyricsBig,
+                  lyricsBig: _lyricsBig,
+                  onLyricsBig: _toggleLyricsBig,
+                  queueOpen: _panel == _Panel.queue,
+                  onBig: _toggleBig,
+                  onLyrics: () => _togglePanel(_Panel.lyrics),
+                  onQueue: () => _togglePanel(_Panel.queue),
                 ),
               ],
             ),
@@ -1588,10 +1583,15 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
                     ],
                     if (st.pcBarQueue.value)
                       _barToggle(Icons.queue_music, 'Warteschlange (Strg+Q)', widget.queueOpen, widget.onQueue),
-                    IconButton(
-                      tooltip: 'Wo spielen? (hier oder Handy fernsteuern)',
-                      icon: const Icon(Icons.devices, size: 20, color: AppColors.textSecondary),
-                      onPressed: () => showPlaybackTargetSheet(context),
+                    const LinkedOutputLabel(),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: RemoteControl.instance.remote,
+                      builder: (context, onPeer, _) => IconButton(
+                        tooltip: 'Wo spielt die Musik? (dieser PC oder Handy)',
+                        icon: Icon(onPeer ? Icons.speaker_group : Icons.devices,
+                            size: 20, color: onPeer ? AppColors.accentLight : AppColors.textSecondary),
+                        onPressed: () => showPlaybackTargetSheet(context),
+                      ),
                     ),
                     _barToggle(widget.big ? Icons.close_fullscreen : Icons.open_in_full,
                         widget.big ? 'Großen Player schließen (Esc)' : 'Großer Player (Strg+P)', widget.big, widget.onBig),

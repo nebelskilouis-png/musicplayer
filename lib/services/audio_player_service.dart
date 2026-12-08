@@ -191,12 +191,6 @@ class AudioPlayerService {
     bool load = true,
   }) async {
     if (tracks.isEmpty) return;
-    // Fernsteuerung aktiv: auf dem anderen Gerät abspielen
-    if (autoplay && load && position == null && RemoteControl.instance.shouldForward) {
-      await RemoteControl.instance.playTracks(tracks, startIndex.clamp(0, tracks.length - 1),
-          playlistId: playlistId, name: playlistName, shuffle: shuffle.value);
-      return;
-    }
     _dropLoop();
     final start = startIndex.clamp(0, tracks.length - 1);
     _original = List.of(tracks);
@@ -227,11 +221,6 @@ class AudioPlayerService {
     String? coverPath,
   }) async {
     if (tracks.isEmpty) return;
-    if (RemoteControl.instance.shouldForward) {
-      await RemoteControl.instance.playTracks(tracks, Random().nextInt(tracks.length),
-          playlistId: playlistId, name: playlistName, shuffle: true);
-      return;
-    }
     shuffle.value = true;
     await playPlaylist(
       tracks,
@@ -318,7 +307,7 @@ class AudioPlayerService {
         if (st.musicSpeedPct.value != 100) st.setInt(st.musicSpeedPct, 100);
       }
       await player.setSpeed(musicSpeed);
-      await player.setVolume(userVolume);
+      await player.setVolume(RemoteControl.instance.remote.value ? 0 : userVolume);
       await player.setLoopMode(loopMode.value == LoopMode.one ? LoopMode.one : LoopMode.off);
       if (autoplay) player.play();
     } catch (e) {
@@ -330,7 +319,6 @@ class AudioPlayerService {
 
   /// Play/Pause für Musik. Läuft gerade ein Hörbuch, wird die Musik an der gemerkten Stelle fortgesetzt.
   Future<void> togglePlay() async {
-    if (RemoteControl.instance.shouldForward) return RemoteControl.instance.toggle();
     if (currentTrack == null) return;
     PreviewService.instance.cancelForMainPlayback();
     if (mode.value != PlayMode.music || !_musicLoaded) {
@@ -346,7 +334,6 @@ class AudioPlayerService {
 
   /// Nächster Song – spielt auch los, wenn vorher pausiert war.
   Future<void> next() async {
-    if (RemoteControl.instance.shouldForward) return RemoteControl.instance.next();
     if (currentQueue.isEmpty) return;
     if (currentIndex < currentQueue.length - 1) {
       await _playAt(currentIndex + 1);
@@ -359,7 +346,6 @@ class AudioPlayerService {
 
   /// Zurück: nach X Sekunden Neustart, sonst vorheriger Song. Spielt immer los.
   Future<void> previous() async {
-    if (RemoteControl.instance.shouldForward) return RemoteControl.instance.previous();
     if (currentQueue.isEmpty) return;
     final active = mode.value == PlayMode.music && _musicLoaded;
     final pos = active ? player.position : _musicResume;
@@ -384,9 +370,41 @@ class AudioPlayerService {
 
   Future<void> playIndex(int i) => _playAt(i);
 
+  // ---------- Gemeinsame Wiedergabe mit dem gekoppelten Gerät ----------
+
+  /// Warteschlange vom anderen Gerät übernehmen (genau diese Reihenfolge).
+  Future<void> adoptQueue(
+    List<Track> queue,
+    int index, {
+    int? playlistId,
+    String playlistName = '',
+    String? coverPath,
+    bool play = true,
+    Duration? position,
+  }) async {
+    if (queue.isEmpty) return;
+    _dropLoop();
+    _original = List.of(queue);
+    currentQueue = List.of(queue);
+    currentPlaylistId = playlistId;
+    currentPlaylistName = playlistName;
+    currentCoverPath = coverPath;
+    await _playAt(index.clamp(0, queue.length - 1), autoplay: play, position: position);
+  }
+
+  /// Zu Song i der aktuellen Warteschlange springen (ohne Regeln wie "Zurück = Neustart").
+  Future<void> jumpTo(int i, {bool play = true, Duration? position}) =>
+      _playAt(i, autoplay: play, position: position);
+
+  /// Wiederholen-Modus direkt setzen.
+  void setLoopMode(LoopMode m) {
+    if (loopMode.value == m) return;
+    loopMode.value = m;
+    if (isMusicMode) player.setLoopMode(m == LoopMode.one ? LoopMode.one : LoopMode.off);
+  }
+
   /// Immer zum vorherigen Song (ohne Neustart-Regel) – für Kopfhörer-Tasten.
   Future<void> previousTrack() async {
-    if (RemoteControl.instance.shouldForward) return RemoteControl.instance.previous();
     if (currentQueue.isEmpty) return;
     if (currentIndex > 0) {
       await _playAt(currentIndex - 1);

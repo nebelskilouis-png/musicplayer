@@ -237,7 +237,7 @@ class _LinkScreenState extends State<LinkScreen> {
     return [
       Text(
         'Einmal koppeln, danach gleichen Handy und PC Playlists in beide Richtungen ab, '
-        'und du kannst die Musik auf dem anderen Gerät steuern. Beide im selben WLAN, Kobalt auf beiden offen.',
+        'und du kannst das andere Gerät als Tonausgabe wählen. Beide im selben WLAN, Kobalt auf beiden offen.',
         style: const TextStyle(color: AppColors.textSecondary),
       ),
       _h('Code von diesem Gerät'),
@@ -313,7 +313,8 @@ class _LinkScreenState extends State<LinkScreen> {
       const Padding(
         padding: EdgeInsets.only(top: 6),
         child: Text(
-          'Fernsteuern: im Player oben bei der Tonausgabe wählen, wo die Musik spielt.',
+          'Gemeinsam spielen: im Player oben bei der Tonausgabe das andere Gerät wählen – '
+          'dann bilden beide ein System (gleiche Warteschlange, beide steuern), Ton kommt nur vom gewählten Gerät.',
           style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
       ),
