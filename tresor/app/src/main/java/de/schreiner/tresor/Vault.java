@@ -7,6 +7,9 @@ import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.media.ExifInterface;
 import android.media.MediaDataSource;
+import android.os.Environment;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -33,7 +36,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.crypto.Cipher;
 import javax.crypto.CipherInputStream;
@@ -55,6 +60,8 @@ public class Vault {
         public boolean video;
         public long dur;
         public int vw, vh;
+        /** Speicherort der Bilddatei: "" = Handy, sonst UUID der Speicherkarte */
+        public String loc = "";
     }
 
     public static class Album {
@@ -62,6 +69,8 @@ public class Vault {
         public long created, modified;
         /** eigene Sortierung des Albums, -1 = Standard aus Einstellungen */
         public int sort = -1;
+        /** Speicherort für neue Dateien dieses Albums */
+        public String loc = "";
         public final ArrayList<Img> images = new ArrayList<>();
     }
 
@@ -74,10 +83,14 @@ public class Vault {
 
     private final SecureRandom rnd = new SecureRandom();
     private final File dir;
+    private final Context ctx;
+    private final Map<String, File> volDirs = new HashMap<>();
+    private long volScan = 0;
     private final SecretKey dataKey;
     public final ArrayList<Album> albums = new ArrayList<>();
 
     private Vault(Context c) {
+        ctx = c;
         dir = new File(c.getFilesDir(), "vault");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
@@ -168,7 +181,107 @@ public class Vault {
         if (!tmp.renameTo(f)) throw new IOException("rename failed");
     }
 
-    private File imgFile(Img i) { return new File(dir, i.id + ".img"); }
+    private File imgFile(Img i) { return new File(dirFor(i.loc), i.id + ".img"); }
+
+    // ---------- Speicherorte (Handy / Speicherkarte) ----------
+
+    public static class Vol {
+        public String uuid, label;
+        public File dir;
+        public boolean removable;
+    }
+
+    /** Handy-Speicher + eingesteckte Speicherkarten (App-eigener Ordner, keine Berechtigung nötig). */
+    public synchronized List<Vol> volumes() {
+        ArrayList<Vol> l = new ArrayList<>();
+        Vol in = new Vol();
+        in.uuid = "";
+        in.label = "Handy-Speicher";
+        in.dir = dir;
+        l.add(in);
+        try {
+            File[] ext = ctx.getExternalFilesDirs(null);
+            StorageManager sm = ctx.getSystemService(StorageManager.class);
+            for (File f : ext) {
+                if (f == null || sm == null) continue;
+                try {
+                    if (!Environment.isExternalStorageRemovable(f)) continue;
+                    if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(f))) continue;
+                    StorageVolume v = sm.getStorageVolume(f);
+                    if (v == null || v.getUuid() == null) continue;
+                    Vol x = new Vol();
+                    x.uuid = v.getUuid();
+                    x.label = v.getDescription(ctx);
+                    if (x.label == null || x.label.isEmpty()) x.label = "Speicherkarte";
+                    x.dir = new File(f, "vault");
+                    //noinspection ResultOfMethodCallIgnored
+                    x.dir.mkdirs();
+                    x.removable = true;
+                    l.add(x);
+                } catch (Exception ignored) { }
+            }
+        } catch (Exception ignored) { }
+        volDirs.clear();
+        for (Vol v : l) if (!v.uuid.isEmpty()) volDirs.put(v.uuid, v.dir);
+        volScan = System.currentTimeMillis();
+        return l;
+    }
+
+    public static String norm(String loc) { return loc == null ? "" : loc; }
+
+    /** Ordner für einen Speicherort. Fehlt die Karte, zeigt der Pfad ins Leere (Lesen schlägt dann fehl). */
+    public synchronized File dirFor(String loc) {
+        loc = norm(loc);
+        if (loc.isEmpty()) return dir;
+        File f = volDirs.get(loc);
+        if (f == null && System.currentTimeMillis() - volScan > 3000) {
+            volumes();
+            f = volDirs.get(loc);
+        }
+        return f != null ? f : new File("/storage/" + loc + "/Android/data/fehlt");
+    }
+
+    public boolean locAvailable(String loc) {
+        loc = norm(loc);
+        if (loc.isEmpty()) return true;
+        dirFor(loc);
+        synchronized (this) { return volDirs.containsKey(loc); }
+    }
+
+    public long fileSize(Img i) { return imgFile(i).length(); }
+
+    /**
+     * Kopiert die Bilddatei an den neuen Ort und prüft sie. Die alte Datei bleibt bestehen –
+     * erst nachdem die Metadaten gespeichert sind, darf sie gelöscht werden (Rückgabe).
+     */
+    public File copyTo(Img i, String loc) throws IOException {
+        File src = imgFile(i);
+        if (!src.exists()) throw new IOException("Quelle fehlt");
+        File dstDir = dirFor(loc);
+        //noinspection ResultOfMethodCallIgnored
+        dstDir.mkdirs();
+        File dst = new File(dstDir, i.id + ".img");
+        File tmp = new File(dstDir, i.id + ".mvtmp");
+        try (FileInputStream in = new FileInputStream(src); FileOutputStream out = new FileOutputStream(tmp)) {
+            copyStream(in, out);
+            out.getFD().sync();
+        } catch (IOException e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            throw e;
+        }
+        if (tmp.length() != src.length()) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            throw new IOException("Größe stimmt nicht");
+        }
+        if (!tmp.renameTo(dst)) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            throw new IOException("rename failed");
+        }
+        return src;
+    }
     private File thumbFile(Img i) { return new File(dir, i.id + ".thm"); }
 
     public byte[] readImage(Img i) throws Exception { return dec(readFile(imgFile(i))); }
@@ -180,13 +293,20 @@ public class Vault {
 
     /** Schreibt Bild + Vorschau verschlüsselt. Fügt es noch nicht in ein Album ein. */
     public Img storeImage(byte[] data, byte[] thumb, String name, String mime, long taken, int rot, long added) throws Exception {
+        return storeImage(data, thumb, name, mime, taken, rot, added, "");
+    }
+
+    public Img storeImage(byte[] data, byte[] thumb, String name, String mime, long taken, int rot, long added, String loc) throws Exception {
         Img i = new Img();
+        i.loc = norm(loc);
         i.id = newId();
         i.name = name == null ? (i.id + ".jpg") : name;
         i.mime = mime == null ? "image/jpeg" : mime;
         i.taken = taken;
         i.rot = rot;
         i.added = added;
+        //noinspection ResultOfMethodCallIgnored
+        dirFor(i.loc).mkdirs();
         writeFile(imgFile(i), enc(data));
         writeFile(thumbFile(i), enc(thumb));
         return i;
@@ -209,6 +329,7 @@ public class Vault {
             al.created = j.optLong("created");
             al.modified = j.optLong("modified");
             al.sort = j.optInt("sort", -1);
+            al.loc = j.optString("loc", "");
             JSONArray im = j.getJSONArray("images");
             for (int x = 0; x < im.length(); x++) {
                 JSONObject q = im.getJSONObject(x);
@@ -223,6 +344,7 @@ public class Vault {
                 i.dur = q.optLong("dur");
                 i.vw = q.optInt("vw");
                 i.vh = q.optInt("vh");
+                i.loc = q.optString("loc", "");
                 al.images.add(i);
             }
             // ältere Tresor-Version: eigene Reihenfolge = neueste oben
@@ -243,6 +365,7 @@ public class Vault {
                 j.put("created", al.created);
                 j.put("modified", al.modified);
                 j.put("sort", al.sort);
+                if (!norm(al.loc).isEmpty()) j.put("loc", al.loc);
                 JSONArray im = new JSONArray();
                 for (Img i : al.images) {
                     JSONObject q = new JSONObject();
@@ -252,6 +375,7 @@ public class Vault {
                     q.put("added", i.added);
                     q.put("taken", i.taken);
                     q.put("rot", i.rot);
+                    if (!norm(i.loc).isEmpty()) q.put("loc", i.loc);
                     if (i.video) {
                         q.put("video", true);
                         q.put("dur", i.dur);
@@ -332,7 +456,13 @@ public class Vault {
     /** Video verschlüsselt speichern (Stream, kein Laden in den Speicher). */
     public Img storeVideo(InputStream in, byte[] thumb, String name, String mime, long taken, long dur,
                           int w, int h, long added) throws Exception {
+        return storeVideo(in, thumb, name, mime, taken, dur, w, h, added, "");
+    }
+
+    public Img storeVideo(InputStream in, byte[] thumb, String name, String mime, long taken, long dur,
+                          int w, int h, long added, String loc) throws Exception {
         Img i = new Img();
+        i.loc = norm(loc);
         i.id = newId();
         i.name = name == null ? (i.id + ".mp4") : name;
         i.mime = mime == null ? "video/mp4" : mime;
@@ -347,7 +477,10 @@ public class Vault {
         for (int k = 8; k < 16; k++) base[k] = 0;
         Cipher c = Cipher.getInstance("AES/CTR/NoPadding");
         c.init(Cipher.ENCRYPT_MODE, dataKey, new IvParameterSpec(base));
-        File tmp = new File(dir, i.id + ".vtmp");
+        File vdir = dirFor(i.loc);
+        //noinspection ResultOfMethodCallIgnored
+        vdir.mkdirs();
+        File tmp = new File(vdir, i.id + ".vtmp");
         try (FileOutputStream fo = new FileOutputStream(tmp)) {
             fo.write(VMAGIC);
             fo.write(base);
@@ -436,8 +569,11 @@ public class Vault {
     }
 
     /** Legt eine Kopie (neue Dateien) an. Noch in keinem Album. Läuft im Hintergrund. */
-    public Img duplicate(Img i) throws IOException {
+    public Img duplicate(Img i) throws IOException { return duplicate(i, i.loc); }
+
+    public Img duplicate(Img i, String loc) throws IOException {
         Img c = new Img();
+        c.loc = norm(loc);
         c.id = newId();
         c.name = i.name;
         c.mime = i.mime;
@@ -448,6 +584,8 @@ public class Vault {
         c.dur = i.dur;
         c.vw = i.vw;
         c.vh = i.vh;
+        //noinspection ResultOfMethodCallIgnored
+        dirFor(c.loc).mkdirs();
         Files.copy(imgFile(i).toPath(), imgFile(c).toPath());
         Files.copy(thumbFile(i).toPath(), thumbFile(c).toPath());
         return c;

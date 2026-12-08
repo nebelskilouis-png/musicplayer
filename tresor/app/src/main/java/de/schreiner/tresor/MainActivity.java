@@ -870,7 +870,7 @@ public class MainActivity extends Activity {
                     SquareImageView iv = (SquareImageView) coverBox.getChildAt(0);
                     coverBox.getChildAt(1).setVisibility(arrange ? View.VISIBLE : View.GONE);
                     ((TextView) cell.getChildAt(1)).setText(a.name);
-                    ((TextView) cell.getChildAt(2)).setText(countText(a));
+                    ((TextView) cell.getChildAt(2)).setText(countText(a) + (Vault.norm(a.loc).isEmpty() ? "" : " · Speicherkarte"));
                     Vault.Img c = Vault.coverOf(a, Vault.sortOf(a, imgSort()));
                     if (c != null) loadThumb(iv, c);
                     else {
@@ -977,7 +977,7 @@ public class MainActivity extends Activity {
                     String n = et.getText().toString().trim();
                     if (n.isEmpty()) n = "Album";
                     if (a == null) {
-                        Vault.Album na = vault.createAlbum(n);
+                        Vault.Album na = newAlbum(n);
                         showAlbum(na, FWD);
                     } else {
                         a.name = n;
@@ -1265,6 +1265,7 @@ public class MainActivity extends Activity {
             sheet("Vorschaugröße", s);
         }));
         items.add(new SItem(R.drawable.ic_edit, "Umbenennen", () -> albumNameDialog(a)));
+        items.add(new SItem(R.drawable.ic_sd, "Speicherort: " + volLabel(a.loc), () -> albumLocSheet(a, () -> showAlbum(a, NONE))));
         items.add(new SItem(R.drawable.ic_star, "Cover zurücksetzen (erstes Bild)", () -> {
             a.cover = null;
             vault.save();
@@ -1325,17 +1326,18 @@ public class MainActivity extends Activity {
             if (!copy) {
                 vault.moveImages(from, to, imgs);
                 toast("Verschoben nach „" + to.name + "“");
-                after.run();
+                relocate(imgs, to.loc, after);
                 return;
             }
             Prog pd = imgs.size() > 3 ? progress("Kopieren", imgs.size()) : null;
             ArrayList<Vault.Img> src = new ArrayList<>(imgs);
+            String tl = targetLoc(to);
             importExec.execute(() -> {
                 ArrayList<Vault.Img> out = new ArrayList<>();
                 int k = 0;
                 for (Vault.Img i : src) {
                     k++;
-                    try { out.add(vault.duplicate(i)); } catch (Exception ignored) { }
+                    try { out.add(vault.duplicate(i, tl)); } catch (Exception ignored) { }
                     final int kk = k;
                     if (pd != null) ui.post(() -> pd.set(kk));
                 }
@@ -1363,7 +1365,7 @@ public class MainActivity extends Activity {
                     .setView(f)
                     .setPositiveButton("Erstellen", (d2, w2) -> {
                         String n = et.getText().toString().trim();
-                        go.accept(vault.createAlbum(n.isEmpty() ? "Album" : n));
+                        go.accept(newAlbum(n.isEmpty() ? "Album" : n));
                     })
                     .setNegativeButton("Abbrechen", null));
             et.requestFocus();
@@ -1949,6 +1951,7 @@ public class MainActivity extends Activity {
         showAlbum(a, BACK);
         Prog pd = progress("Wird verschlüsselt", picks.size());
         long now = System.currentTimeMillis();
+        String loc = targetLoc(a);
         importExec.execute(() -> {
             ArrayList<Vault.Img> done = new ArrayList<>();
             ArrayList<Uri> okUris = new ArrayList<>();
@@ -1957,7 +1960,7 @@ public class MainActivity extends Activity {
                 k++;
                 try {
                     if (p.video) {
-                        done.add(importVideo(p, now));
+                        done.add(importVideo(p, now, loc));
                         okUris.add(p.uri);
                         final int kv = k;
                         ui.post(() -> pd.set(kv));
@@ -1975,7 +1978,7 @@ public class MainActivity extends Activity {
                     ByteArrayOutputStream bo = new ByteArrayOutputStream();
                     t.compress(Bitmap.CompressFormat.JPEG, 85, bo);
                     t.recycle();
-                    done.add(vault.storeImage(data, bo.toByteArray(), p.name, p.mime, p.taken, rot, now));
+                    done.add(vault.storeImage(data, bo.toByteArray(), p.name, p.mime, p.taken, rot, now, loc));
                     okUris.add(p.uri);
                 } catch (Throwable e) {
                     // Bild überspringen
@@ -2014,7 +2017,138 @@ public class MainActivity extends Activity {
         }
     }
 
-    Vault.Img importVideo(G p, long now) throws Exception {
+    // ---------- Speicherort ----------
+
+    Vault.Album newAlbum(String name) {
+        Vault.Album a = vault.createAlbum(name);
+        String d = sp.getString("defaultLoc", "");
+        if (!d.isEmpty() && vault.locAvailable(d)) {
+            a.loc = d;
+            vault.save();
+        }
+        return a;
+    }
+
+    /** Ort für neue Dateien eines Albums; fehlt die Karte, aufs Handy. */
+    String targetLoc(Vault.Album a) {
+        String l = Vault.norm(a.loc);
+        if (vault.locAvailable(l)) return l;
+        toast("Speicherkarte nicht gefunden – wird auf dem Handy gespeichert");
+        return "";
+    }
+
+    String volLabel(String loc) {
+        loc = Vault.norm(loc);
+        if (loc.isEmpty()) return "Handy-Speicher";
+        for (Vault.Vol v : vault.volumes()) if (loc.equals(v.uuid)) return v.label;
+        return "Speicherkarte (nicht eingesteckt)";
+    }
+
+    static String fmtSize(long b) {
+        if (b >= 1024L * 1024 * 1024) return String.format(java.util.Locale.GERMANY, "%.1f GB", b / (1024.0 * 1024 * 1024));
+        if (b >= 1024L * 1024) return String.format(java.util.Locale.GERMANY, "%.0f MB", b / (1024.0 * 1024));
+        return String.format(java.util.Locale.GERMANY, "%.0f KB", b / 1024.0);
+    }
+
+    long albumBytes(Vault.Album a) {
+        long t = 0;
+        for (Vault.Img i : a.images) t += vault.fileSize(i);
+        return t;
+    }
+
+    void albumLocSheet(Vault.Album a, Runnable after) {
+        List<Vault.Vol> vols = vault.volumes();
+        if (vols.size() < 2) { toast("Keine Speicherkarte erkannt"); return; }
+        ArrayList<SItem> items = new ArrayList<>();
+        for (Vault.Vol v : vols) {
+            SItem it = new SItem(v.removable ? R.drawable.ic_sd : R.drawable.ic_phone,
+                    v.label + "  ·  " + fmtSize(v.dir.getUsableSpace()) + " frei", () -> {
+                int n = 0;
+                long bytes = 0;
+                for (Vault.Img i : a.images) if (!Vault.norm(i.loc).equals(v.uuid)) { n++; bytes += vault.fileSize(i); }
+                if (n == 0) {
+                    a.loc = v.uuid;
+                    vault.save();
+                    toast("„" + a.name + "“ liegt auf " + v.label);
+                    after.run();
+                    return;
+                }
+                confirm("Album verschieben?", n + (n == 1 ? " Datei" : " Dateien") + " (" + fmtSize(bytes) + ") von „" + a.name
+                                + "“ kommen auf " + v.label + ".\n\nJede Datei wird erst kopiert und geprüft, "
+                                + "erst danach wird das Original gelöscht.", "Verschieben", () -> {
+                    a.loc = v.uuid;
+                    vault.save();
+                    relocate(new ArrayList<>(a.images), v.uuid, after);
+                });
+            });
+            it.checked = v.uuid.equals(Vault.norm(a.loc));
+            items.add(it);
+        }
+        sheet("Speicherort für „" + a.name + "“", items);
+    }
+
+    /** Dateien sicher an einen anderen Ort verschieben: kopieren → prüfen → speichern → Original löschen. */
+    void relocate(List<Vault.Img> imgs0, String loc0, Runnable after) {
+        String loc = Vault.norm(loc0);
+        ArrayList<Vault.Img> imgs = new ArrayList<>();
+        for (Vault.Img i : imgs0) if (!Vault.norm(i.loc).equals(loc)) imgs.add(i);
+        if (imgs.isEmpty()) { after.run(); return; }
+        if (!vault.locAvailable(loc)) {
+            toast("Speicherkarte nicht gefunden – Dateien bleiben, wo sie sind");
+            after.run();
+            return;
+        }
+        long need = 0;
+        for (Vault.Img i : imgs) need += vault.fileSize(i);
+        if (vault.dirFor(loc).getUsableSpace() < need + 50L * 1024 * 1024) {
+            toast("Nicht genug Platz: " + fmtSize(need) + " nötig");
+            after.run();
+            return;
+        }
+        Prog pd = progress("Wird verschoben", imgs.size());
+        importExec.execute(() -> {
+            int ok = 0, k = 0;
+            for (Vault.Img i : imgs) {
+                k++;
+                try {
+                    java.io.File old = vault.copyTo(i, loc);
+                    boolean[] saved = {false};
+                    String prev = i.loc;
+                    java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                    ui.post(() -> {
+                        try {
+                            i.loc = loc;
+                            vault.save();
+                            saved[0] = true;
+                        } catch (Exception e) {
+                            i.loc = prev;
+                        } finally {
+                            latch.countDown();
+                        }
+                    });
+                    latch.await();
+                    if (saved[0]) {
+                        //noinspection ResultOfMethodCallIgnored
+                        old.delete();
+                        ok++;
+                    }
+                } catch (Exception ignored) {
+                    // Original bleibt unverändert
+                }
+                final int kk = k;
+                ui.post(() -> pd.set(kk));
+            }
+            final int okF = ok;
+            ui.post(() -> {
+                pd.dismiss();
+                int fail = imgs.size() - okF;
+                toast(okF + (okF == 1 ? " Datei" : " Dateien") + " verschoben" + (fail > 0 ? ", " + fail + " nicht (Original bleibt)" : ""));
+                if (!locked) after.run();
+            });
+        });
+    }
+
+    Vault.Img importVideo(G p, long now, String loc) throws Exception {
         Bitmap t = null;
         try { t = getContentResolver().loadThumbnail(p.uri, new Size(512, 512), null); } catch (Exception ignored) { }
         int w = 0, h = 0;
@@ -2040,7 +2174,7 @@ public class MainActivity extends Activity {
         t.compress(Bitmap.CompressFormat.JPEG, 85, bo);
         try (InputStream in = getContentResolver().openInputStream(p.uri)) {
             if (in == null) throw new Exception("no stream");
-            return vault.storeVideo(in, bo.toByteArray(), p.name, p.mime, p.taken, dur, w, h, now);
+            return vault.storeVideo(in, bo.toByteArray(), p.name, p.mime, p.taken, dur, w, h, now, loc);
         }
     }
 
@@ -2383,6 +2517,50 @@ public class MainActivity extends Activity {
                         toast("Nicht verfügbar");
                     }
                 }));
+
+        // Speicherort
+        section(l, "Speicherort");
+        LinearLayout c6 = card();
+        l.addView(c6);
+        List<Vault.Vol> vols = vault.volumes();
+        for (Vault.Vol v : vols) {
+            c6.addView(row(v.removable ? R.drawable.ic_sd : R.drawable.ic_phone, v.label,
+                    fmtSize(v.dir.getUsableSpace()) + " frei", null, null));
+        }
+        if (vols.size() < 2) {
+            TextView none = text("Keine Speicherkarte erkannt.", 14, SUB);
+            none.setPadding(dp(20), 0, dp(20), dp(12));
+            c6.addView(none);
+        }
+        if (vols.size() >= 2) {
+            LinearLayout c7 = card();
+            LinearLayout.LayoutParams c7lp = new LinearLayout.LayoutParams(-1, -2);
+            c7lp.topMargin = dp(10);
+            l.addView(c7, c7lp);
+            c7.addView(row(R.drawable.ic_add, "Neue Alben speichern auf", volLabel(sp.getString("defaultLoc", "")), null, v -> {
+                ArrayList<SItem> s = new ArrayList<>();
+                String cur = sp.getString("defaultLoc", "");
+                for (Vault.Vol x : vols) {
+                    SItem it = new SItem(x.removable ? R.drawable.ic_sd : R.drawable.ic_phone, x.label, () -> {
+                        sp.edit().putString("defaultLoc", x.uuid).apply();
+                        showSettings(NONE);
+                    });
+                    it.checked = x.uuid.equals(cur);
+                    s.add(it);
+                }
+                sheet("Neue Alben speichern auf", s);
+            }));
+            for (Vault.Album a : vault.sortedAlbums(albumSort())) {
+                c7.addView(row(Vault.norm(a.loc).isEmpty() ? R.drawable.ic_phone : R.drawable.ic_sd, a.name,
+                        volLabel(a.loc) + " · " + fmtSize(albumBytes(a)), null,
+                        v -> albumLocSheet(a, () -> showSettings(NONE))));
+            }
+        }
+        TextView locHint = text("Auch auf der Speicherkarte bleibt alles verschlüsselt. Vorschaubilder liegen immer auf dem Handy. "
+                + "Ist die Karte nicht drin, lassen sich ihre Bilder nicht öffnen. Achtung: Beim Deinstallieren der App "
+                + "löscht Android auch den Tresor-Ordner auf der Karte.", 13, SUB);
+        locHint.setPadding(dp(8), dp(8), dp(8), 0);
+        l.addView(locHint);
 
         // Info
         section(l, "Info");
