@@ -2043,55 +2043,6 @@ public class MainActivity extends Activity {
         showAlbums(FWD);
     }
 
-    static class DayH {
-        String key, label;
-        final ArrayList<G> items = new ArrayList<>();
-    }
-
-    static String dayKey(long t) {
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        c.setTimeInMillis(t);
-        return c.get(java.util.Calendar.YEAR) + "-" + c.get(java.util.Calendar.DAY_OF_YEAR);
-    }
-
-    static String dayLabel(long t) {
-        java.util.Calendar now = java.util.Calendar.getInstance();
-        String k = dayKey(t);
-        if (k.equals(dayKey(now.getTimeInMillis()))) return "Heute";
-        now.add(java.util.Calendar.DAY_OF_YEAR, -1);
-        if (k.equals(dayKey(now.getTimeInMillis()))) return "Gestern";
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        c.setTimeInMillis(t);
-        boolean sameYear = c.get(java.util.Calendar.YEAR) == java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
-        return new java.text.SimpleDateFormat(sameYear ? "EEEE, d. MMMM" : "EEEE, d. MMMM yyyy", java.util.Locale.GERMANY)
-                .format(new java.util.Date(t));
-    }
-
-    /** Nach der Auswahl: Ziel-Album aussuchen (oder neues anlegen). */
-    void chooseAlbumFor(List<G> picks) {
-        ArrayList<SItem> items = new ArrayList<>();
-        for (Vault.Album x : vault.sortedAlbums(albumSort())) {
-            items.add(new SItem(Vault.norm(x.loc).isEmpty() ? R.drawable.ic_photos : R.drawable.ic_sd,
-                    x.name + "  ·  " + countText(x), () -> importPicks(x, picks)));
-        }
-        items.add(new SItem(R.drawable.ic_add, "Neues Album …", () -> {
-            EditText et = field("Albumname");
-            et.setSingleLine(true);
-            FrameLayout f = new FrameLayout(this);
-            f.setPadding(dp(24), dp(8), dp(24), 0);
-            f.addView(et);
-            dlg(new AlertDialog.Builder(this, R.style.Dlg)
-                    .setTitle("Neues Album")
-                    .setView(f)
-                    .setPositiveButton("Erstellen", (d2, w2) -> {
-                        String n = et.getText().toString().trim();
-                        importPicks(newAlbum(n.isEmpty() ? "Album" : n), picks);
-                    })
-                    .setNegativeButton("Abbrechen", null));
-            et.requestFocus();
-        }));
-        sheet(picks.size() + (picks.size() == 1 ? " Element" : " Elemente") + " hinzufügen zu …", items);
-    }
 
     void styleChip(TextView t, boolean on) {
         t.setTextColor(on ? ON_ACC : TXT);
