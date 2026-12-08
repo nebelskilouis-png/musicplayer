@@ -232,17 +232,29 @@ class WatchBridge {
       final t = (v as String?) ?? '';
       return t.length > 60 ? t.substring(0, 60) : t;
     }
-    final items = <Map<String, Object?>>[];
-    for (int i = 0; i < rows.length && i < 1500; i++) {
+    final all = <Map<String, Object?>>[];
+    int curIdx = 0;
+    for (int i = 0; i < rows.length; i++) {
       final r = rows[i];
       final sec = ((r['section_name'] as String?) ?? '').trim();
-      items.add({
+      final isCur = curId != null && r['id'] == curId;
+      if (isCur) curIdx = i;
+      all.add({
         'i': i,
         'title': cut(r['title']),
         'artist': cut(r['artist']),
         if (sec.isNotEmpty) 'section': cut(sec),
-        if (curId != null && r['id'] == curId) 'cur': true,
+        if (isCur) 'cur': true,
       });
+    }
+    // Nachrichten an die Uhr dürfen nicht zu groß sein -> bei Bedarf Ausschnitt um den aktuellen Song
+    var items = all;
+    var half = all.length;
+    while (utf8.encode(jsonEncode(items)).length > 80000 && half > 20) {
+      half = half ~/ 2;
+      final from = (curIdx - half ~/ 3).clamp(0, all.length).toInt();
+      final to = (from + half).clamp(0, all.length).toInt();
+      items = all.sublist(from, to);
     }
     await _sendJson(_plistP, {'playlistId': pid, 'name': s.currentPlaylistName, 'items': items});
   }

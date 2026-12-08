@@ -24,8 +24,22 @@ import android.os.Looper
 /** Einstellungen der Uhr-App. */
 object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("kobalt_wear", Context.MODE_PRIVATE)
-    fun showRepeat(c: Context) = sp(c).getBoolean("show_repeat", true)
-    fun setShowRepeat(c: Context, v: Boolean) = sp(c).edit().putBoolean("show_repeat", v).apply()
+    fun bool(c: Context, k: String, def: Boolean) = sp(c).getBoolean(k, def)
+    fun setBool(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
+    fun int(c: Context, k: String, def: Int) = sp(c).getInt(k, def)
+    fun setInt(c: Context, k: String, v: Int) = sp(c).edit().putInt(k, v).apply()
+    fun str(c: Context, k: String, def: String) = sp(c).getString(k, def) ?: def
+    fun setStr(c: Context, k: String, v: String) = sp(c).edit().putString(k, v).apply()
+
+    fun showRepeat(c: Context) = bool(c, "show_repeat", true)
+    fun skipSec(c: Context) = int(c, "skip_sec", 10)
+    fun crownStep(c: Context) = int(c, "crown_step", 30)      // dp pro Lautstärke-Stufe
+    fun volBar(c: Context) = bool(c, "vol_bar", true)
+    fun coverBg(c: Context) = bool(c, "cover_bg", true)
+    fun keepOn(c: Context) = bool(c, "keep_on", false)       // aus = Handgelenk-Sperre geht
+    fun startMode(c: Context) = str(c, "start_mode", "choose") // choose / remote / local
+    fun showClock(c: Context) = bool(c, "show_clock", true)
+    fun swipeBack(c: Context) = bool(c, "swipe_back", true)  // Listen: zurückscrollen schließt
 }
 
 /** Kleine Helfer für die Uhr-Oberfläche (ohne XML-Layouts). */
@@ -181,6 +195,7 @@ object Ui {
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL,
         ))
+        if (!Prefs.showClock(a)) clock.visibility = View.GONE
         a.setContentView(f)
         v.requestFocus()
     }
@@ -221,6 +236,9 @@ class RowList(private val activity: Activity, title: String) {
     private var rows: List<Row> = emptyList()
     var onClick: (Int) -> Unit = {}
     var onLongClick: ((Int) -> Unit)? = null
+    /** Oben weiter nach unten ziehen bzw. unten weiter nach oben ziehen = zurück. */
+    var onPullDownAtTop: (() -> Unit)? = null
+    var onPullUpAtBottom: (() -> Unit)? = null
 
     private val adapter = object : BaseAdapter() {
         override fun getCount() = rows.size
@@ -291,6 +309,32 @@ class RowList(private val activity: Activity, title: String) {
 
     init {
         Ui.enableRotary(view) { view.scrollListBy(it) }
+        var y0 = 0f
+        var x0 = 0f
+        var atTop = false
+        var atBottom = false
+        var fired = false
+        val dist = Ui.dp(activity, 50)
+        view.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    y0 = ev.y; x0 = ev.x; fired = false
+                    atTop = !view.canScrollVertically(-1)
+                    atBottom = !view.canScrollVertically(1)
+                }
+                MotionEvent.ACTION_MOVE -> if (!fired && Prefs.swipeBack(activity)) {
+                    val dy = ev.y - y0
+                    val dx = ev.x - x0
+                    if (kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.5f) {
+                        val down = onPullDownAtTop
+                        val up = onPullUpAtBottom
+                        if (dy > dist && atTop && down != null) { fired = true; Ui.haptic(v); down() }
+                        else if (dy < -dist && atBottom && up != null) { fired = true; Ui.haptic(v); up() }
+                    }
+                }
+            }
+            false
+        }
     }
 
     fun set(list: List<Row>) {

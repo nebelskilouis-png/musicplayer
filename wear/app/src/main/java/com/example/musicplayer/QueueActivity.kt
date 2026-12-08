@@ -20,12 +20,33 @@ class QueueActivity : Activity() {
         list = RowList(this, "Warteschlange")
         list.onClick = { i -> onRow(i) }
         list.onLongClick = { i ->
-            if (selected == null) items.getOrNull(i)?.let { if (!it.optBoolean("cur")) select(it) }
+            if (selected == null) items.getOrNull(i)?.let { if (it.has("i") && !it.optBoolean("cur")) select(it) }
         }
+        list.onPullDownAtTop = { close() }
         Ui.setContent(this, list.view)
         Remote.queue = null
-        Phone.cmd(this, "queue")
+        request()
         render()
+    }
+
+    private val h = android.os.Handler(android.os.Looper.getMainLooper())
+    private var asks = 0
+    private val retry = Runnable { if (Remote.queue == null) { if (asks < 3) request() else render() } }
+
+    private fun request() {
+        asks++
+        Phone.cmd(this, "queue")
+        h.postDelayed(retry, 3000)
+    }
+
+    private fun close() {
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(R.anim.stay, R.anim.slide_out_bottom)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        h.removeCallbacks(retry)
     }
 
     override fun onResume() {
@@ -72,7 +93,8 @@ class QueueActivity : Activity() {
         if (q == null) {
             items = emptyList()
             actions = emptyList()
-            list.set(listOf(Row("Lade…", dim = true)))
+            list.set(listOf(if (asks >= 3) Row("Keine Antwort vom Handy", "Kobalt am Handy offen + aktuell?", dim = true)
+                else Row("Lade…", dim = true)))
             return
         }
         val arr = q.optJSONArray("items")
@@ -93,6 +115,11 @@ class QueueActivity : Activity() {
             // Hinweis unten
             rows += Row("Gedrückt halten = mehr", dim = true)
             acts += ""
+        }
+        if (selected == null && rows.isNotEmpty()) {
+            rows.add(0, Row("↓  Zum Player: oben nach unten ziehen", dim = true))
+            acts.add(0, "")
+            its.add(0, JSONObject())
         }
         items = its
         actions = acts

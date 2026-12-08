@@ -47,11 +47,11 @@ class PlayRing(c: Context) : View(c) {
     private var scrubFrac = 0f
     private var scrubMoved = false
     private val h = Handler(Looper.getMainLooper())
-    private val playIcon = c.getDrawable(R.drawable.ic_play)!!.mutate()
-    private val pauseIcon = c.getDrawable(R.drawable.ic_pause)!!.mutate()
+    private val playIcon = c.getDrawable(R.drawable.ic_play)!!.mutate().apply { setTint(Ui.ACCENT) }
+    private val pauseIcon = c.getDrawable(R.drawable.ic_pause)!!.mutate().apply { setTint(Ui.ACCENT) }
     private val d = c.resources.displayMetrics.density
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.ACCENT }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -59,7 +59,7 @@ class PlayRing(c: Context) : View(c) {
     }
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = 0x33FFFFFF
+        color = 0xFF16357F.toInt() // blauer Rahmen
     }
     private val rect = RectF()
 
@@ -82,10 +82,8 @@ class PlayRing(c: Context) : View(c) {
         val stroke = (if (scrubbing) 7 else 4) * d
         rect.set(cx - r + stroke / 2 + d, cy - r + stroke / 2 + d, cx + r - stroke / 2 - d, cy + r - stroke / 2 - d)
         val frac = if (scrubbing) scrubFrac else progress
-        if (scrubbing) {
-            track.strokeWidth = stroke
-            cv.drawOval(rect, track)
-        }
+        track.strokeWidth = stroke
+        cv.drawOval(rect, track)
         arc.strokeWidth = stroke
         if (frac > 0f) cv.drawArc(rect, -90f, 360f * frac, false, arc)
         val inner = r - 7 * d - 4 * d
@@ -188,6 +186,7 @@ class VolumeArc(c: Context) : View(c) {
 class SwipeFrame(c: Context) : FrameLayout(c) {
     var onSwipeUp: (() -> Unit)? = null
     var onSwipeDown: (() -> Unit)? = null
+    var onSwipeRight: (() -> Unit)? = null
     private var x0 = 0f
     private var y0 = 0f
     private var fired = false
@@ -196,7 +195,14 @@ class SwipeFrame(c: Context) : FrameLayout(c) {
     private fun check(ev: MotionEvent): Boolean {
         val dx = ev.x - x0
         val dy = ev.y - y0
-        if (fired || kotlin.math.abs(dy) < dist || kotlin.math.abs(dy) < kotlin.math.abs(dx) * 1.5f) return false
+        if (fired) return false
+        val r = onSwipeRight
+        if (r != null && dx > dist && dx > kotlin.math.abs(dy) * 1.5f) {
+            fired = true
+            r()
+            return true
+        }
+        if (kotlin.math.abs(dy) < dist || kotlin.math.abs(dy) < kotlin.math.abs(dx) * 1.5f) return false
         val cb = if (dy < 0) onSwipeUp else onSwipeDown
         if (cb == null) return false
         fired = true
@@ -238,9 +244,9 @@ class Controls(
     onSwipeUp: (() -> Unit)? = null,
     onSwipeDown: (() -> Unit)? = null,
 ) {
-    companion object {
-        const val SKIP_MS = 10_000L
-    }
+    private var skipMs = 10_000L
+    private var crownStep = 30
+    private var volBar = true
 
     private val h = Handler(Looper.getMainLooper())
     private val cover = ImageView(a).apply {
@@ -265,6 +271,10 @@ class Controls(
     val root: View = SwipeFrame(a).apply {
         this.onSwipeUp = onSwipeUp
         this.onSwipeDown = onSwipeDown
+        this.onSwipeRight = {
+            a.finish()
+            @Suppress("DEPRECATION") a.overridePendingTransition(R.anim.stay, R.anim.slide_out_right)
+        }
         setBackgroundColor(Ui.BG)
         addView(cover, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val col = Ui.row(a, horizontal = false).apply {
@@ -279,11 +289,11 @@ class Controls(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(Ui.dp(a, 4), Ui.dp(a, 2), Ui.dp(a, 4), 0)
-                addView(Ui.holdIcon(a, R.drawable.ic_prev, 52, onPrev) { skip(-SKIP_MS) })
+                addView(Ui.holdIcon(a, R.drawable.ic_prev, 52, onPrev) { skip(-skipMs) })
                 addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
                 addView(ring, LinearLayout.LayoutParams(Ui.dp(a, 112), Ui.dp(a, 112)))
                 addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
-                addView(Ui.holdIcon(a, R.drawable.ic_next, 52, onNext) { skip(SKIP_MS) })
+                addView(Ui.holdIcon(a, R.drawable.ic_next, 52, onNext) { skip(skipMs) })
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(extras)
         }
@@ -297,7 +307,7 @@ class Controls(
             if (ev.action == MotionEvent.ACTION_SCROLL && ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)) {
                 val f = ViewConfiguration.get(v.context).scaledVerticalScrollFactor
                 rotAcc += -ev.getAxisValue(MotionEvent.AXIS_SCROLL) * f
-                val step = Ui.dp(a, 30).toFloat()
+                val step = Ui.dp(a, crownStep).toFloat()
                 while (rotAcc >= step) { rotAcc -= step; v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onVolume(1) }
                 while (rotAcc <= -step) { rotAcc += step; v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onVolume(-1) }
                 true
@@ -321,8 +331,14 @@ class Controls(
         }
     }
 
-    /** Krone soll wieder die Lautstärke bekommen (z. B. nach Rückkehr). */
+    /** Einstellungen übernehmen + Krone wieder auf Lautstärke (bei jedem Zurückkommen). */
     fun focus() {
+        skipMs = Prefs.skipSec(a) * 1000L
+        crownStep = Prefs.crownStep(a)
+        volBar = Prefs.volBar(a)
+        cover.visibility = if (Prefs.coverBg(a)) View.VISIBLE else View.GONE
+        if (Prefs.keepOn(a)) a.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else a.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root.requestFocus()
     }
 
@@ -332,7 +348,9 @@ class Controls(
     }
 
     /** Lautstärke-Balken am Rand zeigen (0..1). */
-    fun showVolume(f: Float) = volume.show(f)
+    fun showVolume(f: Float) {
+        if (volBar) volume.show(f) else flash("🔊  ${(f * 100).toInt()} %")
+    }
 
     fun setPlaying(p: Boolean) {
         ring.playing = p

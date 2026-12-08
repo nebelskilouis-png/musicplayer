@@ -15,10 +15,31 @@ class RemotePlaylistActivity : Activity() {
         super.onCreate(savedInstanceState)
         list = RowList(this, Remote.state?.optString("playlistName")?.ifEmpty { null } ?: "Playlist")
         list.onClick = { i -> onRow(i) }
+        list.onPullUpAtBottom = { close() }
         Ui.setContent(this, list.view)
         Remote.plist = null
-        Phone.cmd(this, "plist")
+        request()
         render()
+    }
+
+    private val h = android.os.Handler(android.os.Looper.getMainLooper())
+    private var asks = 0
+    private val retry = Runnable { if (Remote.plist == null) { if (asks < 3) request() else render() } }
+
+    private fun request() {
+        asks++
+        Phone.cmd(this, "plist")
+        h.postDelayed(retry, 3000)
+    }
+
+    private fun close() {
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(R.anim.stay, R.anim.slide_out_top)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        h.removeCallbacks(retry)
     }
 
     override fun onResume() {
@@ -36,7 +57,9 @@ class RemotePlaylistActivity : Activity() {
         val rows = ArrayList<Row>()
         val acts = ArrayList<String>()
         if (p == null) {
-            rows += Row("Lade…", dim = true); acts += ""
+            rows += if (asks >= 3) Row("Keine Antwort vom Handy", "Kobalt am Handy offen + aktuell?", dim = true)
+                else Row("Lade…", dim = true)
+            acts += ""
             actions = acts
             list.set(rows)
             return
@@ -64,6 +87,7 @@ class RemotePlaylistActivity : Activity() {
             }
         }
         rows += Row("☰  Andere Playlist"); acts += "browse"
+        rows += Row("↑  Zum Player: unten nach oben ziehen", dim = true); acts += ""
         actions = acts
         list.set(rows)
         if (!scrolled && curRow >= 0) {
@@ -84,8 +108,7 @@ class RemotePlaylistActivity : Activity() {
             }
             else -> {
                 Phone.cmd(this, a)
-                finish() // zurück zum Player
-                @Suppress("DEPRECATION") overridePendingTransition(R.anim.slide_in_bottom, R.anim.slide_out_top)
+                close() // zurück zum Player
             }
         }
     }

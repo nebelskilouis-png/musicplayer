@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
-import android.view.WindowManager
 import android.widget.ImageButton
 
 /** Fernbedienung für die Handy-App. Spricht direkt mit der App, nicht über die System-Mediensteuerung. */
@@ -86,7 +85,6 @@ class RemoteActivity : Activity() {
             Phone.cmd(this, "repeat")
         }
         Ui.setContent(this, c.root)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         render()
     }
 

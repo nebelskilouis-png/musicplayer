@@ -34,5 +34,10 @@ class MainActivity : Activity() {
         }
         Ui.enableRotary(scroll) { scroll.scrollBy(0, it) }
         Ui.setContent(this, scroll)
+        // Direkt starten (Einstellungen → Start). Wischen nach rechts führt hierher zurück.
+        if (savedInstanceState == null) when (Prefs.startMode(this)) {
+            "remote" -> startActivity(Intent(this, RemoteActivity::class.java))
+            "local" -> startActivity(Intent(this, LocalLibraryActivity::class.java))
+        }
     }
 }
