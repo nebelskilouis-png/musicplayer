@@ -274,7 +274,13 @@ class KobaltLink {
       }
       if (res.statusCode == 423) throw LinkError('Am anderen Gerät ist das Koppeln gerade nicht offen');
       if (res.statusCode == 429) throw LinkError('Zu viele falsche Codes – kurz warten');
-      if (res.statusCode != 200) throw LinkError('Fehler ${res.statusCode}: $text');
+      if (res.statusCode != 200) {
+        var msg = text;
+        try {
+          msg = '${(jsonDecode(text) as Map)['error']}';
+        } catch (_) {}
+        throw LinkError('Fehler am anderen Gerät: $msg');
+      }
       return text.isEmpty ? null : jsonDecode(text);
     } finally {
       c.close(force: true);
@@ -663,7 +669,7 @@ class SyncReceiver {
     final trackIds = <int, int>{};
     for (final e in _paths.entries) {
       final id = await MusicScanner.trackIdForFile(File(e.value));
-      if (id != null) {
+      if (id != null && id > 0) {
         trackIds[e.key] = id;
         final info = _infos[e.key];
         if (info != null) await db.updateTrackInfo(id, info.$1, info.$2); // Namen wie am anderen Gerät
@@ -705,7 +711,7 @@ class SyncReceiver {
         for (final t in rows) {
           final k = (t['k'] as num).toInt();
           final tid = trackIds[k];
-          if (tid == null || !seen.add(tid)) continue;
+          if (tid == null || tid <= 0 || !seen.add(tid)) continue;
           final path = _paths[k];
           if (path != null) keepPaths.add(path);
           final sec = (t['sec'] as String?)?.trim();

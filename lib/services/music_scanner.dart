@@ -171,9 +171,10 @@ class MusicScanner {
         );
 
         int trackId = await db.insert('tracks', track.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
-        if (trackId == 0) {
+        if (trackId <= 0) { // schon vorhanden: PC liefert 0, Android -1
           final rows = await db.query('tracks', columns: ['id'], where: 'file_path = ?', whereArgs: [file.path]);
-          if (rows.isNotEmpty) trackId = rows.first['id'] as int;
+          if (rows.isEmpty) continue;
+          trackId = rows.first['id'] as int;
         }
 
         // "Hinzugefügt am" = Zeitpunkt, an dem die Datei in den Ordner kam
@@ -234,7 +235,7 @@ class MusicScanner {
       addedAt: DateTime.now().millisecondsSinceEpoch,
     );
     int trackId = await db.insert('tracks', track.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
-    if (trackId == 0) {
+    if (trackId <= 0) { // schon vorhanden: PC liefert 0, Android -1
       final rows = await db.query('tracks', columns: ['id'], where: 'file_path = ?', whereArgs: [file.path]);
       if (rows.isEmpty) return null;
       trackId = rows.first['id'] as int;
