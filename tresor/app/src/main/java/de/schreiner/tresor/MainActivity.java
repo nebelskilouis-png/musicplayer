@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
     ArrayList<Uri> pendingGalleryDelete = new ArrayList<>();
     /** Ausgewählte Fotos/Videos, für die gerade das Ziel-Album gewählt wird */
     List<G> pendingPicks;
+    boolean pickerNeedsReload = false;
     int insL, insT, insR, insB, imeB;
 
     // Sperr-Timing
@@ -188,6 +189,10 @@ public class MainActivity extends Activity {
             root.postDelayed(this::startBio, 300);
         }
         if (!locked && "settings".equals(screen)) showSettings(NONE);
+        if (!locked && "picker".equals(screen) && pickerNeedsReload && videoAccess()) {
+            pickerNeedsReload = false;
+            showPicker();
+        }
     }
 
     @Override
@@ -1699,11 +1704,20 @@ public class MainActivity extends Activity {
                 : new String[]{"android.permission.READ_EXTERNAL_STORAGE"};
         boolean any = false;
         for (String p : perms) if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) any = true;
-        if (any) showPicker();
-        else {
+        // Videos brauchen ab Android 13 eine eigene Erlaubnis – einmal extra nachfragen
+        boolean videoMissing = Build.VERSION.SDK_INT >= 33 && !videoAccess();
+        if (!any || (videoMissing && !sp.getBoolean("askedVideo", false))) {
+            sp.edit().putBoolean("askedVideo", true).apply();
             allowLeave = true;
             requestPermissions(perms, REQ_PERM);
-        }
+        } else showPicker();
+    }
+
+    boolean videoAccess() {
+        if (Build.VERSION.SDK_INT < 33) return true;
+        if (checkSelfPermission("android.permission.READ_MEDIA_VIDEO") == PackageManager.PERMISSION_GRANTED) return true;
+        return Build.VERSION.SDK_INT >= 34
+                && checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED;
     }
 
     @Override
@@ -1746,6 +1760,25 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, dp(48));
         flp.setMargins(dp(14), 0, dp(14), dp(10));
         page.addView(folderBtn, flp);
+
+        if (!videoAccess()) {
+            TextView vh = text("Videos werden nicht angezeigt – Erlaubnis fehlt. Hier tippen zum Erlauben.", 13, ACC);
+            vh.setPadding(dp(16), dp(10), dp(16), dp(10));
+            vh.setBackground(new RippleDrawable(ColorStateList.valueOf(0x228AB4F8), rounded(SURF, 12), null));
+            vh.setOnClickListener(v -> {
+                try {
+                    allowLeave = true;
+                    pickerNeedsReload = true;
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                    toast("Berechtigungen → Fotos und Videos → Erlauben");
+                } catch (Exception e) {
+                    allowLeave = false;
+                }
+            });
+            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, -2);
+            vlp.setMargins(dp(14), 0, dp(14), dp(8));
+            page.addView(vh, vlp);
+        }
 
         TextView loading = text("Lade Galerie …", 15, SUB);
         loading.setGravity(Gravity.CENTER);
