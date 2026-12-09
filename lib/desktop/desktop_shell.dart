@@ -489,10 +489,16 @@ class _SidebarState extends State<_Sidebar> {
       color: AppColors.elevated,
       position: RelativeRect.fromRect(pos & const Size(1, 1), Offset.zero & overlay.size),
       items: const [
-        PopupMenuItem(value: 'open', child: ListTile(dense: true, leading: Icon(Icons.open_in_new), title: Text('Öffnen'))),
-        PopupMenuItem(value: 'play', child: ListTile(dense: true, leading: Icon(Icons.play_arrow), title: Text('Abspielen'))),
-        PopupMenuItem(value: 'shuffle', child: ListTile(dense: true, leading: Icon(Icons.shuffle), title: Text('Zufällig abspielen'))),
-        PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Umbenennen'))),
+        PopupMenuItem(
+            value: 'open', child: ListTile(dense: true, leading: Icon(Icons.open_in_new), title: Text('Öffnen'))),
+        PopupMenuItem(
+            value: 'play', child: ListTile(dense: true, leading: Icon(Icons.play_arrow), title: Text('Abspielen'))),
+        PopupMenuItem(
+            value: 'shuffle',
+            child: ListTile(dense: true, leading: Icon(Icons.shuffle), title: Text('Zufällig abspielen'))),
+        PopupMenuItem(
+            value: 'rename',
+            child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Umbenennen'))),
         PopupMenuDivider(),
         PopupMenuItem(
             value: 'delete',
@@ -644,49 +650,49 @@ class _SidebarState extends State<_Sidebar> {
                           key: ValueKey('sb_${p['id']}'),
                           index: i,
                           child: Material(
-                          color: AppColors.surface,
-                          child: GestureDetector(
-                          onSecondaryTapUp: (d) => _menu(p, d.globalPosition),
-                          child: collapsed
-                              ? Tooltip(
-                                  message: '${p['name']}',
-                                  waitDuration: const Duration(milliseconds: 300),
-                                  child: InkWell(
-                                    onTap: () => widget.onPlaylist(p),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 5),
-                                      child: Center(
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(6),
-                                            border: isPlaying
-                                                ? Border.all(color: AppColors.accentLight, width: 2)
-                                                : null,
+                            color: AppColors.surface,
+                            child: GestureDetector(
+                              onSecondaryTapUp: (d) => _menu(p, d.globalPosition),
+                              child: collapsed
+                                  ? Tooltip(
+                                      message: '${p['name']}',
+                                      waitDuration: const Duration(milliseconds: 300),
+                                      child: InkWell(
+                                        onTap: () => widget.onPlaylist(p),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: 5),
+                                          child: Center(
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                borderRadius: BorderRadius.circular(6),
+                                                border: isPlaying
+                                                    ? Border.all(color: AppColors.accentLight, width: 2)
+                                                    : null,
+                                              ),
+                                              child: cover,
+                                            ),
                                           ),
-                                          child: cover,
                                         ),
                                       ),
+                                    )
+                                  : ListTile(
+                                      dense: true,
+                                      leading: cover,
+                                      title: Text(p['name'] as String,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              color: isPlaying ? AppColors.accentLight : Colors.white)),
+                                      subtitle: Text('${p['track_count'] ?? 0} Songs',
+                                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                                      trailing: isPlaying
+                                          ? const Icon(Icons.volume_up, size: 16, color: AppColors.accentLight)
+                                          : null,
+                                      onTap: () => widget.onPlaylist(p),
                                     ),
-                                  ),
-                                )
-                              : ListTile(
-                                  dense: true,
-                                  leading: cover,
-                                  title: Text(p['name'] as String,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: isPlaying ? AppColors.accentLight : Colors.white)),
-                                  subtitle: Text('${p['track_count'] ?? 0} Songs',
-                                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                                  trailing: isPlaying
-                                      ? const Icon(Icons.volume_up, size: 16, color: AppColors.accentLight)
-                                      : null,
-                                  onTap: () => widget.onPlaylist(p),
-                                ),
-                          ),
+                            ),
                           ),
                         );
                       },
@@ -865,8 +871,7 @@ class _QueuePanel extends StatelessWidget {
                 if (current != null) tile(cur, now: true),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
-                  child: Text(
-                      'Als Nächstes${s.currentPlaylistName.isEmpty ? '' : ' aus: ${s.currentPlaylistName}'}',
+                  child: Text('Als Nächstes${s.currentPlaylistName.isEmpty ? '' : ' aus: ${s.currentPlaylistName}'}',
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ],
@@ -878,7 +883,9 @@ class _QueuePanel extends StatelessWidget {
               final m = order.removeAt(oldIndex);
               order.insert(newIndex, m);
               final before = [for (int i = 0; i < cur; i++) i];
-              s.setUpcoming([for (final i in [...order, ...before]) s.currentQueue[i]]);
+              s.setUpcoming([
+                for (final i in [...order, ...before]) s.currentQueue[i]
+              ]);
             },
             itemBuilder: (context, i) => Material(
               key: ValueKey('dqm_${upcoming[i]}'),
@@ -961,7 +968,8 @@ class _NowPlayingViewState extends State<NowPlayingView> {
         final book = Transport.instance.isBook;
         final t = s.currentTrack;
         final b = AudiobookService.instance.current;
-        final cover = book ? b?.coverPath : (t == null ? null : (CoverService.instance.pathFor(t) ?? s.currentCoverPath));
+        final cover =
+            book ? b?.coverPath : (t == null ? null : (CoverService.instance.pathFor(t) ?? s.currentCoverPath));
         final title = book ? (AudiobookService.instance.currentFile?.name ?? b?.title ?? '') : (t?.title ?? '');
         final sub = book ? (b?.title ?? '') : (t?.artist ?? '');
         final hasCover = cover != null && File(cover).existsSync();
@@ -971,7 +979,8 @@ class _NowPlayingViewState extends State<NowPlayingView> {
             final shortSide = min(box.maxWidth, box.maxHeight);
             final titleSize = (shortSide / 12).clamp(22.0, 64.0);
             Widget bg = hasCover
-                ? Image.file(File(cover), fit: BoxFit.cover, width: box.maxWidth, height: box.maxHeight, gaplessPlayback: true)
+                ? Image.file(File(cover),
+                    fit: BoxFit.cover, width: box.maxWidth, height: box.maxHeight, gaplessPlayback: true)
                 : Container(
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
@@ -1437,6 +1446,7 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
         AppSettings.instance.pcBarSpeed,
         AppSettings.instance.musicSpeedFeature,
         AppSettings.instance.musicSpeedPct,
+        RemoteControl.instance.remote,
       ]),
       builder: (context, _) {
         final book = t.isBook;
@@ -1444,7 +1454,8 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
         final b = AudiobookService.instance.current;
         final title = book ? (AudiobookService.instance.currentFile?.name ?? b?.title ?? '') : (track?.title ?? '');
         final sub = book ? (b?.title ?? '') : (track?.artist ?? '');
-        final cover = book ? b?.coverPath : (track == null ? null : (CoverService.instance.pathFor(track) ?? s.currentCoverPath));
+        final cover =
+            book ? b?.coverPath : (track == null ? null : (CoverService.instance.pathFor(track) ?? s.currentCoverPath));
         final hasSomething = book ? b != null : track != null;
         final fav = !book && AppSettings.instance.isFavorite(track?.id);
 
@@ -1505,57 +1516,62 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (!book)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!book)
+                            IconButton(
+                              tooltip: 'Zufallswiedergabe (Strg+S)',
+                              icon: Icon(Icons.shuffle,
+                                  size: 20, color: s.shuffle.value ? AppColors.accentLight : AppColors.textSecondary),
+                              onPressed: s.toggleShuffle,
+                            ),
                           IconButton(
-                            tooltip: 'Zufallswiedergabe (Strg+S)',
-                            icon: Icon(Icons.shuffle,
-                                size: 20, color: s.shuffle.value ? AppColors.accentLight : AppColors.textSecondary),
-                            onPressed: s.toggleShuffle,
+                            tooltip: book ? 'Zurückspulen' : 'Zurück (Strg+←)',
+                            icon: Icon(book ? Icons.replay_30 : Icons.skip_previous, size: 28),
+                            onPressed: hasSomething ? t.previous : null,
                           ),
-                        IconButton(
-                          tooltip: book ? 'Zurückspulen' : 'Zurück (Strg+←)',
-                          icon: Icon(book ? Icons.replay_30 : Icons.skip_previous, size: 28),
-                          onPressed: hasSomething ? t.previous : null,
-                        ),
-                        const SizedBox(width: 6),
-                        StreamBuilder<bool>(
-                          stream: s.player.playingStream,
-                          builder: (context, snap) {
-                            final playing = (snap.data ?? false) && (book ? s.mode.value == PlayMode.book : s.isMusicMode);
-                            return Material(
-                              color: Colors.white,
-                              shape: const CircleBorder(),
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: hasSomething ? t.toggle : null,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: Icon(playing ? Icons.pause : Icons.play_arrow, color: Colors.black, size: 26),
+                          const SizedBox(width: 6),
+                          StreamBuilder<bool>(
+                            stream: s.player.playingStream,
+                            builder: (context, snap) {
+                              final playing =
+                                  (snap.data ?? false) && (book ? s.mode.value == PlayMode.book : s.isMusicMode);
+                              return Material(
+                                color: Colors.white,
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: hasSomething ? t.toggle : null,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child:
+                                        Icon(playing ? Icons.pause : Icons.play_arrow, color: Colors.black, size: 26),
+                                  ),
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          tooltip: book ? 'Vorspulen' : 'Weiter (Strg+→)',
-                          icon: Icon(book ? Icons.forward_30 : Icons.skip_next, size: 28),
-                          onPressed: hasSomething ? t.next : null,
-                        ),
-                        if (!book)
-                          IconButton(
-                            tooltip: 'Wiederholen (Strg+R)',
-                            icon: Icon(s.loopMode.value == LoopMode.one ? Icons.repeat_one : Icons.repeat,
-                                size: 20,
-                                color: s.loopMode.value == LoopMode.off
-                                    ? AppColors.textSecondary
-                                    : AppColors.accentLight),
-                            onPressed: s.cycleLoopMode,
+                              );
+                            },
                           ),
-                      ],
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: book ? 'Vorspulen' : 'Weiter (Strg+→)',
+                            icon: Icon(book ? Icons.forward_30 : Icons.skip_next, size: 28),
+                            onPressed: hasSomething ? t.next : null,
+                          ),
+                          if (!book)
+                            IconButton(
+                              tooltip: 'Wiederholen (Strg+R)',
+                              icon: Icon(s.loopMode.value == LoopMode.one ? Icons.repeat_one : Icons.repeat,
+                                  size: 20,
+                                  color: s.loopMode.value == LoopMode.off
+                                      ? AppColors.textSecondary
+                                      : AppColors.accentLight),
+                              onPressed: s.cycleLoopMode,
+                            ),
+                        ],
+                      ),
                     ),
                     _progress(book),
                   ],
@@ -1564,70 +1580,7 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
               // ---- rechts: Lautstärke etc. ----
               Expanded(
                 flex: 3,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    if (!book && st.musicSpeedFeature.value && st.pcBarSpeed.value)
-                      TextButton(
-                        onPressed: () => showMusicSpeedSheet(context),
-                        child: Text(formatSpeed(st.musicSpeedPct.value),
-                            style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: st.musicSpeedPct.value == 100 ? AppColors.textSecondary : AppColors.accentLight)),
-                      ),
-                    if (!book && st.pcBarLyrics.value) ...[
-                      _barToggle(Icons.lyrics_outlined, 'Lyrics am Rand (Strg+K)', widget.lyricsOpen && !widget.lyricsBig,
-                          widget.onLyrics),
-                      _barToggle(Icons.fit_screen_outlined, 'Lyrics groß (Strg+Shift+K)', widget.lyricsBig,
-                          widget.onLyricsBig),
-                    ],
-                    if (st.pcBarQueue.value)
-                      _barToggle(Icons.queue_music, 'Warteschlange (Strg+Q)', widget.queueOpen, widget.onQueue),
-                    const LinkedOutputLabel(),
-                    ValueListenableBuilder<bool>(
-                      valueListenable: RemoteControl.instance.remote,
-                      builder: (context, onPeer, _) => IconButton(
-                        tooltip: 'Wo spielt die Musik? (dieser PC oder Handy)',
-                        icon: Icon(onPeer ? Icons.speaker_group : Icons.devices,
-                            size: 20, color: onPeer ? AppColors.accentLight : AppColors.textSecondary),
-                        onPressed: () => showPlaybackTargetSheet(context),
-                      ),
-                    ),
-                    _barToggle(widget.big ? Icons.close_fullscreen : Icons.open_in_full,
-                        widget.big ? 'Großen Player schließen (Esc)' : 'Großer Player (Strg+P)', widget.big, widget.onBig),
-                    ValueListenableBuilder<double>(
-                      valueListenable: t.volume,
-                      builder: (context, v, _) => Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Stumm (M)',
-                            icon: Icon(
-                              v == 0 ? Icons.volume_off : (v < 0.5 ? Icons.volume_down : Icons.volume_up),
-                              size: 20,
-                              color: AppColors.textSecondary,
-                            ),
-                            onPressed: t.toggleMute,
-                          ),
-                          SizedBox(
-                            width: 130,
-                            child: Listener(
-                              // Mausrad über dem Regler = lauter/leiser
-                              onPointerSignal: (e) {
-                                if (e is PointerScrollEvent) t.setVolume(v + (e.scrollDelta.dy < 0 ? 0.05 : -0.05));
-                              },
-                              child: _slimSlider(
-                                value: v,
-                                max: 1,
-                                onChanged: t.setVolume,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                child: LayoutBuilder(builder: (context, c) => _rightControls(book, c.maxWidth)),
               ),
             ],
           ),
@@ -1638,6 +1591,128 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
 
   AppSettings get st => AppSettings.instance;
 
+  /// Rechte Seite der Leiste. Wird es eng (z.B. Bildschirm hochkant), zieht sich
+  /// der Lautstärkeregler zusammen und weniger wichtige Knöpfe wandern ins "⋯"-Menü.
+  Widget _rightControls(bool book, double width) {
+    // Breite eines Knopfs (am PC kompakter als am Handy)
+    final btn = 48.0 + Theme.of(context).visualDensity.baseSizeAdjustment.dx;
+    final onPeer = RemoteControl.instance.remote.value;
+    final speedOn = !book && st.musicSpeedFeature.value && st.pcBarSpeed.value;
+    final speedColor = st.musicSpeedPct.value == 100 ? AppColors.textSecondary : AppColors.accentLight;
+
+    // (Priorität: kleiner = wichtiger, Breite, Knopf, Menüeintrag)
+    final items = <({int prio, double w, Widget button, PopupMenuEntry<void> entry})>[];
+    void add(int prio, IconData icon, String tip, bool active, VoidCallback onTap) {
+      items.add((
+        prio: prio,
+        w: btn,
+        button: _barToggle(icon, tip, active, onTap),
+        entry: PopupMenuItem<void>(
+          onTap: onTap,
+          child: Row(children: [
+            Icon(icon, size: 20, color: active ? AppColors.accentLight : AppColors.textSecondary),
+            const SizedBox(width: 12),
+            Flexible(child: Text(tip)),
+          ]),
+        ),
+      ));
+    }
+
+    if (speedOn) {
+      items.add((
+        prio: 5,
+        w: 64,
+        button: TextButton(
+          onPressed: () => showMusicSpeedSheet(context),
+          child: Text(formatSpeed(st.musicSpeedPct.value),
+              style: TextStyle(fontWeight: FontWeight.w800, color: speedColor)),
+        ),
+        entry: PopupMenuItem<void>(
+          onTap: () => showMusicSpeedSheet(context),
+          child: Row(children: [
+            Icon(Icons.speed, size: 20, color: speedColor),
+            const SizedBox(width: 12),
+            Text('Tempo ${formatSpeed(st.musicSpeedPct.value)}'),
+          ]),
+        ),
+      ));
+    }
+    if (!book && st.pcBarLyrics.value) {
+      add(3, Icons.lyrics_outlined, 'Lyrics am Rand (Strg+K)', widget.lyricsOpen && !widget.lyricsBig, widget.onLyrics);
+      add(4, Icons.fit_screen_outlined, 'Lyrics groß (Strg+Shift+K)', widget.lyricsBig, widget.onLyricsBig);
+    }
+    if (st.pcBarQueue.value) {
+      add(1, Icons.queue_music, 'Warteschlange (Strg+Q)', widget.queueOpen, widget.onQueue);
+    }
+    add(0, onPeer ? Icons.speaker_group : Icons.devices, 'Wo spielt die Musik? (dieser PC oder Handy)', onPeer,
+        () => showPlaybackTargetSheet(context));
+    add(2, widget.big ? Icons.close_fullscreen : Icons.open_in_full,
+        widget.big ? 'Großen Player schließen (Esc)' : 'Großer Player (Strg+P)', widget.big, widget.onBig);
+
+    // Platz: Stumm-Knopf + Regler (mind. 70) bleiben immer
+    final room = width - btn - 70;
+    var shown = [...items];
+    double sum(List l) => l.fold(0.0, (a, e) => a + (e.w as double));
+    if (sum(shown) > room) {
+      final byPrio = [...items]..sort((a, b) => b.prio.compareTo(a.prio));
+      for (final it in byPrio) {
+        if (sum(shown) + btn <= room) break; // + "⋯"-Knopf
+        shown.remove(it);
+      }
+    }
+    final hidden = items.where((e) => !shown.contains(e)).toList();
+    final menuRoom = room - sum(shown) - (hidden.isEmpty ? 0 : btn);
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        if (menuRoom > 120) const Flexible(child: LinkedOutputLabel()),
+        for (final it in items)
+          if (shown.contains(it)) it.button,
+        if (hidden.isNotEmpty)
+          PopupMenuButton<void>(
+            tooltip: 'Mehr',
+            icon: const Icon(Icons.more_horiz, size: 20, color: AppColors.textSecondary),
+            itemBuilder: (_) => [
+              for (final it in items)
+                if (hidden.contains(it)) it.entry
+            ],
+          ),
+        Flexible(
+          child: ValueListenableBuilder<double>(
+            valueListenable: t.volume,
+            builder: (context, v, _) => Listener(
+              // Mausrad über Symbol/Regler = lauter/leiser
+              onPointerSignal: (e) {
+                if (e is PointerScrollEvent) t.setVolume(v + (e.scrollDelta.dy < 0 ? 0.05 : -0.05));
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Stumm (M)',
+                    icon: Icon(
+                      v == 0 ? Icons.volume_off : (v < 0.5 ? Icons.volume_down : Icons.volume_up),
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
+                    onPressed: t.toggleMute,
+                  ),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 130),
+                      child: _slimSlider(value: v, max: 1, onChanged: t.setVolume),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _barToggle(IconData icon, String tip, bool active, VoidCallback onTap) {
     return IconButton(
       tooltip: tip,
@@ -1647,7 +1722,11 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
     );
   }
 
-  Widget _slimSlider({required double value, required double max, required ValueChanged<double> onChanged, ValueChanged<double>? onEnd}) {
+  Widget _slimSlider(
+      {required double value,
+      required double max,
+      required ValueChanged<double> onChanged,
+      ValueChanged<double>? onEnd}) {
     return SliderTheme(
       data: SliderTheme.of(context).copyWith(
         trackHeight: 4,
@@ -1670,12 +1749,10 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
         Duration dur;
         if (book) {
           pos = a.bookActive ? s.player.position : a.filePosition;
-          dur = (a.bookActive ? s.player.duration : null) ??
-              Duration(milliseconds: a.currentFile?.durationMs ?? 0);
+          dur = (a.bookActive ? s.player.duration : null) ?? Duration(milliseconds: a.currentFile?.durationMs ?? 0);
         } else {
           pos = s.musicPosition;
-          dur = (s.musicActive ? s.player.duration : null) ??
-              Duration(milliseconds: s.currentTrack?.durationMs ?? 0);
+          dur = (s.musicActive ? s.player.duration : null) ?? Duration(milliseconds: s.currentTrack?.durationMs ?? 0);
         }
         final maxMs = dur.inMilliseconds <= 0 ? 1.0 : dur.inMilliseconds.toDouble();
         final shown = _drag ?? pos.inMilliseconds.toDouble();

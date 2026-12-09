@@ -127,7 +127,10 @@ class LinkedOutputLabel extends StatelessWidget {
             : (rc.remote.value ? 'Spielt auf: ${rc.peerLabel}' : '${rc.peerLabel} steuert mit');
         return Padding(
           padding: const EdgeInsets.only(right: 4),
-          child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
         );
       },
     );
