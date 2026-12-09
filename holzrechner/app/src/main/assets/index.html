@@ -1483,7 +1483,7 @@ var FORMS=[
  {c:'Längen & Winkel', id:'pyth', n:'Pythagoras / Diagonale', t:'c = √(a² + b²)', v:[['a','Seite a','mm'],['b','Seite b','mm']], o:['c','Diagonale','mm'], f:function(v){return Math.sqrt(v.a*v.a+v.b*v.b);}},
  {c:'Längen & Winkel', id:'diag3', n:'Raumdiagonale Korpus', t:'d = √(l² + b² + h²)', v:[['l','Länge','mm'],['b','Breite','mm'],['h','Höhe','mm']], o:['d','Diagonale','mm'], f:function(v){return Math.sqrt(v.l*v.l+v.b*v.b+v.h*v.h);}},
  {c:'Längen & Winkel', id:'steig', n:'Winkel aus Höhe und Länge', t:'α = arctan(h ÷ l)', v:[['h','Höhe','mm'],['l','Länge','mm']], o:['a','Winkel α','°'], f:function(v){return Math.atan(v.h/v.l)/D2R;}},
- {c:'Längen & Winkel', id:'schraeg', n:'Schräge Länge aus Winkel', t:'s = h ÷ sin α', v:[['h','Höhe','mm'],['a','Winkel α','°']], o:['s','schräge Länge','mm'], f:function(v){return v.h/Math.sin(v.a*D2R);}},
+ {c:'Längen & Winkel', id:'schraeg', n:'Schräge Länge aus Winkel', t:'s = h ÷ sin α', v:[['h','Höhe','mm'],['a','Winkel zur Waagrechten','°']], o:['s','schräge Länge','mm'], f:function(v){return v.h/Math.sin(v.a*D2R);}},
  {c:'Längen & Winkel', id:'neig', n:'Neigung 1:x in Grad', t:'α = arctan(1 ÷ x)', v:[['x','Neigung 1 :','']], o:['a','Winkel','°'], f:function(v){return Math.atan(1/v.x)/D2R;}},
  {c:'Längen & Winkel', id:'gehrung', n:'Gehrung Vieleck-Rahmen', t:'Gehrung = 180° ÷ n', v:[['n','Anzahl Ecken','']], o:['g','Gehrungswinkel','°'], f:function(v){return 180/v.n;}},
  {c:'Längen & Winkel', id:'stich', n:'Radius aus Sehne und Stich', t:'r = (s²÷4 + h²) ÷ (2 × h)', v:[['s','Sehne','mm'],['h','Stichhöhe','mm']], o:['r','Radius','mm'], f:function(v){return (v.s*v.s/4+v.h*v.h)/(2*v.h);}},
@@ -1492,16 +1492,16 @@ var FORMS=[
 
  {c:'Holz', id:'vol', n:'Volumen Brett / Bohle', t:'V = l × b × d', v:[['l','Länge','mm'],['b','Breite','mm'],['d','Dicke','mm']], o:['V','Volumen','m³'], f:function(v){return v.l*v.b*v.d/1e9;}},
  {c:'Holz', id:'gewicht', n:'Holzgewicht', t:'m = V × ρ', v:[['V','Volumen','m³'],['r','Rohdichte ρ','kg/m³']], o:['m','Gewicht','kg'], f:function(v){return v.V*v.r;},
-  hint:'ρ bei ca. 12 % Holzfeuchte (Richtwerte): Fichte 470 · Kiefer 520 · Lärche 590 · Ahorn 630 · Eiche 690 · Esche 690 · Buche 720'},
+  hint:'Mittlere Rohdichte bei 12–15 % Holzfeuchte (LWF Bayern): Fichte 460 · Kiefer 520 · Lärche 600 · Ahorn 630 · Eiche 690 · Esche 690 · Buche 720 – schwankt je nach Stück stark'},
  {c:'Holz', id:'preisv', n:'Holzpreis nach Volumen', t:'Preis = V × Preis je m³', v:[['V','Volumen','m³'],['p','Preis je m³','€']], o:['P','Preis','€'], f:function(v){return v.V*v.p;}},
  {c:'Holz', id:'preisa', n:'Plattenpreis nach Fläche', t:'Preis = l × b × Preis je m²', v:[['l','Länge','mm'],['b','Breite','mm'],['p','Preis je m²','€']], o:['P','Preis','€'], f:function(v){return v.l*v.b/1e6*v.p;}},
  {c:'Holz', id:'feuchte', n:'Holzfeuchte (Darrmethode)', t:'u = (m nass − m darrtrocken) ÷ m darrtrocken × 100', v:[['mu','Masse feucht','g'],['m0','Masse darrtrocken','g']], o:['u','Holzfeuchte','%'], f:function(v){return (v.mu-v.m0)/v.m0*100;}},
  {c:'Holz', id:'schwind', n:'Schwinden / Quellen', t:'Δ = Maß × q × Δu ÷ 100', v:[['l','Maß quer zur Faser','mm'],['q','Schwindmaß q','%/%'],['du','Feuchteänderung Δu','%']], o:['d','Maßänderung','mm'], f:function(v){return v.l*v.q*v.du/100;},
-  hint:'q tangential / radial (Richtwerte): Fichte 0,30 / 0,16 · Kiefer 0,31 / 0,17 · Eiche 0,28 / 0,16 · Buche 0,41 / 0,20'},
+  hint:'q tangential / radial je 1 % Holzfeuchte (TU München): Fichte 0,36 / 0,19 · Kiefer 0,36 / 0,19 · Lärche 0,29 / 0,14 · Eiche 0,34 / 0,18 · Esche 0,38 / 0,21 · Buche 0,41 / 0,20 · Ahorn 0,25 / 0,15'},
  {c:'Holz', id:'zinken', n:'Zinkenformel Schwalben', t:'Schwalben = Breite ÷ (1,5 × Holzstärke)', v:[['B','Holzbreite','mm'],['d','Holzstärke','mm']], o:['n','Schwalben','Stk'], f:function(v){return v.B/(1.5*v.d);}},
 
  {c:'Treppe', id:'steigh', n:'Steigungshöhe', t:'h = Geschosshöhe ÷ Anzahl Steigungen', v:[['H','Geschosshöhe','cm'],['n','Anzahl Steigungen','Stk']], o:['h','Steigung','cm'], f:function(v){return v.H/v.n;}},
- {c:'Treppe', id:'schritt', n:'Schrittmaßregel', t:'2 × h + a = 63 cm  (59 – 65)', v:[['h','Steigung h','cm'],['s','Schrittmaß','cm']], o:['a','Auftritt a','cm'], f:function(v){return v.s-2*v.h;}, def:{s:'63'}},
+ {c:'Treppe', id:'schritt', n:'Schrittmaßregel', t:'2 × h + a = 63 cm  (gut: 59 – 65)', v:[['h','Steigung h','cm'],['s','Schrittmaß','cm']], o:['a','Auftritt a','cm'], f:function(v){return v.s-2*v.h;}, def:{s:'63'}},
  {c:'Treppe', id:'lauf', n:'Lauflänge', t:'L = (n − 1) × a', v:[['n','Anzahl Steigungen','Stk'],['a','Auftritt','cm']], o:['L','Lauflänge','cm'], f:function(v){return (v.n-1)*v.a;}},
 
  {c:'Maschinen', id:'vc', n:'Schnittgeschwindigkeit', t:'v = π × d × n ÷ 60 000', v:[['d','Werkzeug-Ø','mm'],['n','Drehzahl','1/min']], o:['v','Schnittgeschw.','m/s'], f:function(v){return Math.PI*v.d*v.n/60000;}},
