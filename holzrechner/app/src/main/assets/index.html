@@ -179,6 +179,11 @@ details.zsv[open] summary{margin-bottom:8px}
 .pm.pm2 button{font-size:14px;padding:9px 6px}
 #t-note textarea{min-height:140px}
 .hgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fitem{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px}
+.fitem b{display:block;font-size:15px}.fitem code{display:block;color:var(--acc);font-size:13px;margin-top:3px;font-family:ui-monospace,monospace}
+.fbig{font-family:ui-monospace,monospace;color:var(--acc);font-size:17px;margin:8px 0 4px}
+.fout{grid-column:span 2}.fout .kin{border-color:var(--acc)}
+#calcSeg button{font-size:13px;padding:10px 4px}
 </style>
 </head>
 <body>
@@ -259,7 +264,7 @@ details.zsv[open] summary{margin-bottom:8px}
 
 <!-- ===== RECHNER ===== -->
 <section class="tab" id="t-calc">
-  <div class="seg" id="calcSeg" style="margin-bottom:12px"><button data-c="calc" class="on">🧮 Rechner</button><button data-c="hole">⭕ Lochreihe</button></div>
+  <div class="seg" id="calcSeg" style="margin-bottom:12px"><button data-c="calc" class="on">🧮 Rechner</button><button data-c="hole">⭕ Löcher</button><button data-c="form">ƒ Formeln</button></div>
   <div id="calcBox">
   <div class="disp">
     <div class="ex" id="cEx"></div>
@@ -269,10 +274,16 @@ details.zsv[open] summary{margin-bottom:8px}
   <div class="row" style="margin-top:10px">
     <button id="cCopy">📋 Kopieren</button>
     <button id="cToNote">→ Notiz</button>
+    <button id="cForm">ƒx Formel</button>
   </div>
   <div class="hint" id="cHint"></div>
   <div class="hist" id="cHist"></div>
 </div>
+  <div id="formBox" style="display:none">
+    <input id="fSearch" placeholder="🔎 Formel suchen…">
+    <div id="fList"></div>
+    <div id="fDetail" style="display:none"></div>
+  </div>
   <div id="holeBox" style="display:none">
     <div class="card">
       <div class="hgrid">
@@ -580,6 +591,7 @@ $('nav').onclick=function(e){ var b=e.target.closest('button'); if(b) showTab(b.
 window.appBack=function(){
   if($('viewer').classList.contains('on')){ closeViewer(); return true; }
   if($('keypad').classList.contains('on')){ closeKey(); return true; }
+  if(typeof formCur!=='undefined' && formCur && $('t-calc').classList.contains('on')){ closeForm(); return true; }
   if($('newProjRow').classList.contains('on')){ $('newProjRow').classList.remove('on'); return true; }
   var z=document.querySelector('.zoomwrap.zoom'); if(z){ z.classList.remove('zoom'); return true; }
   if(navStack.length){ showTab(navStack.pop(), true); return true; }
@@ -1201,6 +1213,7 @@ function openKey(el){
 }
 function closeKey(){ if(keyEl) keyEl.classList.remove('act'); keyEl=null; $('keypad').classList.remove('on'); document.body.classList.remove('kpad'); }
 function keySet(txt){
+  if(keyEl.dataset.k.indexOf('f:')===0){ keyEl.textContent=txt; formVals[keyEl.dataset.k.slice(2)]=txt; updateForm(); return; }
   if(keyEl.dataset.k.indexOf('x:')===0){ keyEl.textContent=txt; keyEl.dispatchEvent(new Event('input',{bubbles:true})); return; }
   if(keyEl.dataset.k.indexOf('h:')===0){ keyEl.textContent=txt; HOLE[keyEl.dataset.k.slice(2)]=txt; saveHole(); renderHole(); return; }
   var path=keyEl.dataset.k;
@@ -1215,7 +1228,7 @@ $('keypad').onclick=function(e){
   var b=e.target.closest('button'); if(!b||!keyEl) return; var k=b.dataset.kk, isInt=keyEl.dataset.int;
   var fresh=!!keyEl.dataset.fresh, cur = fresh ? '' : keyEl.textContent;
   if(k==='OK'){ closeKey(); return; }
-  if(k==='Weiter'){ var all=[].slice.call(keyEl.closest('section').querySelectorAll('.kin')), i=all.indexOf(keyEl); if(i>=0 && i<all.length-1) openKey(all[i+1]); else closeKey(); return; }
+  if(k==='Weiter'){ var all=[].slice.call(keyEl.closest('section').querySelectorAll('.kin')).filter(function(x){return x.offsetParent!==null;}), i=all.indexOf(keyEl); if(i>=0 && i<all.length-1) openKey(all[i+1]); else closeKey(); return; }
   delete keyEl.dataset.fresh;
   if(k==='C') cur='';
   else if(k==='⌫') cur=keyEl.textContent.slice(0,-1);
@@ -1438,15 +1451,131 @@ function drawHoles(r){
   g+='<text x="'+(W/2)+'" y="'+(H-6)+'" font-size="9.5" fill="#5a3e22" text-anchor="middle">rot = '+(E?'Lochkante':'Lochmitte')+', gemessen von '+(R?'rechts':'links')+'</text>';
   return g+'</svg>';
 }
-$('calcSeg').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; var h=b.dataset.c==='hole';
-  this.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});
-  $('calcBox').style.display=h?'none':''; $('holeBox').style.display=h?'':'none'; closeKey(); if(h) renderHole(); };
+function setCalcMode(m){
+  $('calcSeg').querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x.dataset.c===m);});
+  $('calcBox').style.display=m==='calc'?'':'none'; $('holeBox').style.display=m==='hole'?'':'none'; $('formBox').style.display=m==='form'?'':'none';
+  closeKey(); if(m==='hole') renderHole(); if(m==='form'){ if(!formCur) renderFormList(); }
+  if(m!=='form') formFromCalc=false; }
+$('calcSeg').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; formFromCalc=false; if(formCur) closeForm(); setCalcMode(b.dataset.c); };
+$('cForm').onclick=function(){ formFromCalc=true; if(formCur) closeForm(); setCalcMode('form'); toast('Formel wählen – Ergebnis geht in den Rechner'); };
 $('holeBox').addEventListener('click',function(e){ var k=e.target.closest('.kin'); if(k){ openKey(k); } });
 $('hRef').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; HOLE.ref=b.dataset.r; saveHole(); renderHole(); };
 $('hClear').onclick=function(){ HOLE.L=HOLE.n=HOLE.s=HOLE.a1=HOLE.a2=''; saveHole(); closeKey(); renderHole(); };
 $('hCopy').onclick=function(){ if(!hLast){ toast('Erst Maße eingeben'); return; } var r=hLast, E=r.edge&&r.D>0, R=HOLE.side==='r', o=E?r.D/2:0;
   var marks=r.pos.map(function(x){ var m=E?(R?x+o:x-o):x; return cshow(R?r.L-m:m); }); if(R) marks.reverse();
   copyText('Lochreihe '+cshow(r.L)+' '+cu()+': '+r.n+' Löcher Ø'+cshow(r.D)+', Abstand '+(E?'Kante–Kante ':'Mitte–Mitte ')+cshow(E?r.s-r.D:r.s)+', Rand '+cshow(r.a1-o)+' / '+cshow(r.a2-o)+'\n'+(E?'Lochkante':'Lochmitte')+' von '+(R?'rechts':'links')+': '+marks.join(' | ')); };
+
+/* ===================== Formelsammlung (anwendbar) ===================== */
+//FORM-START
+/* Jede Formel: vars (Eingaben) + out (Ergebnis). f(v) rechnet das Ergebnis.
+   Ein beliebiges Feld darf leer bleiben – es wird berechnet (Ergebnis direkt, Eingaben numerisch gelöst). */
+var D2R=Math.PI/180;
+var FORMS=[
+ {c:'Fläche & Umfang', id:'rechteck', n:'Rechteck Fläche', t:'A = l × b', v:[['l','Länge','mm'],['b','Breite','mm']], o:['A','Fläche','m²'], f:function(v){return v.l*v.b/1e6;}},
+ {c:'Fläche & Umfang', id:'rumfang', n:'Rechteck Umfang', t:'U = 2 × (l + b)', v:[['l','Länge','mm'],['b','Breite','mm']], o:['U','Umfang','mm'], f:function(v){return 2*(v.l+v.b);}},
+ {c:'Fläche & Umfang', id:'dreieck', n:'Dreieck Fläche', t:'A = g × h ÷ 2', v:[['g','Grundseite','mm'],['h','Höhe','mm']], o:['A','Fläche','m²'], f:function(v){return v.g*v.h/2/1e6;}},
+ {c:'Fläche & Umfang', id:'trapez', n:'Trapez Fläche', t:'A = (a + c) ÷ 2 × h', v:[['a','Seite a','mm'],['c','Seite c','mm'],['h','Höhe','mm']], o:['A','Fläche','m²'], f:function(v){return (v.a+v.c)/2*v.h/1e6;}},
+ {c:'Fläche & Umfang', id:'kreisA', n:'Kreis Fläche', t:'A = π × d² ÷ 4', v:[['d','Durchmesser','mm']], o:['A','Fläche','cm²'], f:function(v){return Math.PI*v.d*v.d/4/100;}},
+ {c:'Fläche & Umfang', id:'kreisU', n:'Kreis Umfang', t:'U = π × d', v:[['d','Durchmesser','mm']], o:['U','Umfang','mm'], f:function(v){return Math.PI*v.d;}},
+ {c:'Fläche & Umfang', id:'bogenl', n:'Bogenlänge', t:'b = π × d × α ÷ 360', v:[['d','Durchmesser','mm'],['a','Winkel α','°']], o:['b','Bogenlänge','mm'], f:function(v){return Math.PI*v.d*v.a/360;}},
+ {c:'Fläche & Umfang', id:'ellipse', n:'Ellipse Fläche', t:'A = π × a × b ÷ 4  (a, b = Achsen)', v:[['a','große Achse','mm'],['b','kleine Achse','mm']], o:['A','Fläche','m²'], f:function(v){return Math.PI*v.a*v.b/4/1e6;}},
+
+ {c:'Längen & Winkel', id:'pyth', n:'Pythagoras / Diagonale', t:'c = √(a² + b²)', v:[['a','Seite a','mm'],['b','Seite b','mm']], o:['c','Diagonale','mm'], f:function(v){return Math.sqrt(v.a*v.a+v.b*v.b);}},
+ {c:'Längen & Winkel', id:'diag3', n:'Raumdiagonale Korpus', t:'d = √(l² + b² + h²)', v:[['l','Länge','mm'],['b','Breite','mm'],['h','Höhe','mm']], o:['d','Diagonale','mm'], f:function(v){return Math.sqrt(v.l*v.l+v.b*v.b+v.h*v.h);}},
+ {c:'Längen & Winkel', id:'steig', n:'Winkel aus Höhe und Länge', t:'α = arctan(h ÷ l)', v:[['h','Höhe','mm'],['l','Länge','mm']], o:['a','Winkel α','°'], f:function(v){return Math.atan(v.h/v.l)/D2R;}},
+ {c:'Längen & Winkel', id:'schraeg', n:'Schräge Länge aus Winkel', t:'s = h ÷ sin α', v:[['h','Höhe','mm'],['a','Winkel α','°']], o:['s','schräge Länge','mm'], f:function(v){return v.h/Math.sin(v.a*D2R);}},
+ {c:'Längen & Winkel', id:'neig', n:'Neigung 1:x in Grad', t:'α = arctan(1 ÷ x)', v:[['x','Neigung 1 :','']], o:['a','Winkel','°'], f:function(v){return Math.atan(1/v.x)/D2R;}},
+ {c:'Längen & Winkel', id:'gehrung', n:'Gehrung Vieleck-Rahmen', t:'Gehrung = 180° ÷ n', v:[['n','Anzahl Ecken','']], o:['g','Gehrungswinkel','°'], f:function(v){return 180/v.n;}},
+ {c:'Längen & Winkel', id:'stich', n:'Radius aus Sehne und Stich', t:'r = (s²÷4 + h²) ÷ (2 × h)', v:[['s','Sehne','mm'],['h','Stichhöhe','mm']], o:['r','Radius','mm'], f:function(v){return (v.s*v.s/4+v.h*v.h)/(2*v.h);}},
+ {c:'Längen & Winkel', id:'teilung', n:'Gleichmäßige Teilung (Latten, Sprossen)', t:'Abstand = (L − n × b) ÷ (n + 1)', v:[['L','Gesamtlänge','mm'],['n','Anzahl Teile','Stk'],['b','Breite je Teil','mm']], o:['a','Lichter Abstand','mm'], f:function(v){return (v.L-v.n*v.b)/(v.n+1);}},
+ {c:'Längen & Winkel', id:'massstab', n:'Maßstab', t:'wirklich = Zeichnung × M   (M bei 1:M)', v:[['z','Maß in Zeichnung','mm'],['m','Maßstab 1 :','']], o:['w','wirkliches Maß','mm'], f:function(v){return v.z*v.m;}},
+
+ {c:'Holz', id:'vol', n:'Volumen Brett / Bohle', t:'V = l × b × d', v:[['l','Länge','mm'],['b','Breite','mm'],['d','Dicke','mm']], o:['V','Volumen','m³'], f:function(v){return v.l*v.b*v.d/1e9;}},
+ {c:'Holz', id:'gewicht', n:'Holzgewicht', t:'m = V × ρ', v:[['V','Volumen','m³'],['r','Rohdichte ρ','kg/m³']], o:['m','Gewicht','kg'], f:function(v){return v.V*v.r;},
+  hint:'ρ bei ca. 12 % Holzfeuchte (Richtwerte): Fichte 470 · Kiefer 520 · Lärche 590 · Ahorn 630 · Eiche 690 · Esche 690 · Buche 720'},
+ {c:'Holz', id:'preisv', n:'Holzpreis nach Volumen', t:'Preis = V × Preis je m³', v:[['V','Volumen','m³'],['p','Preis je m³','€']], o:['P','Preis','€'], f:function(v){return v.V*v.p;}},
+ {c:'Holz', id:'preisa', n:'Plattenpreis nach Fläche', t:'Preis = l × b × Preis je m²', v:[['l','Länge','mm'],['b','Breite','mm'],['p','Preis je m²','€']], o:['P','Preis','€'], f:function(v){return v.l*v.b/1e6*v.p;}},
+ {c:'Holz', id:'feuchte', n:'Holzfeuchte (Darrmethode)', t:'u = (m nass − m darrtrocken) ÷ m darrtrocken × 100', v:[['mu','Masse feucht','g'],['m0','Masse darrtrocken','g']], o:['u','Holzfeuchte','%'], f:function(v){return (v.mu-v.m0)/v.m0*100;}},
+ {c:'Holz', id:'schwind', n:'Schwinden / Quellen', t:'Δ = Maß × q × Δu ÷ 100', v:[['l','Maß quer zur Faser','mm'],['q','Schwindmaß q','%/%'],['du','Feuchteänderung Δu','%']], o:['d','Maßänderung','mm'], f:function(v){return v.l*v.q*v.du/100;},
+  hint:'q tangential / radial (Richtwerte): Fichte 0,30 / 0,16 · Kiefer 0,31 / 0,17 · Eiche 0,28 / 0,16 · Buche 0,41 / 0,20'},
+ {c:'Holz', id:'zinken', n:'Zinkenformel Schwalben', t:'Schwalben = Breite ÷ (1,5 × Holzstärke)', v:[['B','Holzbreite','mm'],['d','Holzstärke','mm']], o:['n','Schwalben','Stk'], f:function(v){return v.B/(1.5*v.d);}},
+
+ {c:'Treppe', id:'steigh', n:'Steigungshöhe', t:'h = Geschosshöhe ÷ Anzahl Steigungen', v:[['H','Geschosshöhe','cm'],['n','Anzahl Steigungen','Stk']], o:['h','Steigung','cm'], f:function(v){return v.H/v.n;}},
+ {c:'Treppe', id:'schritt', n:'Schrittmaßregel', t:'2 × h + a = 63 cm  (59 – 65)', v:[['h','Steigung h','cm'],['s','Schrittmaß','cm']], o:['a','Auftritt a','cm'], f:function(v){return v.s-2*v.h;}, def:{s:'63'}},
+ {c:'Treppe', id:'lauf', n:'Lauflänge', t:'L = (n − 1) × a', v:[['n','Anzahl Steigungen','Stk'],['a','Auftritt','cm']], o:['L','Lauflänge','cm'], f:function(v){return (v.n-1)*v.a;}},
+
+ {c:'Maschinen', id:'vc', n:'Schnittgeschwindigkeit', t:'v = π × d × n ÷ 60 000', v:[['d','Werkzeug-Ø','mm'],['n','Drehzahl','1/min']], o:['v','Schnittgeschw.','m/s'], f:function(v){return Math.PI*v.d*v.n/60000;}},
+ {c:'Maschinen', id:'fz', n:'Zahnvorschub', t:'fz = vf × 1000 ÷ (n × z)', v:[['vf','Vorschub','m/min'],['n','Drehzahl','1/min'],['z','Zähne','Stk']], o:['fz','Zahnvorschub','mm'], f:function(v){return v.vf*1000/(v.n*v.z);}},
+
+ {c:'Allgemein', id:'proz', n:'Prozentrechnung', t:'W = G × p ÷ 100', v:[['G','Grundwert',''],['p','Prozentsatz','%']], o:['W','Prozentwert',''], f:function(v){return v.G*v.p/100;}},
+ {c:'Allgemein', id:'dreisatz', n:'Dreisatz', t:'x = c × b ÷ a   (a → b, c → x)', v:[['a','a',''],['b','b',''],['c','c','']], o:['x','x',''], f:function(v){return v.c*v.b/v.a;}},
+ {c:'Allgemein', id:'mwst', n:'Brutto aus Netto (19 %)', t:'Brutto = Netto × 1,19', v:[['N','Netto','€'],['m','MwSt','%']], o:['B','Brutto','€'], f:function(v){return v.N*(1+v.m/100);}, def:{m:'19'}}
+];
+/* Löst ein leeres Feld: Ergebnis direkt, sonst Eingabe numerisch (Sekante + Bereichssuche). */
+function solveForm(F, vals){
+  var keys=F.v.map(function(x){return x[0];}), all=keys.concat([F.o[0]]), miss=all.filter(function(k){return vals[k]==null;});
+  if(miss.length===0) return {k:F.o[0], val:F.f(vals), over:true};
+  if(miss.length>1) return {err:'Alle Felder bis auf eins ausfüllen'};
+  var m=miss[0];
+  if(m===F.o[0]){ var r=F.f(vals); return isFinite(r)?{k:m,val:r}:{err:'Nicht berechenbar'}; }
+  var target=vals[F.o[0]];
+  function g(x){ var v=Object.assign({},vals); v[m]=x; return F.f(v)-target; }
+  // Bereich suchen (logarithmisch), dann bisektieren
+  var xs=[]; for(var e=-6;e<=7;e+=0.25) xs.push(Math.pow(10,e));
+  var prev=null, px=null;
+  for(var i=0;i<xs.length;i++){ var y=g(xs[i]); if(!isFinite(y)){ prev=null; continue; }
+    if(prev!==null && (y===0 || (prev<0)!==(y<0))){ var lo=px, hi=xs[i], glo=prev;
+      for(var it=0;it<200;it++){ var mid=(lo+hi)/2, gm=g(mid); if((gm<0)===(glo<0)){ lo=mid; glo=gm; } else hi=mid; }
+      return {k:m, val:(lo+hi)/2}; }
+    prev=y; px=xs[i]; }
+  return {err:'Keine Lösung gefunden'};
+}
+//FORM-END
+
+var formCur=null, formVals={}, formFromCalc=false, formRes=null;
+function fmtF(x){ if(!isFinite(x)) return '–'; var a=Math.abs(x), d = a>=1000?1 : a>=10?2 : a>=1?3 : 4; return num(String(Math.round(x*Math.pow(10,d))/Math.pow(10,d))); }
+function renderFormList(){
+  var q=($('fSearch').value||'').toLowerCase(), h='', cat='';
+  FORMS.forEach(function(F){
+    if(q && (F.n+' '+F.t+' '+F.c).toLowerCase().indexOf(q)<0) return;
+    if(F.c!==cat){ cat=F.c; h+='<div class="grp" style="margin-top:12px">'+esc(cat)+'</div>'; }
+    h+='<div class="fitem" data-f="'+F.id+'"><b>'+esc(F.n)+'</b><code>'+esc(F.t)+'</code></div>';
+  });
+  $('fList').innerHTML=h||'<div class="empty">Nichts gefunden</div>';
+}
+function openForm(id){
+  formCur=FORMS.find(function(F){return F.id===id;}); formVals=Object.assign({}, formCur.def||{}); formRes=null;
+  $('fList').style.display='none'; $('fSearch').style.display='none'; $('fDetail').style.display='';
+  var F=formCur, h='<button class="small" id="fBack">← Alle Formeln</button>';
+  h+='<div class="card" style="margin-top:10px"><b style="font-size:17px">'+esc(F.n)+'</b><div class="fbig">'+esc(F.t)+'</div>'+(F.hint?'<div class="hint">'+esc(F.hint)+'</div>':'')+'</div>';
+  h+='<div class="card"><div class="hgrid">'+F.v.concat([F.o]).map(function(x,i){ var isOut=(i===F.v.length);
+    return '<div'+(isOut?' class="fout"':'')+'><label class="f">'+esc(x[1])+(x[2]?' ('+esc(x[2])+')':'')+'</label><div class="kin" data-k="f:'+x[0]+'" id="fk_'+x[0]+'">'+esc(formVals[x[0]]||'')+'</div></div>'; }).join('')+'</div>';
+  h+='<div class="hint">Ein Feld leer lassen – es wird berechnet (orange).</div>';
+  h+='<div class="pm pm2" style="margin-top:10px"><button id="fClear">Leeren</button>'+(formFromCalc?'<button class="pri" id="fUse">→ In Rechner</button>':'<button class="pri" id="fCopy">📋 Kopieren</button>')+'</div></div>';
+  $('fDetail').innerHTML=h;
+  $('fBack').onclick=closeForm;
+  $('fClear').onclick=function(){ formVals=Object.assign({}, formCur.def||{}); closeKey(); openForm(formCur.id); };
+  if($('fUse')) $('fUse').onclick=function(){ if(!formRes||formRes.err){ toast('Erst rechnen'); return; } var v=String(Math.round(formRes.val*1e6)/1e6).replace('.',',');
+    cState.ex += (cState.ex && /[0-9,)]$/.test(cState.ex) ? '×' : '') + v; try{ cState.res=num(evalExpr(cState.ex)); }catch(e){} cState.justEq=false; renderCalc(); formFromCalc=false; closeForm(); setCalcMode('calc'); };
+  if($('fCopy')) $('fCopy').onclick=function(){ if(!formRes||formRes.err){ toast('Erst rechnen'); return; } var x=formCur.v.concat([formCur.o]).find(function(z){return z[0]===formRes.k;}); copyText(fmtF(formRes.val)); };
+  updateForm();
+}
+function closeForm(){ formCur=null; closeKey(); $('fDetail').style.display='none'; $('fList').style.display=''; $('fSearch').style.display=''; renderFormList(); }
+function updateForm(){
+  if(!formCur) return;
+  var F=formCur, vals={};
+  F.v.concat([F.o]).forEach(function(x){ var t=formVals[x[0]]; var v=parseFloat(String(t||'').replace(',','.')); vals[x[0]] = (t!==undefined && String(t).trim()!=='' && isFinite(v)) ? v : null; });
+  formRes=solveForm(F, vals);
+  F.v.concat([F.o]).forEach(function(x){ var el=$('fk_'+x[0]); if(!el) return;
+    var isC = formRes && !formRes.err && !formRes.over && formRes.k===x[0];
+    el.classList.toggle('calcv', !!isC); el.dataset.ph = isC ? fmtF(formRes.val) : '–'; });
+  var hintEl=$('fDetail').querySelector('.hint:last-of-type');
+}
+$('formBox').addEventListener('click',function(e){
+  var it=e.target.closest('[data-f]'); if(it){ openForm(it.dataset.f); return; }
+  var k=e.target.closest('.kin'); if(k){ openKey(k); }
+});
+$('fSearch').oninput=renderFormList;
 
 /* ===================== Taschenrechner ===================== */
 var cState={ex:'',res:'0',hist:LS.get('zr_hist',[]),justEq:false};

@@ -1,7 +1,17 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Hintergrund -->
     <path android:fillColor="#1B1712" android:pathData="M0,0h108v108h-108z"/>
-    <path android:fillColor="#E8C48C" android:pathData="M18,30h72v52h-72z"/>
-    <path android:fillColor="#A8683A" android:pathData="M18,30h10l-3,20h-7zM40,30h28l-5,20h-18zM80,30h10v20h-7z"/>
+    <!-- Zinkenbrett (dunkel, oben) -->
+    <path android:fillColor="#A8683A" android:pathData="M20,24h68v30h-68z"/>
+    <!-- Schwalbenbrett (hell, unten) mit zwei Schwalben, die zum Hirnende breiter werden -->
+    <path android:fillColor="#E8C48C" android:pathData="M20,54h68v32h-68z"/>
+    <path android:fillColor="#E8C48C" android:pathData="M30,54L26,26L48,26L44,54Z"/>
+    <path android:fillColor="#E8C48C" android:pathData="M64,54L60,26L82,26L78,54Z"/>
+    <!-- Fugen -->
+    <path android:strokeColor="#1B1712" android:strokeWidth="1.6" android:fillColor="#00000000"
+        android:pathData="M20,54L30,54L26,26L48,26L44,54L64,54L60,26L82,26L78,54L88,54"/>
+    <path android:strokeColor="#1B1712" android:strokeWidth="1.6" android:fillColor="#00000000"
+        android:pathData="M20,24h68v62h-68z"/>
 </vector>
