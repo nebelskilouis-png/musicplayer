@@ -96,6 +96,8 @@ void main() {
     r = await call('POST', '/pair', body: {...body, 'code': link.pairCode});
     expect(r.$1, 200);
     expect((r.$2 as Map)['id'], link.deviceId);
+    final h = await call('GET', '/hello');
+    expect((h.$2 as Map)['v'], SyncProtocol.version);
     expect(link.peer.value?.id, phoneId);
     expect(link.peer.value?.isPhone, isTrue);
     expect(link.pairingOpen.value, isFalse, reason: 'Fenster schließt nach dem Koppeln');

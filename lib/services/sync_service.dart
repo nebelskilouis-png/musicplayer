@@ -26,6 +26,9 @@ class SyncProtocol {
   static const discoveryPort = 47801;
   static const discoverMsg = 'KOBALT_DISCOVER';
 
+  /// Stand des Protokolls. Ältere Apps (ohne diese Angabe) können beim Abgleich abbrechen.
+  static const version = 3;
+
   /// Gleicher Song auf beiden Geräten: Dateiname ohne Nummer, klein, nur Buchstaben/Ziffern
   static String cleanKey(String fileName) => cleanFileTitle(p.basenameWithoutExtension(fileName))
       .toLowerCase()
@@ -348,7 +351,7 @@ class KobaltLink {
     try {
       final path = r.uri.path;
       if (path == '/hello') {
-        await _json(r, {'id': deviceId, 'name': deviceName, 'phone': SyncProtocol.isPhone});
+        await _json(r, {'id': deviceId, 'name': deviceName, 'phone': SyncProtocol.isPhone, 'v': SyncProtocol.version});
         return;
       }
       if (path == '/pair') {
@@ -362,9 +365,13 @@ class KobaltLink {
         return;
       }
       // Adresse des anderen Geräts aktuell halten
-      final from = r.connectionInfo?.remoteAddress.address;
-      if (from != null && from != pr.ip && Platform.environment['KOBALT_BIND'] == null) {
-        await _savePeer(pr.withIp(from));
+      // (nie eine Adresse dieses Geräts selbst, z.B. 127.0.0.1)
+      final from = r.connectionInfo?.remoteAddress;
+      if (from != null &&
+          !from.isLoopback &&
+          from.address != pr.ip &&
+          Platform.environment['KOBALT_BIND'] == null) {
+        await _savePeer(pr.withIp(from.address));
       }
 
       switch (path) {
@@ -794,7 +801,10 @@ class SyncSender {
       final pr0 = _link.peer.value;
       if (pr0 == null) throw LinkError('Nicht gekoppelt');
       status.value = 'Verbinde mit ${pr0.name}…';
-      await _link.request('GET', '/hello');
+      final hello = await _link.request('GET', '/hello') as Map;
+      if (((hello['v'] as num?) ?? 0) < SyncProtocol.version) {
+        throw LinkError('Am ${pr0.kind} läuft noch eine alte Kobalt-Version – bitte dort zuerst die neue installieren.');
+      }
 
       final db = DatabaseHelper.instance;
       final allPls = {for (final p in await db.getPlaylists()) p['id'] as int: p};

@@ -96,6 +96,11 @@ class RemoteControl {
     final localPlaying = s.musicActive && s.player.playing;
     Map? peer;
     try {
+      final hello = await KobaltLink.instance.request('GET', '/hello') as Map;
+      if (((hello['v'] as num?) ?? 0) < SyncProtocol.version) {
+        message.value = 'Am $peerLabel läuft noch eine alte Kobalt-Version – bitte dort die neue installieren';
+        return;
+      }
       peer = await KobaltLink.instance.request('GET', '/session') as Map;
       online.value = true;
     } catch (e) {
