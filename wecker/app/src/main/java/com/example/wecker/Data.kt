@@ -23,6 +23,9 @@ data class Alarm(
     var interval: Int = 5,
     var days: Int = 0b0011111,
     var pausedUntil: Long = 0L,
+    /** Wach-Check: erst nur Vibration, nach [checkMin] Minuten ohne Bestätigung laut. */
+    var check: Boolean = false,
+    var checkMin: Int = 2,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -33,6 +36,8 @@ data class Alarm(
         .put("interval", interval)
         .put("days", days)
         .put("pausedUntil", pausedUntil)
+        .put("check", check)
+        .put("checkMin", checkMin)
 
     companion object {
         fun fromJson(o: JSONObject) = Alarm(
@@ -44,6 +49,8 @@ data class Alarm(
             interval = o.optInt("interval", 5),
             days = o.optInt("days", 127),
             pausedUntil = o.optLong("pausedUntil", 0L),
+            check = o.optBoolean("check", false),
+            checkMin = o.optInt("checkMin", 2),
         )
     }
 }
@@ -134,6 +141,30 @@ class Prefs(c: Context) {
         get() = p.getBoolean("ringActive", false)
         set(v) {
             p.edit().putBoolean("ringActive", v).commit()
+        }
+
+    var ringCheck: Boolean
+        get() = p.getBoolean("ringCheck", false)
+        set(v) {
+            p.edit().putBoolean("ringCheck", v).commit()
+        }
+
+    var ringCheckSec: Int
+        get() = p.getInt("ringCheckSec", 120)
+        set(v) {
+            p.edit().putInt("ringCheckSec", v).commit()
+        }
+
+    var ringEscalated: Boolean
+        get() = p.getBoolean("ringEscalated", false)
+        set(v) {
+            p.edit().putBoolean("ringEscalated", v).commit()
+        }
+
+    var ringWord: String?
+        get() = p.getString("ringWord", null)
+        set(v) {
+            p.edit().putString("ringWord", v).commit()
         }
 
     var ringLabel: String?

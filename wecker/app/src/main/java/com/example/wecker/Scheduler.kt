@@ -67,6 +67,8 @@ object Scheduler {
         if (n != null) {
             intent.putExtra("time", n.second)
             intent.putExtra("label", n.first.label)
+            intent.putExtra("check", n.first.check)
+            intent.putExtra("checkSec", n.first.checkMin * 60)
         }
         val pi = PendingIntent.getBroadcast(
             c, 1, intent,
@@ -96,7 +98,11 @@ class AlarmReceiver : BroadcastReceiver() {
         Scheduler.reschedule(c, maxOf(t, System.currentTimeMillis() - 1000))
         // Sicherheitscheck: "heute aus" könnte inzwischen gesetzt sein
         if (t < Prefs(c).skipUntil) return
-        RingService.start(c, label)
+        RingService.start(
+            c, label,
+            check = i.getBooleanExtra("check", false),
+            checkSec = i.getIntExtra("checkSec", 120)
+        )
     }
 }
 
@@ -107,7 +113,7 @@ class BootReceiver : BroadcastReceiver() {
         // Wurde das Handy während des Klingelns neu gestartet? Dann weiterklingeln.
         if (p.ringActive && i.action == Intent.ACTION_BOOT_COMPLETED) {
             try {
-                RingService.start(c, p.ringLabel ?: "Wecker")
+                RingService.start(c, p.ringLabel ?: "Wecker", p.ringCheck, p.ringCheckSec, resume = true)
             } catch (e: Exception) {
             }
         }

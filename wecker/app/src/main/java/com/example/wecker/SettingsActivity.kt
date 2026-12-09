@@ -71,9 +71,14 @@ class SettingsActivity : AppCompatActivity() {
                 RingService.start(this, "Test")
             }
         }, 12)
+        tc.body.put(button("Wach-Check testen (laut nach 20 s)", Kind.SURFACE, R.drawable.ic_alarm) {
+            confirm("Wach-Check testen?", "Erst Vibration. Wenn du nicht „Ich bin wach“ tippst, klingelt es nach 20 Sekunden laut.", "Starten") {
+                RingService.start(this, "Test Wach-Check", check = true, checkSec = 20)
+            }
+        }, 8)
         c.put(tc)
 
-        c.put(txt("Wecker 1.1", 12f, C.FAINT).apply { gravity = Gravity.CENTER }, 24)
+        c.put(txt("Wecker 1.2", 12f, C.FAINT).apply { gravity = Gravity.CENTER }, 24)
     }
 
     private fun codeCard(title: String, iconRes: Int, info: String, code: String?, req: Int, optional: Boolean): Card {

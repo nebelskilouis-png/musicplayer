@@ -41,7 +41,7 @@ object Notif {
         nm.createNotificationChannel(ch)
     }
 
-    fun ring(c: Context, label: String, scanning: Boolean): Notification {
+    fun ring(c: Context, label: String, text: String): Notification {
         val pi = PendingIntent.getActivity(
             c, 3,
             Intent(c, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -50,7 +50,7 @@ object Notif {
         return Notification.Builder(c, CH)
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle("⏰ $label")
-            .setContentText(if (scanning) "Jetzt den QR-Code scannen!" else "Geht nur mit dem QR-Code aus")
+            .setContentText(text)
             .setCategory(Notification.CATEGORY_ALARM)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -80,15 +80,37 @@ class RingService : Service() {
             private set
         @Volatile var label = "Wecker"
             private set
+        /** Wach-Check: erst nur Vibration */
+        @Volatile var check = false
+            private set
+        /** Wach-Check verpasst -> klingelt laut, Wort abtippen */
+        @Volatile var escalated = false
+            private set
+        @Volatile var escalateAt = 0L
+            private set
+        @Volatile var checkTotal = 0L
+            private set
+        @Volatile var word = ""
+            private set
+
+        val WORDS = listOf(
+            "Hobelbank", "Werkbank", "Holzleim", "Schublade", "Bleistift", "Zollstock",
+            "Schraube", "Furnier", "Werkstatt", "Schleifer", "Fensterrahmen", "Kirschholz",
+            "Buchenholz", "Leimzwinge", "Kaffeetasse", "Schuhregal"
+        )
 
         private val listeners = CopyOnWriteArraySet<() -> Unit>()
         fun listen(l: () -> Unit) { listeners.add(l) }
         fun unlisten(l: () -> Unit) { listeners.remove(l) }
         private fun changed() { for (l in listeners) l() }
 
-        fun start(c: Context, label: String) {
+        fun start(c: Context, label: String, check: Boolean = false, checkSec: Int = 120, resume: Boolean = false) {
             c.startForegroundService(
-                Intent(c, RingService::class.java).setAction(START).putExtra("label", label)
+                Intent(c, RingService::class.java).setAction(START)
+                    .putExtra("label", label)
+                    .putExtra("check", check)
+                    .putExtra("checkSec", checkSec)
+                    .putExtra("resume", resume)
             )
         }
 
@@ -125,6 +147,11 @@ class RingService : Service() {
                 val first = !active
                 if (first) {
                     label = intent?.getStringExtra("label") ?: prefs.ringLabel ?: "Wecker"
+                    check = intent?.getBooleanExtra("check", false) ?: prefs.ringCheck
+                    checkTotal = (intent?.getIntExtra("checkSec", 120) ?: prefs.ringCheckSec).coerceAtLeast(5) * 1000L
+                    val resume = intent == null || intent.getBooleanExtra("resume", false)
+                    escalated = check && resume && prefs.ringEscalated
+                    word = if (escalated) (prefs.ringWord ?: WORDS.random()) else ""
                     active = true
                     scanning = false
                 }
@@ -136,7 +163,7 @@ class RingService : Service() {
                 if (first) begin()
             }
             SCAN -> {
-                if (active && !scanning) {
+                if (active && !scanning && !check) {
                     val ms = prefs.scanSec * 1000L
                     scanning = true
                     deadline = System.currentTimeMillis() + ms
@@ -159,7 +186,7 @@ class RingService : Service() {
     }
 
     private fun foreground(): Boolean = try {
-        val n = Notif.ring(this, label, scanning)
+        val n = Notif.ring(this, label, notifText())
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(Notif.ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         } else {
@@ -170,15 +197,40 @@ class RingService : Service() {
         false
     }
 
+    private fun notifText(): String = when {
+        check && !escalated -> "Wach-Check – bist du wach? Kurz bestätigen!"
+        escalated -> "DU BIST ZU SPÄT! Wort abtippen zum Ausschalten"
+        scanning -> "Jetzt den QR-Code scannen!"
+        else -> "Geht nur mit dem QR-Code aus"
+    }
+
     private fun begin() {
         prefs.ringActive = true
         prefs.ringLabel = label
+        prefs.ringCheck = check
+        prefs.ringCheckSec = (checkTotal / 1000).toInt()
+        prefs.ringEscalated = escalated
+        if (escalated) prefs.ringWord = word
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wecker:ring").apply {
             setReferenceCounted(false)
             acquire()
         }
-        if (prefs.maxVolume) {
+        if (check && !escalated) {
+            // Wach-Check: nur Vibration, kein Ton
+            escalateAt = System.currentTimeMillis() + checkTotal
+            vibrate()
+            h.postDelayed(escalate, checkTotal)
+        } else {
+            maxVolume(escalated)
+            ring(ramp = !escalated)
+        }
+        openScreen()
+        changed()
+    }
+
+    private fun maxVolume(force: Boolean) {
+        if ((prefs.maxVolume || force) && savedVolume < 0) {
             try {
                 val am = getSystemService(AUDIO_SERVICE) as AudioManager
                 savedVolume = am.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -187,12 +239,27 @@ class RingService : Service() {
                 savedVolume = -1
             }
         }
-        ring(ramp = true)
+    }
+
+    private fun openScreen() {
         try {
             startActivity(Intent(this, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
         }
-        changed()
+    }
+
+    /** Wach-Check verpasst: jetzt laut, sofort volle Lautstärke. */
+    private val escalate = Runnable {
+        if (active && check && !escalated) {
+            escalated = true
+            word = WORDS.random()
+            prefs.ringEscalated = true
+            prefs.ringWord = word
+            maxVolume(true)
+            ring(ramp = false)
+            update()
+            openScreen()
+        }
     }
 
     private val timeout = Runnable {
@@ -240,7 +307,7 @@ class RingService : Service() {
             } catch (e: Exception) {
             }
         }
-        if (prefs.vibrate) vibrate()
+        if (prefs.vibrate || escalated) vibrate()
     }
 
     private fun makePlayer(): MediaPlayer? {
@@ -315,7 +382,7 @@ class RingService : Service() {
     private fun update() {
         try {
             getSystemService(NotificationManager::class.java)
-                ?.notify(Notif.ID, Notif.ring(this, label, scanning))
+                ?.notify(Notif.ID, Notif.ring(this, label, notifText()))
         } catch (e: Exception) {
         }
         changed()
@@ -335,6 +402,11 @@ class RingService : Service() {
         }
         savedVolume = -1
         prefs.ringActive = false
+        prefs.ringCheck = false
+        prefs.ringEscalated = false
+        prefs.ringWord = null
+        check = false
+        escalated = false
         wake?.let { if (it.isHeld) it.release() }
         wake = null
         stopForeground(STOP_FOREGROUND_REMOVE)

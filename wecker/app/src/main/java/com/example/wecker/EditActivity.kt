@@ -113,6 +113,23 @@ class EditActivity : AppCompatActivity() {
         dc.body.put(presets, 10)
         c.put(dc, 10)
 
+        // Wach-Check
+        val wc = Card(this)
+        wc.body.addView(switchRow(
+            "Wach-Check",
+            "Nur Vibration, kein Ton – mit einem Tipp bestätigen. Verpasst? Dann klingelt er laut.",
+            a.check
+        ) {
+            a.check = it
+            s.content.post { render() }
+        })
+        if (a.check) {
+            wc.body.put(sliderRow("Laut nach", 1f, 10f, 1f, a.checkMin.toFloat(), { "$it Min" }) {
+                a.checkMin = it
+            }, 4)
+        }
+        c.put(wc, 10)
+
         // Name
         val nc = Card(this)
         (nameLayout.parent as? ViewGroup)?.removeView(nameLayout)

@@ -185,7 +185,8 @@ class MainActivity : AppCompatActivity() {
         val col = vbox()
         col.addView(txt(Fmt.range(a), 30f, if (a.enabled) C.TEXT else C.MUTED, F.light).apply { includeFontPadding = false })
         val count = Scheduler.times(a.copy(days = 127), LocalDate.now()).size
-        val sub = (if (a.start == a.end) "einmal" else "alle ${a.interval} Min · $count×") + "  ·  " + a.label
+        val sub = (if (a.start == a.end) "einmal" else "alle ${a.interval} Min · $count×") +
+            (if (a.check) "  ·  Wach-Check" else "") + "  ·  " + a.label
         col.put(txt(sub, 14f, C.MUTED), 4)
         top.addView(col, lp(0, WRAP, 1f))
 
