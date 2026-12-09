@@ -29,6 +29,9 @@ class SyncProtocol {
   /// Stand des Protokolls. Ältere Apps (ohne diese Angabe) können beim Abgleich abbrechen.
   static const version = 3;
 
+  /// Mindestens nötig am anderen Gerät (2 = Abgleich-Korrektur + gemeinsame Wiedergabe)
+  static const minPeerVersion = 2;
+
   /// Gleicher Song auf beiden Geräten: Dateiname ohne Nummer, klein, nur Buchstaben/Ziffern
   static String cleanKey(String fileName) => cleanFileTitle(p.basenameWithoutExtension(fileName))
       .toLowerCase()
@@ -312,6 +315,21 @@ class KobaltLink {
     final ip = await findPeerIp();
     if (ip == null || ip == pr.ip) throw LinkError('${pr.kind} nicht erreichbar (gleiches WLAN? Kobalt offen?)');
     return _rawRequest(ip, method, path, pr.key, body: body, query: query, timeout: timeout);
+  }
+
+  /// Version der App am anderen Gerät. Ältere Apps melden keine Nummer:
+  /// kennt die App schon die gemeinsame Wiedergabe (/session), ist es Stand 2, sonst 1.
+  Future<int> peerVersion() async {
+    final hello = await request('GET', '/hello') as Map;
+    final v = (hello['v'] as num?)?.toInt();
+    if (v != null) return v;
+    try {
+      await request('GET', '/session', timeout: const Duration(seconds: 4), rediscover: false);
+      return 2;
+    } on LinkError catch (e) {
+      if (e.message.contains('unbekannt')) return 1;
+      rethrow;
+    }
   }
 
   /// Gekoppeltes Gerät im WLAN suchen und neue Adresse merken.
@@ -801,8 +819,7 @@ class SyncSender {
       final pr0 = _link.peer.value;
       if (pr0 == null) throw LinkError('Nicht gekoppelt');
       status.value = 'Verbinde mit ${pr0.name}…';
-      final hello = await _link.request('GET', '/hello') as Map;
-      if (((hello['v'] as num?) ?? 0) < SyncProtocol.version) {
+      if (await _link.peerVersion() < SyncProtocol.minPeerVersion) {
         throw LinkError('Am ${pr0.kind} läuft noch eine alte Kobalt-Version – bitte dort zuerst die neue installieren.');
       }
 
