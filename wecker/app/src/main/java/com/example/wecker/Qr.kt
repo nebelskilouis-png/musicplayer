@@ -84,6 +84,8 @@ object Qr {
 class ScanActivity : AppCompatActivity() {
     private var view: DecoratedBarcodeView? = null
     private var done = false
+    private var torchOn = false
+    private var torchBtn: com.google.android.material.button.MaterialButton? = null
     private lateinit var frame: FrameLayout
 
     private val cb = object : BarcodeCallback {
@@ -91,6 +93,10 @@ class ScanActivity : AppCompatActivity() {
             val t = result.text ?: return
             if (done) return
             done = true
+            try {
+                view?.setTorchOff()
+            } catch (e: Exception) {
+            }
             setResult(RESULT_OK, Intent().putExtra("code", t))
             finish()
         }
@@ -101,6 +107,20 @@ class ScanActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val s = Screen(this, intent.getStringExtra("title") ?: "Code scannen", back = true)
+        val prefs = Prefs(this)
+        torchOn = prefs.torch
+        val tb = torchButton {
+            torchOn = !torchOn
+            prefs.torch = torchOn
+            torchBtn?.styleTorch(torchOn)
+            try {
+                if (torchOn) view?.setTorchOn() else view?.setTorchOff()
+            } catch (e: Exception) {
+            }
+        }
+        tb.styleTorch(torchOn)
+        torchBtn = tb
+        s.actions.addView(tb)
         s.content.addView(txt("Halte den Code in den Rahmen.", 15f, C.MUTED))
         val card = MaterialCardView(this)
         card.radius = dpf(28)
@@ -122,6 +142,7 @@ class ScanActivity : AppCompatActivity() {
         frame.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
         view = v
         v.resume()
+        if (torchOn) frame.postDelayed({ try { view?.setTorchOn() } catch (e: Exception) {} }, 700)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -135,11 +156,17 @@ class ScanActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        view?.resume()
+        val v = view ?: return
+        v.resume()
+        if (torchOn) frame.postDelayed({ try { view?.setTorchOn() } catch (e: Exception) {} }, 700)
     }
 
     override fun onPause() {
         super.onPause()
+        try {
+            view?.setTorchOff()
+        } catch (e: Exception) {
+        }
         view?.pause()
     }
 }

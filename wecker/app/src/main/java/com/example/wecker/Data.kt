@@ -167,6 +167,13 @@ class Prefs(c: Context) {
             p.edit().putString("ringWord", v).commit()
         }
 
+    /** Taschenlampe beim Scannen (merkt sich die letzte Wahl) */
+    var torch: Boolean
+        get() = p.getBoolean("torch", false)
+        set(v) {
+            p.edit().putBoolean("torch", v).apply()
+        }
+
     var ringLabel: String?
         get() = p.getString("ringLabel", null)
         set(v) {

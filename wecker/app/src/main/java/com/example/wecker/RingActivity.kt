@@ -77,9 +77,12 @@ class RingActivity : AppCompatActivity() {
     private lateinit var lateCamCard: MaterialCardView
     private lateinit var lateQrBtn: MaterialButton
     private lateinit var lateCam: Cam
+    private lateinit var lateTorchBtn: MaterialButton
     private var lateScanOpen = false
 
     private var mode = Mode.NONE
+    private var torchOn = false
+    private val torchButtons = ArrayList<MaterialButton>()
     private var handled = false
     private var lastWrong = 0L
     private var built = false
@@ -121,11 +124,25 @@ class RingActivity : AppCompatActivity() {
             if (!running) {
                 v.resume()
                 running = true
+                if (torchOn) {
+                    // Kamera braucht kurz zum Öffnen
+                    h.postDelayed({ if (running && torchOn) view?.setTorchOn() }, 700)
+                    h.postDelayed({ if (running && torchOn) view?.setTorchOn() }, 1600)
+                }
+            }
+        }
+
+        fun torch(on: Boolean) {
+            if (!running) return
+            try {
+                if (on) view?.setTorchOn() else view?.setTorchOff()
+            } catch (e: Exception) {
             }
         }
 
         fun stop() {
             if (running) {
+                torch(false)
                 view?.pause()
                 running = false
             }
@@ -146,6 +163,7 @@ class RingActivity : AppCompatActivity() {
             finish()
             return
         }
+        torchOn = prefs.torch
         build()
     }
 
@@ -227,6 +245,7 @@ class RingActivity : AppCompatActivity() {
         htxt.addView(txt("Code scannen", 20f, Color.WHITE, F.bold))
         htxt.addView(txt("Danach klingelt es sofort wieder.", 14f, 0xAAFFFFFF.toInt()))
         head.addView(htxt, lp(0, WRAP, 1f))
+        head.addView(newTorchButton())
         scanBox.put(head, 28)
         val camCard = camCard()
         normalCam = Cam(camCard.getChildAt(0) as FrameLayout)
@@ -334,7 +353,13 @@ class RingActivity : AppCompatActivity() {
             render()
         }
         if (prefs.wakeCode == null && prefs.doorCode == null) lateQrBtn.visibility = View.GONE
-        col.put(lateQrBtn, 14)
+        val qrRow = hbox()
+        qrRow.addView(lateQrBtn, lp(0, WRAP, 1f))
+        lateTorchBtn = newTorchButton()
+        lateTorchBtn.visibility = View.GONE
+        qrRow.addView(space(8, 1))
+        qrRow.addView(lateTorchBtn)
+        col.put(qrRow, 14)
 
         lateCamCard = camCard()
         lateCamCard.visibility = View.GONE
@@ -361,6 +386,21 @@ class RingActivity : AppCompatActivity() {
         lateView.addView(stop, slp)
 
         root.addView(lateView, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    private fun newTorchButton(): MaterialButton {
+        val b = torchButton { toggleTorch() }
+        b.styleTorch(torchOn)
+        torchButtons.add(b)
+        return b
+    }
+
+    private fun toggleTorch() {
+        torchOn = !torchOn
+        prefs.torch = torchOn
+        for (b in torchButtons) b.styleTorch(torchOn)
+        normalCam.torch(torchOn)
+        lateCam.torch(torchOn)
     }
 
     private fun camCard(): MaterialCardView {
@@ -439,6 +479,7 @@ class RingActivity : AppCompatActivity() {
                 lateClock.text = "Es ist $time"
                 if (wordView.text.toString() != RingService.word) wordView.text = RingService.word
                 lateCamCard.visibility = if (lateScanOpen) View.VISIBLE else View.GONE
+                lateTorchBtn.visibility = if (lateScanOpen) View.VISIBLE else View.GONE
                 lateQrBtn.text = if (lateScanOpen) "QR-Code schließen" else "Oder mit QR-Code ausschalten"
                 if (lateScanOpen) lateCam.start() else lateCam.stop()
             }
@@ -556,11 +597,13 @@ class RingActivity : AppCompatActivity() {
             when (t) {
                 prefs.wakeCode -> {
                     handled = true
+                    lightsOut()
                     toast(if (RingService.escalated) "Na endlich. Jetzt aber schnell! 🏃" else "Guten Morgen! ☀️")
                     RingService.send(this@RingActivity, RingService.DONE)
                 }
                 prefs.doorCode -> {
                     handled = true
+                    lightsOut()
                     toast("Haustür-Code: heute keine Wecker mehr.")
                     RingService.send(this@RingActivity, RingService.DONE, door = true)
                 }
@@ -575,6 +618,12 @@ class RingActivity : AppCompatActivity() {
         }
 
         override fun possibleResultPoints(resultPoints: MutableList<ResultPoint>) {}
+    }
+
+    /** Nach erfolgreichem Scan: Taschenlampe sofort aus. */
+    private fun lightsOut() {
+        normalCam.torch(false)
+        lateCam.torch(false)
     }
 
     private fun emergency(step: Int) {

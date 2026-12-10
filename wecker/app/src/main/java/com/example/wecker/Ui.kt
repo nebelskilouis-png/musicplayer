@@ -260,6 +260,22 @@ fun Context.navRow(title: String, value: String, onClick: () -> Unit): LinearLay
     return row
 }
 
+/** Knopf für die Taschenlampe; [style] färbt ihn je nach Zustand. */
+fun Context.torchButton(onClick: () -> Unit): MaterialButton {
+    val b = button("Licht", Kind.SURFACE, R.drawable.ic_flashlight, onClick)
+    b.minHeight = dp(48)
+    return b
+}
+
+fun MaterialButton.styleTorch(on: Boolean) {
+    val bg = if (on) C.ACCENT else C.SURFACE2
+    val fg = if (on) android.graphics.Color.BLACK else C.TEXT
+    backgroundTintList = csl(bg)
+    setTextColor(fg)
+    iconTint = csl(fg)
+    text = if (on) "Licht an" else "Licht"
+}
+
 fun Context.toast(s: String) {
     Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 }
