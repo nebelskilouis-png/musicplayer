@@ -18,12 +18,25 @@ class Store(c: Context) {
         val arr = JSONArray(sp.getString("list", "[]"))
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
+            val start = o.getLong("start")
+            val name = o.optString("rep")
+            // Ältere Version: "Mo–Fr" und "Wöchentlich" sind jetzt gewählte Wochentage
+            val rep = when (name) {
+                "WORKDAYS", "WEEKLY" -> Rep.DAYS
+                else -> Rep.entries.firstOrNull { it.name == name } ?: Rep.NONE
+            }
+            val days = when (name) {
+                "WORKDAYS" -> 31
+                "WEEKLY" -> Days.of(start)
+                else -> o.optInt("days")
+            }
             out.add(
                 Reminder(
                     id = o.getInt("id"),
                     text = o.getString("text"),
-                    start = o.getLong("start"),
-                    rep = Rep.entries.firstOrNull { it.name == o.optString("rep") } ?: Rep.NONE,
+                    start = start,
+                    rep = rep,
+                    days = days,
                     due = o.optLong("due"),
                     snooze = o.optLong("snooze"),
                     open = o.optLong("open"),
@@ -44,7 +57,7 @@ class Store(c: Context) {
             if (r.done > 0 && r.id !in keep) continue
             arr.put(
                 JSONObject()
-                    .put("id", r.id).put("text", r.text).put("start", r.start).put("rep", r.rep.name)
+                    .put("id", r.id).put("text", r.text).put("start", r.start).put("rep", r.rep.name).put("days", r.days)
                     .put("due", r.due).put("snooze", r.snooze).put("open", r.open).put("done", r.done)
             )
         }

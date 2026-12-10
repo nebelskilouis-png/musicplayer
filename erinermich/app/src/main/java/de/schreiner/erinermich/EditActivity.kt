@@ -25,7 +25,9 @@ class EditActivity : AppCompatActivity() {
     private var rel = 10          // "in X Minuten", 0 = feste Zeit
     private var at = 0L
     private var rep = Rep.NONE
+    private var days = 0
     private var timeTouched = false
+    private var dateTouched = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +35,7 @@ class EditActivity : AppCompatActivity() {
         old = o
         if (o != null) {
             rep = o.rep
+            days = o.days
             val t = if (o.rep != Rep.NONE) o.due else o.next()
             if (t > 0) {
                 rel = 0
@@ -121,7 +124,7 @@ class EditActivity : AppCompatActivity() {
 
         val cur = Times.local(target())
         val own = hbox()
-        own.put(tile("Tag", Fmt.day(target())) {
+        own.put(tile(if (rep == Rep.NONE) "Tag" else "Ab", Fmt.day(target())) {
             pickDate(cur.toLocalDate()) { d ->
                 set(0, Times.ms(d.atTime(cur.hour, cur.minute)))
             }
@@ -140,14 +143,15 @@ class EditActivity : AppCompatActivity() {
         form.put(own, top = 8)
 
         form.put(head("Wie oft?"), top = 24)
-        grid(Rep.entries.map { r ->
-            chip(r.label, rep == r) {
-                hideKeys()
-                rep = r
-                timeTouched = true
-                render()
-            }
-        })
+        grid(listOf(repChip(Rep.NONE), repChip(Rep.DAILY)))
+        grid(listOf(repChip(Rep.DAYS)))
+        if (rep == Rep.DAYS) form.put(dayRow(), top = 8)
+        grid(listOf(repChip(Rep.MONTHLY), repChip(Rep.YEARLY)))
+        if (rep != Rep.NONE) {
+            val s = if (rep == Rep.DAYS && days == 0) "Wähle mindestens einen Tag"
+            else "Nächstes Mal: ${Fmt.moment(Times.after(minute(target()), rep, now, days))}"
+            form.put(txt(s, 16f, C.MUTED).apply { setPadding(dp(4), 0, 0, 0) }, top = 14)
+        }
 
         saveBtn.text = when {
             rep != Rep.NONE -> "Speichern"
@@ -156,10 +160,49 @@ class EditActivity : AppCompatActivity() {
         }
     }
 
+    private fun minute(ms: Long) = ms / 60_000L * 60_000L
+
+    private fun repChip(r: Rep) = chip(r.label, rep == r) {
+        hideKeys()
+        rep = r
+        if (r == Rep.DAYS && days == 0) days = Days.of(target())
+        timeTouched = true
+        render()
+    }
+
+    /**
+     * Tage einer laufenden Serie geändert: ab heute rechnen, nicht erst ab dem nächsten alten Termin.
+     * Sonst würde ein neu dazugewählter Tag diese Woche übersprungen.
+     */
+    private fun fromToday() {
+        val o = old ?: return
+        if (dateTouched || o.rep == Rep.NONE || o.due == 0L || o.start > System.currentTimeMillis()) return
+        at = Times.ms(Times.local(System.currentTimeMillis()).toLocalDate().atTime(Times.local(at).toLocalTime()))
+    }
+
+    /** Mo bis So zum An- und Ausschalten. */
+    private fun dayRow(): View {
+        val row = hbox()
+        for (i in 0..6) {
+            val on = Days.has(days, i)
+            val c = chip(Days.names[i], on) {
+                hideKeys()
+                days = days xor (1 shl i)
+                fromToday()
+                timeTouched = true
+                render()
+            }
+            c.contentDescription = Days.full[i] + if (on) ", an" else ", aus"
+            row.put(c, left = if (i == 0) 0 else 6, w = 0, h = dp(52), weight = 1f)
+        }
+        return row
+    }
+
     private fun set(relMin: Int, time: Long) {
         hideKeys()
         rel = relMin
         at = time
+        dateTouched = true
         timeTouched = true
         render()
     }
@@ -217,14 +260,18 @@ class EditActivity : AppCompatActivity() {
             finish()
             return
         }
-        // Feste Zeiten auf die volle Minute
-        val t = if (rel > 0) now + rel * 60_000L else at / 60_000L * 60_000L
+        if (rep == Rep.DAYS && days == 0) {
+            toast("Wähle mindestens einen Wochentag")
+            return
+        }
+        // Feste Zeiten und Wiederholungen auf die volle Minute
+        val t = if (rel > 0 && rep == Rep.NONE) now + rel * 60_000L else minute(target())
         if (rep == Rep.NONE && t <= now) {
             toast("Diese Zeit ist schon vorbei")
             return
         }
         val r = Reminder(id = o?.id ?: Store(this).newId(), text = text, start = t)
-        r.plan(t, rep, now)
+        r.plan(t, rep, now, days)
         Engine.put(this, r)
         toast("Ich erinnere dich: ${Fmt.moment(r.next())}")
         finish()

@@ -183,7 +183,7 @@ class MainActivity : AppCompatActivity() {
         } else if (r.rep != Rep.NONE) {
             val rr = hbox()
             rr.addView(icon(R.drawable.ic_repeat, C.MUTED, 16))
-            rr.put(txt(r.rep.label, 14f, C.MUTED), left = 6, w = WRAP)
+            rr.put(txt(if (r.rep == Rep.DAYS) Days.label(r.days) else r.rep.label, 14f, C.MUTED), left = 6, w = WRAP)
             col.put(rr, top = 2)
         }
         h.put(col, left = 16, w = 0, weight = 1f)
