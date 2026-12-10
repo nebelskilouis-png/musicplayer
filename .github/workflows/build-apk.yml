@@ -113,6 +113,16 @@ jobs:
           msg=$(grep -E "error:|e: |What went wrong|FAILED|Exception" -A2 thingol-build.log | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
           echo "::error title=Thingol-Build::$msg"
 
+      - name: ErinerMich bauen
+        id: erinermich
+        continue-on-error: true
+        run: |
+          cp android/app/ci-debug.keystore erinermich/ci-debug.keystore 2>/dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > erinermich/local.properties
+          gradle -p erinermich assembleRelease -PversionCode=$(( $(date +%s) / 60 )) --stacktrace
+          mkdir -p build
+          cp erinermich/app/build/outputs/apk/release/app-release.apk build/erinermich.apk
+
       - name: Release-Text (ohne Sitzungs-Links)
         env:
           MSG: ${{ github.event.head_commit.message }}
@@ -132,6 +142,7 @@ jobs:
             build/holzrechner.apk
             build/tresor.apk
             build/thingol.apk
+            build/erinermich.apk
 
   linux:
     # PC-Version (Linux Mint) – kommt in dasselbe Release
