@@ -209,8 +209,10 @@ class _HighlightEditorScreenState extends State<HighlightEditorScreen> {
     final at = _player.position;
     HapticFeedback.mediumImpact();
     AppSettings.instance.setHighlight(t.id!, at);
-    setState(() => _saved = at);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    // Meldung über die App (bleibt nach dem Schließen sichtbar), dann Editor schließen
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.pop(context);
+    messenger?.showSnackBar(SnackBar(
       duration: const Duration(seconds: 2),
       content: Text('Höhepunkt bei ${formatDuration(at)} festgelegt'),
     ));
