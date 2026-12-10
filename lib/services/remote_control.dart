@@ -333,15 +333,25 @@ class RemoteControl {
     };
   }
 
+  /// Stand, auf den sich beide Geräte zuletzt geeinigt haben (gesendet oder übernommen).
+  /// Eigene Änderungen werden immer gesendet; nur ein reines Echo davon nicht.
+  String? _sharedSig;
+
+  static String _sig(Map<String, Object?> snap) =>
+      '${snap['qh']}|${snap['k']}|${snap['i']}|${snap['play']}|${snap['sh']}|${snap['lp']}';
+
   void _changed({bool seek = false}) {
-    if (!linked || _applying > 0 || DateTime.now().isBefore(_quietUntil)) return;
+    if (!linked || _applying > 0) return;
     if (!_s.isMusicMode) return;
+    // Spulen, das gerade beim Übernehmen passiert ist, nicht zurückschicken
+    if (seek && DateTime.now().isBefore(_quietUntil)) return;
     if (seek) _pendingSeek = true;
     _localPendingUntil = DateTime.now().add(const Duration(milliseconds: 1500));
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 150), () {
       final sk = _pendingSeek;
       _pendingSeek = false;
+      if (!sk && _sig(snapshot(withKeys: false)) == _sharedSig) return; // nur Echo
       _send(seek: sk);
     });
   }
@@ -355,8 +365,9 @@ class RemoteControl {
     final keys = _localKeys;
     final qh = _queueId(keys);
     final withKeys = forceKeys || link || offer || qh != _lastSentQh;
+    final snap = snapshot(withKeys: withKeys);
     final body = {
-      ...snapshot(withKeys: withKeys),
+      ...snap,
       if (seek) 'seek': true,
       if (heartbeat) 'hb': true,
       if (link) 'link': 'controller',
@@ -381,6 +392,7 @@ class RemoteControl {
         return;
       }
       if (withKeys) _lastSentQh = qh;
+      _sharedSig = _sig(snap);
       if (keys.isNotEmpty) {
         // Drüben ist jetzt dieser Stand
         _peerQh = qh;
@@ -498,6 +510,7 @@ class RemoteControl {
     } finally {
       _quietUntil = DateTime.now().add(const Duration(milliseconds: 700));
       _applying--;
+      _sharedSig = _sig(snapshot(withKeys: false));
     }
   }
 
