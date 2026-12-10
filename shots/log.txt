@@ -1,0 +1,66 @@
+tap Neue Erinnerung: 540 2147
+tap In 30 Min: 793 813
+tap Uhrzeit: 793 1291
+tap Min erinnern: 540 2147
+tap Neue Erinnerung: 540 2147
+tap 08:00: 793 1143
+tap chentlich: 793 1740
+tap Speichern: 540 2147
+tap Neue Erinnerung: 540 2147
+tap 08:00: 793 1143
+tap chentlich: 793 1740
+tap Speichern: 540 2147
+tap Neue Erinnerung: 540 2147
+tap In 10 Min: 286 813
+tap Min erinnern: 540 2147
+        de.schreiner.erinermich
+        com.android.phone
+        com.android.shell
+        com.android.wallpaperbackup
+        com.android.emergency
+--
+    RTC_WAKEUP #15: Alarm{87a11db type 0 origWhen 1796913868273 whenElapsed 1237073 de.schreiner.erinermich}
+      tag=*walarm*:de.schreiner.erinermich/.AlarmReceiver
+      type=RTC_WAKEUP origWhen=2026-12-10 14:44:28.273 window=0 exactAllowReason=policy_permission repeatInterval=0 count=0 flags=0x9
+      policyWhenElapsed: requester=+17m24s211ms app_standby=-16s649ms device_idle=-- battery_saver=-16s649ms tare=-16s649ms
+      whenElapsed=+17m24s211ms maxWhenElapsed=+17m24s211ms
+      operation=PendingIntent{7cc8478: PendingIntentRecord{f412751 de.schreiner.erinermich broadcastIntent}}
+      idle-options=Bundle[{android.pendingIntent.backgroundActivityAllowed=false, android:broadcast.temporaryAppAllowlistReasonCode=302, android:broadcast.temporaryAppAllowlistDuration=10000, android:broadcast.is_alarm=true, android:broadcast.temporaryAppAllowlistReason=, android:broadcast.temporaryAppAllowlistType=0}]
+    ELAPSED #16: Alarm{25e9bb6 type 3 origWhen 1830137 whenElapsed 1830137 android}
+      tag=*alarm*:com.android.server.action.NETWORK_STATS_POLL
+      type=ELAPSED origWhen=+27m17s275ms window=+22m30s0ms repeatInterval=1800000 count=0 flags=0x8
+--
+    +8s470ms running, 1 wakeups, 1 alarms: u0a174:de.schreiner.erinermich
+      *walarm*:de.schreiner.erinermich/.AlarmReceiver
+    +4s686ms running, 0 wakeups, 2 alarms: u0a120:com.google.android.gms
+      *alarm*:com.google.android.gms.vision.DEPENDENCY
+    +3s341ms running, 0 wakeups, 1 alarms: u0a152:com.google.android.apps.wallpaper
+      *alarm*:com.google.android.apps.wallpaper/com.android.wallpaper.module.DailyLoggingAlarmReceiver
+--
+  u0a174:de.schreiner.erinermich +8s470ms running, 1 wakeups:
+    +8s470ms 1 wakes 1 alarms, last -25s62ms:
+      *walarm*:de.schreiner.erinermich/.AlarmReceiver
+  
+  Alarm manager stats:
+    REORDER_ALARMS_FOR_STANDBY: count=218, total=1.1ms, avg=0.005ms, max calls/s=187 max dur/s=0.2ms max time=0.2ms
+    NotificationRecord(0x0905a885: pkg=de.schreiner.erinermich user=UserHandle{0} id=4 tag=null importance=4 key=0|de.schreiner.erinermich|4|null|10174: Notification(channel=erinnerung shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0xffffd34d category=reminder groupKey=r4 actions=3 vis=PUBLIC))
+            tickerText=null
+            actions={
+                [0] "Erledigt" -> PendingIntent{8b6f9e8: PendingIntentRecord{e1482d9 de.schreiner.erinermich broadcastIntent (allowlist: 75315bc:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+                [1] "Nochmal in 10 Min" -> PendingIntent{77d4801: PendingIntentRecord{b7d7920 de.schreiner.erinermich broadcastIntent (allowlist: 75315bc:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+                [2] "Später …" -> PendingIntent{e0e26a6: PendingIntentRecord{b70049e de.schreiner.erinermich startActivity (allowlist: 75315bc:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+                android.title=String (Oma anrufen)
+                android.text=String (15:26)
+tap Nochmal in: 557 945
+tap ter …: 812 849
+tap Erledigt: 540 684
+tap Einstellungen: 992 252
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <int name="lastId" value="4" />
+    <string name="list">[{&quot;id&quot;:1,&quot;text&quot;:&quot;Leim kaufen&quot;,&quot;start&quot;:1796913868273,&quot;rep&quot;:&quot;NONE&quot;,&quot;due&quot;:1796913868273,&quot;snooze&quot;:0,&quot;open&quot;:0,&quot;done&quot;:0},{&quot;id&quot;:2,&quot;text&quot;:&quot;Berichtsheft schreiben&quot;,&quot;start&quot;:1796972400000,&quot;rep&quot;:&quot;WEEKLY&quot;,&quot;due&quot;:1796972400000,&quot;snooze&quot;:0,&quot;open&quot;:0,&quot;done&quot;:0},{&quot;id&quot;:3,&quot;text&quot;:&quot;Muell rausbringen&quot;,&quot;start&quot;:1796972400000,&quot;rep&quot;:&quot;WEEKLY&quot;,&quot;due&quot;:1796972400000,&quot;snooze&quot;:0,&quot;open&quot;:0,&quot;done&quot;:0},{&quot;id&quot;:4,&quot;text&quot;:&quot;Oma anrufen&quot;,&quot;start&quot;:1796912731471,&quot;rep&quot;:&quot;NONE&quot;,&quot;due&quot;:0,&quot;snooze&quot;:0,&quot;open&quot;:0,&quot;done&quot;:1796913491133}]</string>
+</map>
+        de.schreiner.erinermich
+    RTC_WAKEUP #13: Alarm{37e84cf type 0 origWhen 1796913868273 whenElapsed 1643868 de.schreiner.erinermich}
+      tag=*walarm*:de.schreiner.erinermich/.AlarmReceiver
+      operation=PendingIntent{6fce5c: PendingIntentRecord{7a31565 de.schreiner.erinermich broadcastIntent}}
