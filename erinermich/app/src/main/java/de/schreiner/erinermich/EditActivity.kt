@@ -27,6 +27,7 @@ class EditActivity : AppCompatActivity() {
     private var rep = Rep.NONE
     private var days = 0
     private var timeTouched = false
+    private var dateTouched = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,6 +170,16 @@ class EditActivity : AppCompatActivity() {
         render()
     }
 
+    /**
+     * Tage einer laufenden Serie geändert: ab heute rechnen, nicht erst ab dem nächsten alten Termin.
+     * Sonst würde ein neu dazugewählter Tag diese Woche übersprungen.
+     */
+    private fun fromToday() {
+        val o = old ?: return
+        if (dateTouched || o.rep == Rep.NONE || o.due == 0L || o.start > System.currentTimeMillis()) return
+        at = Times.ms(Times.local(System.currentTimeMillis()).toLocalDate().atTime(Times.local(at).toLocalTime()))
+    }
+
     /** Mo bis So zum An- und Ausschalten. */
     private fun dayRow(): View {
         val row = hbox()
@@ -177,6 +188,7 @@ class EditActivity : AppCompatActivity() {
             val c = chip(Days.names[i], on) {
                 hideKeys()
                 days = days xor (1 shl i)
+                fromToday()
                 timeTouched = true
                 render()
             }
@@ -190,6 +202,7 @@ class EditActivity : AppCompatActivity() {
         hideKeys()
         rel = relMin
         at = time
+        dateTouched = true
         timeTouched = true
         render()
     }

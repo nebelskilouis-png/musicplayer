@@ -1,9 +1,0 @@
-tap Neue Erinnerung: 
-tap Morgen 08:00: 
-tap Bestimmte: 
-tap Montag: 
-tap Mittwoch: 
-tap Speichern: 
-tap Alt woche: 641 804
-<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
-<map><int name="lastId" value="2" /><string name="list">[{&quot;id&quot;:1,&quot;text&quot;:&quot;Alt Mo-Fr&quot;,&quot;start&quot;:1797490800000,&quot;rep&quot;:&quot;WORKDAYS&quot;,&quot;due&quot;:1797490800000},{&quot;id&quot;:2,&quot;text&quot;:&quot;Alt woche&quot;,&quot;start&quot;:1797490800000,&quot;rep&quot;:&quot;WEEKLY&quot;,&quot;due&quot;:1797490800000}]</string></map>
