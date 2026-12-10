@@ -30,7 +30,8 @@ Future<void> jumpToHighlight() async {
   if (!s.player.playing) await s.togglePlay();
 }
 
-/// Knopf "Zum Höhepunkt" – nur sichtbar, wenn der aktuelle Song einen hat.
+/// Knopf "Zum Höhepunkt". Hat der Song noch keinen, steht dort dezent
+/// "Höhepunkt festlegen" und öffnet den Editor.
 /// [compact]: kleine Variante für die PC-Leiste.
 class HighlightJumpButton extends StatelessWidget {
   final bool compact;
@@ -43,27 +44,35 @@ class HighlightJumpButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([s.changes, s.mode, st.highlights]),
       builder: (context, _) {
-        final at = s.isMusicMode ? st.highlightOf(s.currentTrack?.id) : null;
-        if (at == null) return const SizedBox.shrink();
-        final label = compact ? 'Höhepunkt' : 'Zum Höhepunkt  ·  ${formatDuration(at)}';
+        final track = s.currentTrack;
+        if (!s.isMusicMode || track?.id == null) return const SizedBox.shrink();
+        final at = st.highlightOf(track!.id);
+        final has = at != null;
+        final label = has
+            ? (compact ? 'Höhepunkt' : 'Zum Höhepunkt  ·  ${formatDuration(at)}')
+            : (compact ? 'Festlegen' : 'Höhepunkt festlegen');
         return Tooltip(
-          message: 'Zum Höhepunkt springen (${formatDuration(at)})',
+          message: has ? 'Zum Höhepunkt springen (${formatDuration(at)})' : 'Höhepunkt für diesen Song festlegen',
           child: Material(
-            color: AppColors.accent.withValues(alpha: compact ? 0.28 : 0.35),
-            shape: const StadiumBorder(side: BorderSide(color: AppColors.accentLight, width: 1)),
+            color: has ? AppColors.accent.withValues(alpha: compact ? 0.28 : 0.35) : Colors.transparent,
+            shape: StadiumBorder(
+                side: BorderSide(color: has ? AppColors.accentLight : Colors.white24, width: 1)),
             child: InkWell(
               customBorder: const StadiumBorder(),
-              onTap: jumpToHighlight,
+              onTap: has ? jumpToHighlight : () => openHighlightEditor(context, track),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: compact ? 6 : 8),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(highlightIcon, size: compact ? 18 : 20, color: AppColors.accentLight),
+                    Icon(highlightIcon,
+                        size: compact ? 18 : 20, color: has ? AppColors.accentLight : Colors.white54),
                     const SizedBox(width: 4),
                     Text(label,
-                        style:
-                            TextStyle(fontSize: compact ? 12 : 14, fontWeight: FontWeight.w800, color: Colors.white)),
+                        style: TextStyle(
+                            fontSize: compact ? 12 : 14,
+                            fontWeight: has ? FontWeight.w800 : FontWeight.w600,
+                            color: has ? Colors.white : Colors.white60)),
                   ],
                 ),
               ),

@@ -90,7 +90,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     child: LayoutBuilder(builder: (context, box) {
                       // Cover nur so groß, dass die Steuerung bequem darunter passt.
                       // Freier Platz wird gleichmäßig oben und unten verteilt.
-                      final hl = AppSettings.instance.highlightOf(track.id) != null ? 44.0 : 0.0;
+                      const hl = 44.0; // Höhepunkt-Knopf unter Play/Pause
                       final size = max(120.0, min(box.maxWidth, min(box.maxHeight * 0.5, box.maxHeight - 380 - hl)));
                       return SingleChildScrollView(
                         physics: const ClampingScrollPhysics(),
@@ -165,7 +165,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                     const SizedBox(height: 12),
                                     _progress(),
                                     _controls(),
-                                    // Höhepunkt-Knopf direkt unter Play/Pause (nur wenn festgelegt)
+                                    // Höhepunkt-Knopf direkt unter Play/Pause (ohne Höhepunkt: festlegen)
                                     const HighlightJumpButton(),
                                     _bottomRow(),
                                     const Spacer(),
