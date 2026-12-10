@@ -1,0 +1,13 @@
+tap Neue Erinnerung: 540 2147
+tap Morgen 08:00: 286 1143
+tap Bestimmte: 540 1740
+tap Montag: 107 1642
+tap Mittwoch: 395 1642
+tap Speichern: 540 2147
+tap Alt woche: 641 1162
+tap Montag: 107 1642
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <int name="lastId" value="3" />
+    <string name="list">[{&quot;id&quot;:1,&quot;text&quot;:&quot;Alt Mo-Fr&quot;,&quot;start&quot;:1797490800000,&quot;rep&quot;:&quot;DAYS&quot;,&quot;days&quot;:31,&quot;due&quot;:1797490800000,&quot;snooze&quot;:0,&quot;open&quot;:0,&quot;done&quot;:0},{&quot;id&quot;:2,&quot;text&quot;:&quot;Alt woche&quot;,&quot;start&quot;:1796281200000,&quot;rep&quot;:&quot;DAYS&quot;,&quot;days&quot;:8,&quot;due&quot;:1797490800000,&quot;snooze&quot;:0,&quot;open&quot;:0,&quot;done&quot;:0},{&quot;id&quot;:3,&quot;text&quot;:&quot;Muell rausbringen&quot;,&quot;start&quot;:1796972400000,&quot;rep&quot;:&quot;DAYS&quot;,&quot;days&quot;:21,&quot;due&quot;:1796972400000,&quot;snooze&quot;:0,&quot;open&quot;:0,&quot;done&quot;:0}]</string>
+</map>
