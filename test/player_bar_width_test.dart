@@ -12,6 +12,8 @@ void main() {
     AudiobookService.instance;
     AppSettings.instance.pcBarLyrics.value = true;
     AppSettings.instance.pcBarQueue.value = true;
+    AppSettings.instance.musicSpeedFeature.value = true;
+    AppSettings.instance.pcBarSpeed.value = true;
   });
   for (final w in [1920.0, 1200.0, 1080.0, 900.0, 768.0, 600.0, 480.0]) {
     testWidgets('Player-Leiste passt bei Breite $w', (tester) async {

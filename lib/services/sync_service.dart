@@ -764,6 +764,17 @@ class SyncReceiver {
     }
     st.setString(st.favoriteIds, set.join(','));
 
+    // Höhepunkte übernehmen (k -> ms)
+    final hl = body['highlights'];
+    if (hl is Map) {
+      final changes = <int, int?>{};
+      hl.forEach((k, v) {
+        final id = trackIds[int.tryParse('$k') ?? -1];
+        if (id != null && v is num) changes[id] = v.toInt();
+      });
+      if (changes.isNotEmpty) st.setHighlights(changes);
+    }
+
     await saveMap(map);
     MusicScanner.libraryChanged.value++;
     _log('FERTIG: ${pls.length} Playlists, $songs Songs.');
@@ -887,6 +898,10 @@ class SyncSender {
       final res = await _link.request('POST', '/sync/apply', timeout: const Duration(minutes: 3), body: {
         'playlists': [for (final pl in playlists) {'id': pl['id'], 'name': pl['name'], 'tracks': pl['tracks']}],
         'favorites': favs,
+        'highlights': {
+          for (final e in AppSettings.instance.highlightMap.entries)
+            if (files.containsKey(e.key)) '${e.key}': e.value,
+        },
       }) as Map;
 
       // Zuordnung auch hier merken (Playlist drüben -> Playlist hier), damit der Abgleich

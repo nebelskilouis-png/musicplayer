@@ -75,6 +75,11 @@ class LyricsView extends StatefulWidget {
   final double alignment; // wo die aktuelle Zeile steht (0 = oben, 1 = unten)
   final Widget? footer;
 
+  /// Eigener Player (z.B. Höhepunkt-Editor) statt des Haupt-Players
+  final Stream<Duration>? positionStream;
+  final Duration Function()? position;
+  final void Function(Duration)? onSeek;
+
   const LyricsView({
     super.key,
     required this.lyrics,
@@ -83,6 +88,9 @@ class LyricsView extends StatefulWidget {
     this.padding = const EdgeInsets.fromLTRB(24, 24, 24, 160),
     this.alignment = 0.35,
     this.footer,
+    this.positionStream,
+    this.position,
+    this.onSeek,
   });
 
   @override
@@ -148,9 +156,11 @@ class _LyricsViewState extends State<LyricsView> {
         return false;
       },
       child: StreamBuilder<Duration>(
-        stream: s.player.positionStream,
+        stream: widget.positionStream ?? s.player.positionStream,
         builder: (context, snap) {
-          final pos = s.musicActive ? (snap.data ?? Duration.zero) : s.musicPosition;
+          final pos = widget.position != null
+              ? widget.position!()
+              : (s.musicActive ? (snap.data ?? Duration.zero) : s.musicPosition);
           final line = _lineFor(pos);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _follow(line);
@@ -182,7 +192,7 @@ class _LyricsViewState extends State<LyricsView> {
               if (!widget.interactive) return padded;
               return InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () => s.seekMusic(ln.time),
+                onTap: () => widget.onSeek != null ? widget.onSeek!(ln.time) : s.seekMusic(ln.time),
                 child: padded,
               );
             },

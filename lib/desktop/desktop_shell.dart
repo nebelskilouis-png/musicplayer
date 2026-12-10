@@ -22,6 +22,8 @@ import '../services/music_scanner.dart';
 import '../services/playlist_sort.dart';
 import '../services/preview_service.dart';
 import '../services/remote_control.dart';
+import '../widgets/highlight.dart';
+import '../widgets/song_options.dart';
 import '../widgets/remote_player.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
@@ -963,6 +965,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
         st.pcWaveDir,
         st.pcLyricsAround,
         st.pcLyricsSize,
+        st.highlights,
       ]),
       builder: (context, _) {
         final book = Transport.instance.isBook;
@@ -1014,6 +1017,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => Transport.instance.toggle(),
+                    onSecondaryTap: (book || t == null) ? null : () => showTrackOptionsSheet(context, t),
                     child: MouseRegion(cursor: SystemMouseCursors.click, child: const SizedBox.expand()),
                   ),
                   if (st.pcBigMode.value == 0 || st.pcBigMode.value == 2)
@@ -1053,36 +1057,60 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                     left: 40,
                     right: 40,
                     bottom: 36,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: titleSize,
-                                fontWeight: FontWeight.w900,
-                                height: 1.05,
-                                shadows: const [Shadow(blurRadius: 12, color: Colors.black)])),
-                        const SizedBox(height: 6),
-                        Text(sub,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: titleSize * 0.45,
-                                color: Colors.white70,
-                                shadows: const [Shadow(blurRadius: 10, color: Colors.black)])),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: titleSize,
+                                      fontWeight: FontWeight.w900,
+                                      height: 1.05,
+                                      shadows: const [Shadow(blurRadius: 12, color: Colors.black)])),
+                              const SizedBox(height: 6),
+                              Text(sub,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: titleSize * 0.45,
+                                      color: Colors.white70,
+                                      shadows: const [Shadow(blurRadius: 10, color: Colors.black)])),
+                            ],
+                          ),
+                        ),
+                        if (!book)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 16, bottom: 6),
+                            child: HighlightJumpButton(),
+                          ),
                       ],
                     ),
                   ),
                   Positioned(
                     top: 12,
                     right: 12,
-                    child: IconButton.filledTonal(
-                      tooltip: 'Verkleinern (Esc)',
-                      onPressed: widget.onClose,
-                      icon: const Icon(Icons.close_fullscreen),
+                    child: Row(
+                      children: [
+                        if (!book && t != null) ...[
+                          IconButton.filledTonal(
+                            tooltip: 'Mehr zum Song (Höhepunkt festlegen …)',
+                            onPressed: () => showTrackOptionsSheet(context, t),
+                            icon: const Icon(Icons.more_vert),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        IconButton.filledTonal(
+                          tooltip: 'Verkleinern (Esc)',
+                          onPressed: widget.onClose,
+                          icon: const Icon(Icons.close_fullscreen),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -1447,6 +1475,7 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
         AppSettings.instance.musicSpeedFeature,
         AppSettings.instance.musicSpeedPct,
         RemoteControl.instance.remote,
+        AppSettings.instance.highlights,
       ]),
       builder: (context, _) {
         final book = t.isBook;
@@ -1458,6 +1487,8 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
             book ? b?.coverPath : (track == null ? null : (CoverService.instance.pathFor(track) ?? s.currentCoverPath));
         final hasSomething = book ? b != null : track != null;
         final fav = !book && AppSettings.instance.isFavorite(track?.id);
+        // Schmales Fenster (z.B. Bildschirm hochkant): rechts mehr Platz für die Knöpfe
+        final narrow = MediaQuery.sizeOf(context).width < 1400;
 
         return Container(
           height: 92,
@@ -1507,12 +1538,17 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
                                   size: 20, color: fav ? AppColors.accentLight : AppColors.textSecondary),
                               onPressed: t.toggleFavorite,
                             ),
+                          if (!book)
+                            const Padding(
+                              padding: EdgeInsets.only(left: 4, right: 8),
+                              child: HighlightJumpButton(compact: true),
+                            ),
                         ],
                       ),
               ),
               // ---- Mitte: Steuerung + Fortschritt ----
               Expanded(
-                flex: 4,
+                flex: narrow ? 3 : 4,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -1579,7 +1615,7 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
               ),
               // ---- rechts: Lautstärke etc. ----
               Expanded(
-                flex: 3,
+                flex: narrow ? 4 : 3,
                 child: LayoutBuilder(builder: (context, c) => _rightControls(book, c.maxWidth)),
               ),
             ],
@@ -1600,13 +1636,15 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
     final speedOn = !book && st.musicSpeedFeature.value && st.pcBarSpeed.value;
     final speedColor = st.musicSpeedPct.value == 100 ? AppColors.textSecondary : AppColors.accentLight;
 
-    // (Priorität: kleiner = wichtiger, Breite, Knopf, Menüeintrag)
-    final items = <({int prio, double w, Widget button, PopupMenuEntry<void> entry})>[];
-    void add(int prio, IconData icon, String tip, bool active, VoidCallback onTap) {
+    // (Priorität: kleiner = wichtiger, Gruppe, Breite, Knopf, Menüeintrag)
+    final items = <({int prio, int group, double w, Widget button, PopupMenuEntry<void> entry})>[];
+    void add(int prio, int group, IconData icon, String label, String tip, bool active, VoidCallback onTap,
+        {double w = 54}) {
       items.add((
         prio: prio,
-        w: btn,
-        button: _barToggle(icon, tip, active, onTap),
+        group: group,
+        w: w,
+        button: _labeled(icon, label, tip, active, onTap, w: w),
         entry: PopupMenuItem<void>(
           onTap: onTap,
           child: Row(children: [
@@ -1621,12 +1659,12 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
     if (speedOn) {
       items.add((
         prio: 5,
-        w: 64,
-        button: TextButton(
-          onPressed: () => showMusicSpeedSheet(context),
-          child: Text(formatSpeed(st.musicSpeedPct.value),
-              style: TextStyle(fontWeight: FontWeight.w800, color: speedColor)),
-        ),
+        group: 0,
+        w: 54,
+        button: _labeled(
+            Icons.speed, 'Tempo', 'Tempo', st.musicSpeedPct.value != 100, () => showMusicSpeedSheet(context),
+            top: Text(formatSpeed(st.musicSpeedPct.value),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: speedColor))),
         entry: PopupMenuItem<void>(
           onTap: () => showMusicSpeedSheet(context),
           child: Row(children: [
@@ -1638,19 +1676,23 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
       ));
     }
     if (!book && st.pcBarLyrics.value) {
-      add(3, Icons.lyrics_outlined, 'Lyrics am Rand (Strg+K)', widget.lyricsOpen && !widget.lyricsBig, widget.onLyrics);
-      add(4, Icons.fit_screen_outlined, 'Lyrics groß (Strg+Shift+K)', widget.lyricsBig, widget.onLyricsBig);
+      add(3, 1, Icons.mic_none, 'Lyrics', 'Lyrics am Rand (Strg+K)', widget.lyricsOpen && !widget.lyricsBig,
+          widget.onLyrics);
+      add(4, 1, Icons.subtitles_outlined, 'Lyrics groß', 'Lyrics groß (Strg+Shift+K)', widget.lyricsBig,
+          widget.onLyricsBig,
+          w: 66);
     }
     if (st.pcBarQueue.value) {
-      add(1, Icons.queue_music, 'Warteschlange (Strg+Q)', widget.queueOpen, widget.onQueue);
+      add(1, 1, Icons.format_list_numbered, 'Warteschlange', 'Warteschlange (Strg+Q)', widget.queueOpen, widget.onQueue,
+          w: 80);
     }
-    add(0, onPeer ? Icons.speaker_group : Icons.devices, 'Wo spielt die Musik? (dieser PC oder Handy)', onPeer,
-        () => showPlaybackTargetSheet(context));
-    add(2, widget.big ? Icons.close_fullscreen : Icons.open_in_full,
+    add(0, 2, onPeer ? Icons.speaker_group : Icons.devices, 'Ausgabe', 'Wo spielt die Musik? (dieser PC oder Handy)',
+        onPeer, () => showPlaybackTargetSheet(context));
+    add(2, 2, widget.big ? Icons.close_fullscreen : Icons.open_in_full, 'Player',
         widget.big ? 'Großen Player schließen (Esc)' : 'Großer Player (Strg+P)', widget.big, widget.onBig);
 
-    // Platz: Stumm-Knopf + Regler (mind. 70) bleiben immer
-    final room = width - btn - 70;
+    // Platz: Stumm-Knopf + Regler (mind. 70) + Trennstriche bleiben immer
+    final room = width - btn - 70 - 2 * 13;
     var shown = [...items];
     double sum(List l) => l.fold(0.0, (a, e) => a + (e.w as double));
     if (sum(shown) > room) {
@@ -1662,13 +1704,23 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
     }
     final hidden = items.where((e) => !shown.contains(e)).toList();
     final menuRoom = room - sum(shown) - (hidden.isEmpty ? 0 : btn);
+    const divider = SizedBox(
+      width: 13,
+      child: Center(child: SizedBox(width: 1, height: 30, child: ColoredBox(color: Colors.white12))),
+    );
+    final visible = [
+      for (final it in items)
+        if (shown.contains(it)) it
+    ];
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
         if (menuRoom > 120) const Flexible(child: LinkedOutputLabel()),
-        for (final it in items)
-          if (shown.contains(it)) it.button,
+        for (var i = 0; i < visible.length; i++) ...[
+          if (i > 0 && visible[i].group != visible[i - 1].group) divider,
+          visible[i].button,
+        ],
         if (hidden.isNotEmpty)
           PopupMenuButton<void>(
             tooltip: 'Mehr',
@@ -1678,6 +1730,7 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
                 if (hidden.contains(it)) it.entry
             ],
           ),
+        divider,
         Flexible(
           child: ValueListenableBuilder<double>(
             valueListenable: t.volume,
@@ -1713,12 +1766,42 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
     );
   }
 
-  Widget _barToggle(IconData icon, String tip, bool active, VoidCallback onTap) {
-    return IconButton(
-      tooltip: tip,
-      isSelected: active,
-      icon: Icon(icon, size: 20, color: active ? AppColors.accentLight : AppColors.textSecondary),
-      onPressed: onTap,
+  /// Knopf mit Symbol und kleiner Beschriftung darunter (deutlicher als nur Symbole)
+  Widget _labeled(IconData icon, String label, String tip, bool active, VoidCallback onTap,
+      {double w = 54, Widget? top}) {
+    final color = active ? AppColors.accentLight : AppColors.textSecondary;
+    return Tooltip(
+      message: tip,
+      child: SizedBox(
+        width: w,
+        child: Material(
+          color: active ? AppColors.accent.withValues(alpha: 0.22) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 22,
+                    child: Center(
+                        child: top ?? Icon(icon, size: 22, color: active ? AppColors.accentLight : Colors.white70)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      softWrap: false,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: color)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

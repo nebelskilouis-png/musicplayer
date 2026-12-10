@@ -24,6 +24,8 @@ class AppSettings {
   final carCoverBackground = ValueNotifier<bool>(true); // Auto-Modus: Song-Cover hinter Play-Button
   /// Lieblingssongs (Track-IDs, kommagetrennt). Gilt in allen Playlists.
   final favoriteIds = ValueNotifier<String>('');
+  /// Höhepunkte: "trackId:ms,trackId:ms"
+  final highlights = ValueNotifier<String>('');
   /// Wie oft ein Lieblingssong im Shuffle vorkommt (1 = normal, 2, 3)
   final favoriteWeight = ValueNotifier<int>(2);
 
@@ -175,6 +177,7 @@ class AppSettings {
     'sleep_presets': sleepPresets,
     'book_speed_recent': bookSpeedRecent,
     'favorite_ids': favoriteIds,
+    'highlights': highlights,
     'sync_music_root': syncMusicRoot,
     'sync_last_ip': syncLastIp,
     'music_speed_presets': musicSpeedPresets,
@@ -250,6 +253,42 @@ class AppSettings {
     if (now) s.add(trackId);
     setString(favoriteIds, s.join(','));
     return now;
+  }
+
+  // ---------- Höhepunkte ----------
+  Map<int, int>? _hlCache;
+  String? _hlCacheSrc;
+
+  /// Track-Id -> Stelle des Höhepunkts (ms)
+  Map<int, int> get highlightMap {
+    if (_hlCache == null || _hlCacheSrc != highlights.value) {
+      _hlCacheSrc = highlights.value;
+      final m = <int, int>{};
+      for (final part in highlights.value.split(',')) {
+        final kv = part.split(':');
+        if (kv.length != 2) continue;
+        final id = int.tryParse(kv[0].trim());
+        final ms = int.tryParse(kv[1].trim());
+        if (id != null && ms != null && ms >= 0) m[id] = ms;
+      }
+      _hlCache = m;
+    }
+    return _hlCache!;
+  }
+
+  Duration? highlightOf(int? trackId) {
+    final ms = trackId == null ? null : highlightMap[trackId];
+    return ms == null ? null : Duration(milliseconds: ms);
+  }
+
+  /// Höhepunkt setzen (null = entfernen)
+  void setHighlight(int trackId, Duration? at) => setHighlights({trackId: at?.inMilliseconds});
+
+  /// Mehrere auf einmal setzen (Wert null = entfernen)
+  void setHighlights(Map<int, int?> changes) {
+    final m = Map<int, int>.of(highlightMap);
+    changes.forEach((id, ms) => ms == null ? m.remove(id) : m[id] = ms);
+    setString(highlights, [for (final e in m.entries) '${e.key}:${e.value}'].join(','));
   }
 
   Future<void> load() async {

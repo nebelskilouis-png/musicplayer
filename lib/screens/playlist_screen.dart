@@ -23,6 +23,7 @@ import '../widgets/edit_track.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import '../widgets/add_to_playlist.dart';
+import '../widgets/highlight.dart';
 import '../widgets/common.dart';
 
 class _Section {
@@ -725,6 +726,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             SheetHeader(
                 coverPath: CoverService.instance.pathFor(t) ?? _coverPath, title: t.title, subtitle: t.artist),
             const Divider(height: 1),
+            HighlightSheetItem(track: t, pageContext: context),
             SheetItem(
               icon: Icons.edit_outlined,
               label: 'Song bearbeiten (Name, Künstler, Cover)',

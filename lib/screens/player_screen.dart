@@ -13,6 +13,8 @@ import '../widgets/common.dart';
 import '../widgets/output_indicator.dart';
 import '../widgets/headset_toggle.dart';
 import '../widgets/lyrics_view.dart';
+import '../widgets/highlight.dart';
+import '../widgets/song_options.dart';
 import 'book_player_screen.dart';
 import 'car_mode_screen.dart';
 import 'lyrics_screen.dart';
@@ -59,7 +61,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([s.changes, CoverService.instance.version]),
+      listenable: Listenable.merge([s.changes, CoverService.instance.version, AppSettings.instance.highlights]),
       builder: (context, _) {
         final track = s.currentTrack;
         if (track == null) {
@@ -88,84 +90,88 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     child: LayoutBuilder(builder: (context, box) {
                       // Cover nur so groß, dass die Steuerung bequem darunter passt.
                       // Freier Platz wird gleichmäßig oben und unten verteilt.
-                      final size = max(120.0, min(box.maxWidth, min(box.maxHeight * 0.5, box.maxHeight - 380)));
+                      final hl = AppSettings.instance.highlightOf(track.id) != null ? 44.0 : 0.0;
+                      final size = max(120.0, min(box.maxWidth, min(box.maxHeight * 0.5, box.maxHeight - 380 - hl)));
                       return SingleChildScrollView(
                         physics: const ClampingScrollPhysics(),
                         child: Column(
                           children: [
                             // Seite 1: der Player, genau eine Bildschirmhöhe
                             SizedBox(
-                              height: box.maxHeight,
-                              child: Column(
-                      children: [
-                        _topBar(),
-                        const OutputIndicator(), // Kopfhörer oder Lautsprecher?
-                        const Spacer(),
-                        _SwipeCover(
-                              onNext: s.next,
-                              onPrevious: s.previous,
-                              child: Center(
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(8),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.5),
-                                        blurRadius: 40,
-                                        offset: const Offset(0, 16),
+                                height: box.maxHeight,
+                                child: Column(
+                                  children: [
+                                    _topBar(),
+                                    const OutputIndicator(), // Kopfhörer oder Lautsprecher?
+                                    const Spacer(),
+                                    _SwipeCover(
+                                      onNext: s.next,
+                                      onPrevious: s.previous,
+                                      child: Center(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(8),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(alpha: 0.5),
+                                                blurRadius: 40,
+                                                offset: const Offset(0, 16),
+                                              ),
+                                            ],
+                                          ),
+                                          child: CoverArt(path: cover, size: size, radius: 8),
+                                        ),
                                       ),
-                                    ],
-                                  ),
-                                  child: CoverArt(path: cover, size: size, radius: 8),
-                                ),
-                              ),
-                            ),
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(track.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                                  const SizedBox(height: 4),
-                                  Text(track.artist,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 16, color: AppColors.textSecondary)),
-                                ],
-                              ),
-                            ),
-                            if (track.id != null)
-                              ValueListenableBuilder<String>(
-                                valueListenable: AppSettings.instance.favoriteIds,
-                                builder: (context, _, __) {
-                                  final fav = AppSettings.instance.isFavorite(track.id);
-                                  return IconButton(
-                                    tooltip: fav ? 'Kein Lieblingssong mehr' : 'Als Lieblingssong markieren',
-                                    iconSize: 28,
-                                    icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
-                                        color: fav ? AppColors.accentLight : AppColors.textSecondary),
-                                    onPressed: () {
-                                      HapticFeedback.lightImpact();
-                                      AppSettings.instance.toggleFavorite(track.id!);
-                                    },
-                                  );
-                                },
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        _progress(),
-                        _controls(),
-                        _bottomRow(),
-                        const Spacer(),
-                        const SizedBox(height: 16),
-                      ],
-                    )),
+                                    ),
+                                    const SizedBox(height: 28),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(track.title,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                                              const SizedBox(height: 4),
+                                              Text(track.artist,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 16, color: AppColors.textSecondary)),
+                                            ],
+                                          ),
+                                        ),
+                                        if (track.id != null)
+                                          ValueListenableBuilder<String>(
+                                            valueListenable: AppSettings.instance.favoriteIds,
+                                            builder: (context, _, __) {
+                                              final fav = AppSettings.instance.isFavorite(track.id);
+                                              return IconButton(
+                                                tooltip:
+                                                    fav ? 'Kein Lieblingssong mehr' : 'Als Lieblingssong markieren',
+                                                iconSize: 28,
+                                                icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
+                                                    color: fav ? AppColors.accentLight : AppColors.textSecondary),
+                                                onPressed: () {
+                                                  HapticFeedback.lightImpact();
+                                                  AppSettings.instance.toggleFavorite(track.id!);
+                                                },
+                                              );
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    _progress(),
+                                    _controls(),
+                                    // Höhepunkt-Knopf direkt unter Play/Pause (nur wenn festgelegt)
+                                    const HighlightJumpButton(),
+                                    _bottomRow(),
+                                    const Spacer(),
+                                    const SizedBox(height: 16),
+                                  ],
+                                )),
                             // Darunter: Lyrics (wie bei Spotify, erst beim Runterscrollen sichtbar)
                             LyricsPreviewCard(onOpen: () => openLyrics(context)),
                             const SizedBox(height: 32),
@@ -212,9 +218,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
               tooltip: 'Schleife beenden – zurück zur Warteschlange',
               icon: const Icon(Icons.repeat_on, color: AppColors.accentLight),
               onPressed: () => s.endLoop(),
-            )
-          else
-            const SizedBox(width: 48),
+            ),
+          IconButton(
+            tooltip: 'Mehr zum Song',
+            icon: const Icon(Icons.more_vert),
+            onPressed: s.currentTrack == null ? null : () => showTrackOptionsSheet(context, s.currentTrack!),
+          ),
         ],
       ),
     );
@@ -226,13 +235,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       builder: (context, snap) {
         // Läuft gerade das Hörbuch, zeigt der Musik-Player die gemerkte Stelle.
         final active = s.musicActive;
-        final duration = (active ? s.player.duration : null) ??
-            Duration(milliseconds: s.currentTrack?.durationMs ?? 0);
+        final duration = (active ? s.player.duration : null) ?? Duration(milliseconds: s.currentTrack?.durationMs ?? 0);
         final maxMs = max(duration.inMilliseconds.toDouble(), 1.0);
         final live = active ? (snap.data ?? Duration.zero) : s.musicPosition;
-        final posMs = (_dragMs ?? live.inMilliseconds.toDouble())
-            .clamp(0.0, maxMs)
-            .toDouble();
+        final posMs = (_dragMs ?? live.inMilliseconds.toDouble()).clamp(0.0, maxMs).toDouble();
         return Column(
           children: [
             SliderTheme(
@@ -263,8 +269,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 children: [
                   Text(formatDuration(Duration(milliseconds: posMs.round())),
                       style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                  Text(formatDuration(duration),
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                  Text(formatDuration(duration), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                 ],
               ),
             ),
@@ -377,8 +382,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 : TextButton(
                     onPressed: () => showMusicSpeedSheet(context),
                     child: Text(formatSpeed(pct),
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.accentLight)),
+                        style:
+                            const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.accentLight)),
                   );
           },
         ),
@@ -413,7 +418,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       isScrollControlled: true,
       context: context,
       builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(child: Column(
+        child: SingleChildScrollView(
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
@@ -584,8 +590,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _queueTile(int idx,
-      {bool highlight = false, VoidCallback? onTap, VoidCallback? onRemove, int? dragIndex}) {
+  Widget _queueTile(int idx, {bool highlight = false, VoidCallback? onTap, VoidCallback? onRemove, int? dragIndex}) {
     final t = s.currentQueue[idx];
     return InkWell(
       onTap: onTap,
@@ -646,8 +651,7 @@ class _SwipeCover extends StatefulWidget {
 }
 
 class _SwipeCoverState extends State<_SwipeCover> with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 180));
+  late final AnimationController _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 180));
   Animation<double>? _anim;
   double _dx = 0;
   double _width = 300;
@@ -707,7 +711,6 @@ class _SwipeCoverState extends State<_SwipeCover> with SingleTickerProviderState
     });
   }
 }
-
 
 /// Musik-Tempo: Regler + feste Schnellwahl (in den Einstellungen änderbar).
 void showMusicSpeedSheet(BuildContext context) {
@@ -794,8 +797,8 @@ void showMusicSpeedSheet(BuildContext context) {
                           onTap: () => apply(p),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                            child: Text(formatSpeed(p),
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                            child:
+                                Text(formatSpeed(p), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                           ),
                         ),
                       ),

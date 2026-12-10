@@ -157,6 +157,7 @@ void main() {
         },
       ],
       'favorites': [2],
+      'highlights': {'2': 61500, '99': 5},
     });
     expect(r.$1, 200);
     expect((r.$2 as Map)['map'], {'7': pid}, reason: 'bestehende Playlist per Name gefunden');
@@ -165,6 +166,9 @@ void main() {
     expect(rows.map((e) => e['title']), ['Song B (umbenannt)', 'Song A']);
     expect(rows.first['section_name'], 'Intro');
     expect(AppSettings.instance.isFavorite(rows.first['id'] as int), isTrue);
+    expect(AppSettings.instance.highlightOf(rows.first['id'] as int), const Duration(milliseconds: 61500),
+        reason: 'Höhepunkt kommt mit');
+    expect(AppSettings.instance.highlightMap.length, 1, reason: 'unbekannter Song wird ignoriert');
 
     // Zweiter Abgleich: auf dem Handy wurde Song A entfernt -> hier auch weg, keine Kopie nötig
     r = await call('POST', '/sync/plan', body: {
