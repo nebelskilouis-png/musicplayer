@@ -25,11 +25,11 @@ echo "== 4/5 GitHub-Login (Browser öffnet sich / Code eingeben) =="
 gh auth status >/dev/null 2>&1 || gh auth login --hostname github.com --git-protocol https --web
 
 echo "== 5/5 Privates Repo erstellen + hochladen =="
-gh repo view musicplayer >/dev/null 2>&1 || gh repo create musicplayer --private --source=. --remote=origin
-git remote get-url origin >/dev/null 2>&1 || git remote add origin "https://github.com/$(gh api user -q .login)/musicplayer.git"
+gh repo view Apps >/dev/null 2>&1 || gh repo create Apps --private --source=. --remote=origin
+git remote get-url origin >/dev/null 2>&1 || git remote add origin "https://github.com/$(gh api user -q .login)/Apps.git"
 gh auth setup-git
 if [ -f "$HOME/.android/debug.keystore" ]; then
-  base64 -w0 "$HOME/.android/debug.keystore" | gh secret set DEBUG_KEYSTORE -R "$(gh api user -q .login)/musicplayer"
+  base64 -w0 "$HOME/.android/debug.keystore" | gh secret set DEBUG_KEYSTORE -R "$(gh api user -q .login)/Apps"
 else
   echo "WARNUNG: ~/.android/debug.keystore fehlt – APK hat andere Signatur."
 fi
@@ -38,4 +38,4 @@ git push -u origin main
 U=$(gh api user -q .login)
 echo
 echo "FERTIG. APK in ~10 Min hier (am Handy öffnen, bei GitHub eingeloggt):"
-echo "  https://github.com/$U/musicplayer/releases/latest"
+echo "  https://github.com/$U/Apps/releases/latest"

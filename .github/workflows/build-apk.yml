@@ -38,20 +38,22 @@ jobs:
       - run: flutter pub get
 
       - name: APK bauen
-        run: flutter build apk --release --build-number=$(( $(date +%s) / 60 ))
+        run: |
+          flutter build apk --release --build-number=$(( $(date +%s) / 60 ))
+          cp build/app/outputs/flutter-apk/app-release.apk build/musikplayer.apk
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.5.0'
 
-      - name: Uhr-App bauen (Wear OS)
+      - name: Wear-OS Kobalt bauen (Uhr)
         id: wear
         continue-on-error: true
         run: |
           cp android/app/ci-debug.keystore wear/ci-debug.keystore 2>/dev/null || true
           echo "sdk.dir=$ANDROID_HOME" > wear/local.properties
           gradle -p wear assembleRelease -PversionCode=$(( $(date +%s) / 60 )) --stacktrace
-          cp wear/app/build/outputs/apk/release/app-release.apk build/uhr-app.apk
+          cp wear/app/build/outputs/apk/release/app-release.apk build/wear-os-kobalt.apk
 
       - name: Wecker-App bauen
         id: wecker
@@ -124,8 +126,8 @@ jobs:
           body_path: release-text.md
           make_latest: true
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/uhr-app.apk
+            build/musikplayer.apk
+            build/wear-os-kobalt.apk
             build/wecker.apk
             build/holzrechner.apk
             build/tresor.apk
