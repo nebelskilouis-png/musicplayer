@@ -11,8 +11,7 @@ import java.util.Locale
 enum class Rep(val label: String) {
     NONE("Einmal"),
     DAILY("Täglich"),
-    WORKDAYS("Mo–Fr"),
-    WEEKLY("Wöchentlich"),
+    DAYS("Bestimmte Wochentage"),
     MONTHLY("Monatlich"),
     YEARLY("Jährlich")
 }
@@ -27,6 +26,8 @@ data class Reminder(
     var text: String,
     var start: Long,
     var rep: Rep = Rep.NONE,
+    /** Nur bei [Rep.DAYS]: Bit 0 = Montag … Bit 6 = Sonntag */
+    var days: Int = 0,
     var due: Long = 0,
     var snooze: Long = 0,
     var open: Long = 0,
@@ -34,10 +35,11 @@ data class Reminder(
 ) {
     fun next(): Long = listOf(due, snooze).filter { it > 0 }.minOrNull() ?: 0
 
-    fun plan(at: Long, r: Rep, now: Long) {
+    fun plan(at: Long, r: Rep, now: Long, mask: Int = 0) {
         start = at
         rep = r
-        due = if (r == Rep.NONE) at else Times.after(at, r, now)
+        days = if (r == Rep.DAYS) mask else 0
+        due = if (r == Rep.NONE) at else Times.after(at, r, now, days)
         snooze = 0
         open = 0
         done = 0
@@ -48,7 +50,7 @@ data class Reminder(
         val dueHit = due in 1..now
         val snoozeHit = snooze in 1..now
         if (!dueHit && !snoozeHit) return false
-        if (dueHit) due = if (rep == Rep.NONE) 0 else Times.after(start, rep, now)
+        if (dueHit) due = if (rep == Rep.NONE) 0 else Times.after(start, rep, now, days)
         snooze = 0
         open = now
         return true
@@ -77,13 +79,14 @@ object Times {
     fun ms(t: LocalDateTime): Long = t.atZone(zone).toInstant().toEpochMilli()
 
     /** Erster Termin der Serie, der nach [after] liegt. Immer vom Anker aus gerechnet (31. bleibt 31.). */
-    fun after(start: Long, rep: Rep, after: Long): Long {
+    fun after(start: Long, rep: Rep, after: Long, days: Int = 0): Long {
+        // Ohne gewählten Tag gäbe es nie einen Termin: dann gilt der Wochentag des Starts
         val s = local(start)
+        val mask = if (days and 127 != 0) days else Days.of(start)
         val a = local(after)
         val unit = when (rep) {
             Rep.NONE -> return start
-            Rep.DAILY, Rep.WORKDAYS -> ChronoUnit.DAYS
-            Rep.WEEKLY -> ChronoUnit.WEEKS
+            Rep.DAILY, Rep.DAYS -> ChronoUnit.DAYS
             Rep.MONTHLY -> ChronoUnit.MONTHS
             Rep.YEARLY -> ChronoUnit.YEARS
         }
@@ -91,7 +94,7 @@ object Times {
         while (true) {
             val d = s.plus(n, unit)
             n++
-            if (rep == Rep.WORKDAYS && d.dayOfWeek.value > 5) continue
+            if (rep == Rep.DAYS && !Days.has(mask, d.dayOfWeek.value - 1)) continue
             val t = ms(d)
             if (t > after) return t
         }
@@ -101,6 +104,24 @@ object Times {
     fun nextHour(hour: Int, now: Long): Long {
         val t = local(now).toLocalDate().atTime(hour, 0)
         return if (ms(t) > now + 30 * 60_000) ms(t) else ms(t.plusDays(1))
+    }
+}
+
+object Days {
+    val names = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    val full = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+
+    fun has(mask: Int, i: Int): Boolean = mask and (1 shl i) != 0
+    fun of(ms: Long): Int = 1 shl (Times.local(ms).dayOfWeek.value - 1)
+
+    fun label(mask: Int): String {
+        val on = (0..6).filter { has(mask, it) }
+        return when {
+            mask == 31 -> "Mo–Fr"
+            mask == 127 -> "Täglich"
+            on.size == 1 -> "Jeden ${full[on[0]]}"
+            else -> on.joinToString(", ") { names[it] }
+        }
     }
 }
 

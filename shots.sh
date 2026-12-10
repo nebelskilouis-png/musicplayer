@@ -16,29 +16,17 @@ adb shell settings put global time_zone Europe/Berlin; adb shell setprop persist
 adb install -r erinermich/app/build/outputs/apk/release/app-release.apk
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell dumpsys deviceidle whitelist +$P
-adb shell am start -W -n $P/.MainActivity; s 1-leer
-t "Neue Erinnerung"; sleep 1; adb shell input text "Leim%skaufen"; s 2-tastatur
-t "In 30 Min"; s 3-neu
-t "Uhrzeit"; s 4-uhr; adb shell input keyevent 4; sleep 1
-t "Min erinnern"; sleep 4
-for x in "Berichtsheft%sschreiben" "Muell%srausbringen"; do t "Neue Erinnerung"; sleep 1; adb shell input text "$x"; t "08:00"; adb shell input swipe 500 1500 500 600; sleep 1; t "chentlich"; t "Speichern"; sleep 4; done
-t "Neue Erinnerung"; sleep 1; adb shell input text "Oma%sanrufen"; t "In 10 Min"; t "Min erinnern"; sleep 4
-s 5-liste
-adb shell input keyevent 3
-NOW=$(adb shell date +%s); adb shell date @$((NOW+660)); sleep 25
-adb shell dumpsys alarm | grep -A4 $P | head -30 >> shots/log.txt
-adb shell cmd statusbar expand-notifications; s 6-nachricht
-adb shell dumpsys notification --noredact | grep -A60 "pkg=$P" | grep -iE "title|text|actions|\[[0-9]\]" | head -20 >> shots/log.txt
-t "Nochmal in"; s 7-nach-snooze
-adb shell cmd statusbar collapse; adb shell am start -W -n $P/.MainActivity; s 8-liste-snooze
-adb shell input keyevent 3
-NOW=$(adb shell date +%s); adb shell date @$((NOW+620)); sleep 25
-adb shell am start -W -n $P/.MainActivity; s 9-zettel
-t "ter …"; s 10-spaeter; adb shell input keyevent 4; sleep 1
-t "Erledigt"; s 11-erledigt
-t "Einstellungen"; s 12-einstellungen; adb shell input keyevent 4
-adb shell run-as $P true 2>/dev/null; adb shell cat /data/data/$P/shared_prefs/erinnerungen.xml >> shots/log.txt
-adb logcat -d -b crash > shots/crash.txt
-adb reboot; adb wait-for-device; sleep 60
-adb shell dumpsys alarm | grep $P | head >> shots/log.txt
+D=/data/data/$P/shared_prefs; adb shell am start -W -n $P/.MainActivity; sleep 2; adb shell am force-stop $P
+cat > /tmp/e.xml <<X
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><int name="lastId" value="2" /><string name="list">[{&quot;id&quot;:1,&quot;text&quot;:&quot;Alt Mo-Fr&quot;,&quot;start&quot;:1797490800000,&quot;rep&quot;:&quot;WORKDAYS&quot;,&quot;due&quot;:1797490800000},{&quot;id&quot;:2,&quot;text&quot;:&quot;Alt woche&quot;,&quot;start&quot;:1797490800000,&quot;rep&quot;:&quot;WEEKLY&quot;,&quot;due&quot;:1797490800000}]</string></map>
+X
+U=$(adb shell stat -c %u /data/data/$P); adb shell mkdir -p $D; adb push /tmp/e.xml $D/erinnerungen.xml; adb shell chown -R $U:$U $D; adb shell restorecon -R $D
+adb shell am start -W -n $P/.MainActivity; s 1-altdaten
+t "Neue Erinnerung"; sleep 1; adb shell input text "Muell%srausbringen"; t "Morgen 08:00"; adb shell input swipe 500 1500 500 600; sleep 1
+t "Bestimmte"; adb shell input swipe 500 1500 500 600; s 2-tage
+t "Montag"; t "Mittwoch"; s 3-mehr
+t "Speichern"; sleep 4; s 4-liste
+t "Alt woche"; sleep 1; adb shell input swipe 500 1500 500 600; s 5-alt
+adb shell cat $D/erinnerungen.xml >> shots/log.txt; adb logcat -d -b crash > shots/crash.txt
 true
