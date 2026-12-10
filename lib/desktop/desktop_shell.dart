@@ -32,6 +32,7 @@ import '../widgets/loop_banner.dart';
 import '../widgets/lyrics_view.dart';
 import '../widgets/preview_button.dart';
 import 'level_meter.dart';
+import '../services/ui_clock.dart';
 
 enum _Panel { none, lyrics, queue }
 
@@ -1022,11 +1023,13 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                   ),
                   if (st.pcBigMode.value == 0 || st.pcBigMode.value == 2)
                     IgnorePointer(
-                      child: ValueListenableBuilder<List<double>>(
-                        valueListenable: LevelMeter.instance.bands,
-                        builder: (context, bands, _) => CustomPaint(
-                          painter: _WavePainter(bands, _WaveStyle.fromSettings()),
-                          size: Size.infinite,
+                      child: RepaintBoundary(
+                        child: ValueListenableBuilder<List<double>>(
+                          valueListenable: LevelMeter.instance.bands,
+                          builder: (context, bands, _) => CustomPaint(
+                            painter: _WavePainter(bands, _WaveStyle.fromSettings()),
+                            size: Size.infinite,
+                          ),
                         ),
                       ),
                     ),
@@ -1269,7 +1272,7 @@ class _BigLyrics extends StatelessWidget {
         if (lyrics == null || !lyrics.isSynced) return const SizedBox.shrink();
         final lines = lyrics.synced;
         return StreamBuilder<Duration>(
-          stream: s.player.positionStream,
+          stream: UiClock.instance.positionOf(s.player),
           builder: (context, _) {
             final pos = s.musicPosition + const Duration(milliseconds: 200);
             var idx = -1;
@@ -1824,8 +1827,12 @@ class _DesktopPlayerBarState extends State<DesktopPlayerBar> {
   }
 
   Widget _progress(bool book) {
+    return RepaintBoundary(child: _progressInner(book));
+  }
+
+  Widget _progressInner(bool book) {
     return StreamBuilder<Duration>(
-      stream: s.player.positionStream,
+      stream: UiClock.instance.positionOf(s.player),
       builder: (context, _) {
         final a = AudiobookService.instance;
         Duration pos;

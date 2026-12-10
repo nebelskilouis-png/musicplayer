@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../models/track.dart';
+import '../services/ui_clock.dart';
 import '../services/audio_player_service.dart';
 import '../services/lyrics_service.dart';
 
@@ -156,7 +157,7 @@ class _LyricsViewState extends State<LyricsView> {
         return false;
       },
       child: StreamBuilder<Duration>(
-        stream: widget.positionStream ?? s.player.positionStream,
+        stream: widget.positionStream ?? UiClock.instance.positionOf(s.player),
         builder: (context, snap) {
           final pos = widget.position != null
               ? widget.position!()

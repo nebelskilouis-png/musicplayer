@@ -8,6 +8,7 @@ import 'theme.dart';
 import 'screens/audiobooks_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/search_screen.dart';
+import 'services/ui_clock.dart';
 import 'services/audio_player_service.dart';
 import 'services/audiobook_service.dart';
 import 'services/cover_service.dart';
@@ -47,6 +48,7 @@ Future<void> main() async {
 
   await initMediaHandler(); // Sperrbildschirm + Kopfhörer-Tasten (Android) / Medientasten (Linux)
 
+  UiClock.instance.start();
   runApp(const MyApp());
 
   // Android: beim Start nach Zugriff auf Musikdateien und Benachrichtigungen fragen

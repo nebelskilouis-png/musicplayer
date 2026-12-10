@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../services/audio_player_service.dart';
 import '../services/settings_service.dart';
+import '../services/ui_clock.dart';
 
 /// Ton-Analyse für das Wellenmuster: Frequenzbänder (tief -> hoch), je 0..1.
 /// Linux: liest den echten Ton vom Sound-Ausgang (PulseAudio/PipeWire-Monitor über `parec`) und zerlegt ihn per FFT.
@@ -55,14 +56,36 @@ class LevelMeter {
     return out;
   }
 
+  bool _running = false;
+  bool _listening = false;
+
+  /// Läuft nur, wenn jemand die Welle zeigt UND das Fenster den Fokus hat –
+  /// beim Zocken (Fenster im Hintergrund) weder Tonaufnahme noch Neuzeichnen.
+  bool get _wanted => _users > 0 && UiClock.instance.foreground.value && !UiClock.instance.hidden.value;
+
+  void _update() {
+    if (_wanted && !_running) {
+      _running = true;
+      _start();
+    } else if (!_wanted && _running) {
+      _running = false;
+      _stop();
+    }
+  }
+
   void acquire() {
     _users++;
-    if (_users == 1) _start();
+    if (!_listening) {
+      _listening = true;
+      UiClock.instance.foreground.addListener(_update);
+      UiClock.instance.hidden.addListener(_update);
+    }
+    _update();
   }
 
   void release() {
     _users = max(0, _users - 1);
-    if (_users == 0) _stop();
+    _update();
   }
 
   Future<void> _start() async {
@@ -77,7 +100,7 @@ class LevelMeter {
         '--raw',
         '--latency-msec=20',
       ]);
-      if (_users == 0) {
+      if (!_running || _proc != null) {
         p.kill();
         return;
       }
@@ -209,11 +232,15 @@ class LevelMeter {
       3 => (1.0, 0.6),
       _ => (0.85, 0.35),
     };
+    var changed = false;
     for (var b = 0; b < bandCount; b++) {
       final t = (target[b] * sens).clamp(0.0, 1.0);
+      final old = _cur[b];
       _cur[b] += (t - _cur[b]) * (t > _cur[b] ? up : down);
       if (_cur[b] < 0.01) _cur[b] = 0;
+      if (_cur[b] != old) changed = true;
     }
-    bands.value = List.of(_cur);
+    // Pause / Stille: gerade Linie steht -> nicht 50x pro Sekunde neu zeichnen
+    if (changed) bands.value = List.of(_cur);
   }
 }
