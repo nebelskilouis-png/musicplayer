@@ -1,0 +1,33 @@
+<resources>
+    <style name="Base.AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#FFD34D</item>
+        <item name="colorOnPrimary">#12263F</item>
+        <item name="colorPrimaryContainer">#FFD34D</item>
+        <item name="colorOnPrimaryContainer">#12263F</item>
+        <item name="colorSecondary">#FFD34D</item>
+        <item name="colorOnSecondary">#12263F</item>
+        <item name="colorSecondaryContainer">#2C4A6E</item>
+        <item name="colorOnSecondaryContainer">#F1F6FB</item>
+        <item name="colorTertiary">#FFD34D</item>
+        <item name="colorTertiaryContainer">#2C4A6E</item>
+        <item name="colorOnTertiaryContainer">#F1F6FB</item>
+        <item name="colorSurface">#1B3555</item>
+        <item name="colorOnSurface">#F1F6FB</item>
+        <item name="colorSurfaceVariant">#2C4A6E</item>
+        <item name="colorOnSurfaceVariant">#A9BED4</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="colorOutline">#56759A</item>
+        <item name="colorSurfaceContainerLowest">#12263F</item>
+        <item name="colorSurfaceContainerLow">#1B3555</item>
+        <item name="colorSurfaceContainer">#1B3555</item>
+        <item name="colorSurfaceContainerHigh">#1B3555</item>
+        <item name="colorSurfaceContainerHighest">#2C4A6E</item>
+        <item name="android:colorBackground">#12263F</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="AppTheme" parent="Base.AppTheme" />
+</resources>
