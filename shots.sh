@@ -5,9 +5,10 @@ t(){ # Tippen auf Element mit Text $1
   python3 - "$1" <<'P' > /tmp/xy
 import re,sys
 x=open('/tmp/u.xml').read()
-for n in re.findall(r'<node [^>]*>',x):
-    if re.search(r'(text|content-desc)="[^"]*'+re.escape(sys.argv[1]),n,re.I):
-        a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',n)[1]))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
+N=re.findall(r'<node [^>]*>',x); q=re.escape(sys.argv[1])
+h=[n for n in N if re.search(r'(text|content-desc)="'+q,n,re.I)] or [n for n in N if re.search(r'(text|content-desc)="[^"]*'+q,n,re.I)]
+if h:
+    a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',h[0])[1]))); print((a[0]+a[2])//2,(a[1]+a[3])//2)
 P
   echo "tap $1: $(cat /tmp/xy)" >> shots/log.txt; adb shell input tap $(cat /tmp/xy); sleep 1; }
 adb root; sleep 3
