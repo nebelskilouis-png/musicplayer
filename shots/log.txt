@@ -1,0 +1,25 @@
+tap Neue Erinnerung: 540 1383
+tap In 30 Min: 
+tap Uhrzeit: 
+tap Min erinnern: 
+tap Neue Erinnerung: 540 1383
+tap 08:00: 
+tap chentlich: 
+tap Speichern: 
+tap Neue Erinnerung: 540 1383
+tap 08:00: 
+tap chentlich: 
+tap Speichern: 
+tap Neue Erinnerung: 540 1383
+tap In 10 Min: 
+tap Min erinnern: 
+        de.schreiner.erinermich
+        com.android.phone
+        com.android.shell
+        com.android.wallpaperbackup
+        com.android.emergency
+tap Nochmal in: 
+tap ter …: 
+tap Erledigt: 
+tap Einstellungen: 992 252
+        de.schreiner.erinermich
