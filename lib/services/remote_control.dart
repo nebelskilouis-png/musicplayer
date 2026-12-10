@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import '../database/database_helper.dart';
 import '../models/track.dart';
 import 'audio_player_service.dart';
+import 'settings_service.dart';
 import 'sync_service.dart';
 
 /// Gemeinsame Wiedergabe Handy <-> PC (wie Spotify Connect).
@@ -48,6 +49,13 @@ class RemoteControl {
   DateTime _localPendingUntil = DateTime.fromMillisecondsSinceEpoch(0);
   int _fails = 0;
 
+  // Automatisch mitsteuern: nach manuellem Abschalten aus, bis das andere Gerät einmal pausiert
+  bool _suppressed = false;
+  bool _joining = false;
+  bool _wasPlaying = false;
+  Timer? _offerTimer;
+  DateTime _linkedSince = DateTime.fromMillisecondsSinceEpoch(0);
+
   // Abgleich der Warteschlange: der Stand des anderen Geräts und was hier daraus wurde
   String? _peerQh; // Kennung der Warteschlange drüben (zuletzt übernommen/gesendet)
   String? _adoptedLocalQh; // Kennung der Warteschlange hier zu diesem Zeitpunkt
@@ -67,7 +75,15 @@ class RemoteControl {
     s.changes.addListener(_changed);
     s.shuffle.addListener(_changed);
     s.loopMode.addListener(_changed);
-    s.player.playingStream.listen((_) => _changed());
+    s.player.playingStream.listen((p) {
+      _changed();
+      // Hier fängt Musik an -> dem anderen Gerät anbieten, mitzusteuern
+      final now = s.isMusicMode && p;
+      if (now && !_wasPlaying) _offer();
+      _wasPlaying = now;
+    });
+    remote.addListener(_markLinked);
+    asOutput.addListener(_markLinked);
     s.player.positionDiscontinuityStream.listen((d) {
       if (d.reason == PositionDiscontinuityReason.seek) _changed(seek: true);
     });
@@ -84,29 +100,105 @@ class RemoteControl {
     });
   }
 
+  void _markLinked() {
+    if (linked) _linkedSince = DateTime.now();
+  }
+
+  // =====================================================================
+  // Automatisch mitsteuern
+  // =====================================================================
+
+  /// Darf dieses Gerät gerade von selbst mitsteuern? (nur wenn es selbst keine Musik spielt)
+  bool get _mayAutoJoin =>
+      AppSettings.instance.linkAutoJoin.value &&
+      !_suppressed &&
+      !_joining &&
+      !linked &&
+      _s.isMusicMode &&
+      !(_s.musicActive && _s.player.playing) &&
+      KobaltLink.instance.peer.value != null;
+
+  /// Vom Verbindungs-Check (alle 30 s): was macht das andere Gerät?
+  Future<void> onPeerPing(Map<String, dynamic> r) async {
+    final peerPlays = r['play'] == true;
+    if (!peerPlays) _suppressed = false; // drüben pausiert -> nächstes Mal wieder automatisch
+    if (linked) {
+      // Drüben gilt die Verbindung nicht mehr (z.B. App neu gestartet) -> hier auch lösen
+      if (r['linked'] == false && DateTime.now().difference(_linkedSince).inSeconds > 10) {
+        await onUnlink({'stop': false}, byUser: false);
+      }
+      return;
+    }
+    if (peerPlays && _mayAutoJoin) await outputOnPeer(auto: true);
+  }
+
+  /// Hier fängt Musik an: das andere Gerät darf mitsteuern, wenn es frei ist
+  void _offer() {
+    if (linked || !AppSettings.instance.linkAutoJoin.value) return;
+    final link = KobaltLink.instance;
+    if (link.peer.value == null || !link.peerOnline.value) return;
+    _offerTimer?.cancel();
+    _offerTimer = Timer(const Duration(milliseconds: 600), () {
+      if (linked || !(_s.musicActive && _s.player.playing)) return;
+      unawaited(_send(offer: true));
+    });
+  }
+
+  /// Angebot vom anderen Gerät annehmen: hier stumm mitspielen und mitsteuern
+  Future<Map<String, Object?>> _joinWith(Map body) async {
+    if (body['keys'] == null) return {'ok': true, 'needKeys': true};
+    _joining = true;
+    try {
+      remote.value = true;
+      asOutput.value = false;
+      await _s.player.setVolume(0);
+      _resetQueueSync();
+      final res = await _apply(body, fromLink: false);
+      if (res['ok'] == false) {
+        remote.value = false;
+        await _s.player.setVolume(_s.userVolume);
+        return {...res, 'joined': false};
+      }
+      message.value = 'Musik läuft am $peerLabel – du steuerst hier mit';
+      return {...res, 'joined': true};
+    } finally {
+      _joining = false;
+    }
+  }
+
   // =====================================================================
   // Tonausgabe wählen
   // =====================================================================
 
   /// Ton auf dem anderen Gerät ausgeben (dieses Gerät steuert mit).
   /// Läuft hier gerade Musik, wandert sie mit – sonst übernimmt dieses Gerät den Stand von drüben.
-  Future<void> outputOnPeer() async {
+  /// [auto]: von selbst (anderes Gerät spielt, dieses ist frei) – dann ohne Fehlermeldungen.
+  Future<void> outputOnPeer({bool auto = false}) async {
     if (KobaltLink.instance.peer.value == null || remote.value) return;
+    if (auto && !_mayAutoJoin) return;
+    if (!auto) _suppressed = false;
     final s = _s;
     final localPlaying = s.musicActive && s.player.playing;
     Map? peer;
     try {
-      if (await KobaltLink.instance.peerVersion() < SyncProtocol.minPeerVersion) {
+      if (!auto && await KobaltLink.instance.peerVersion() < SyncProtocol.minPeerVersion) {
         message.value = 'Am $peerLabel läuft noch eine alte Kobalt-Version – bitte dort die neue installieren';
         return;
       }
-      peer = await KobaltLink.instance.request('GET', '/session') as Map;
+      peer = await KobaltLink.instance.request('GET', '/session', rediscover: !auto) as Map;
       online.value = true;
+    } on LinkError catch (e) {
+      if (!auto) message.value = e.message;
+      return;
     } catch (e) {
-      online.value = false;
-      message.value = '$peerLabel nicht erreichbar';
+      if (!auto) {
+        online.value = false;
+        message.value = '$peerLabel nicht erreichbar';
+      }
       return;
     }
+    // Automatisch nur, wenn drüben wirklich gerade Musik läuft und hier noch nichts
+    if (auto && (peer['play'] != true || peer['book'] == true || !_mayAutoJoin)) return;
     final wasOutput = asOutput.value;
     asOutput.value = false;
     remote.value = true;
@@ -116,8 +208,18 @@ class RemoteControl {
     final peerPlaying = peerHas && peer['play'] == true;
     if (s.currentTrack == null || (peerPlaying && !localPlaying)) {
       // Drüben läuft schon etwas -> hier anzeigen und mitsteuern
-      if (peerHas) await _apply(peer, fromLink: false);
+      if (peerHas) {
+        final res = await _apply(peer, fromLink: false);
+        if (res['ok'] == false) {
+          // Songs gibt es hier nicht -> nicht koppeln
+          remote.value = false;
+          await s.player.setVolume(s.userVolume);
+          if (!auto) message.value = res['msg'] as String?;
+          return;
+        }
+      }
       await _send(link: true);
+      if (auto) message.value = 'Musik läuft am $peerLabel – du steuerst hier mit';
     } else {
       // Musik von hier mitnehmen
       await _send(link: true, seek: true);
@@ -127,6 +229,7 @@ class RemoteControl {
 
   /// Ton wieder hier. Die Musik läuft hier an derselben Stelle weiter, drüben wird pausiert.
   Future<void> outputHere() async {
+    _suppressed = true;
     if (remote.value) {
       remote.value = false;
       await _s.player.setVolume(_s.userVolume);
@@ -143,6 +246,7 @@ class RemoteControl {
   Future<void> leave({required bool stopPeer}) async {
     final wasRemote = remote.value;
     if (!linked) return;
+    _suppressed = true; // nicht gleich wieder von selbst koppeln
     remote.value = false;
     asOutput.value = false;
     if (wasRemote) {
@@ -155,9 +259,11 @@ class RemoteControl {
     } catch (_) {}
   }
 
-  /// Vom anderen Gerät: Verbindung beendet.
-  Future<void> onUnlink(Map body) async {
+  /// Vom anderen Gerät: Verbindung beendet. [byUser]: dort bewusst getrennt ->
+  /// hier nicht gleich wieder automatisch koppeln.
+  Future<void> onUnlink(Map body, {bool byUser = true}) async {
     final stop = body['stop'] == true;
+    if (byUser && linked) _suppressed = true;
     if (asOutput.value) {
       asOutput.value = false;
       if (stop && _s.player.playing) await _s.player.pause();
@@ -242,25 +348,36 @@ class RemoteControl {
 
   String? _lastSentQh;
 
-  Future<void> _send({bool seek = false, bool heartbeat = false, bool link = false, bool forceKeys = false}) async {
-    if (!linked && !link) return;
+  Future<void> _send(
+      {bool seek = false, bool heartbeat = false, bool link = false, bool forceKeys = false, bool offer = false}) async {
+    if (!linked && !link && !offer) return;
     if (_s.currentTrack == null && !link) return;
     final keys = _localKeys;
     final qh = _queueId(keys);
-    final withKeys = forceKeys || link || qh != _lastSentQh;
+    final withKeys = forceKeys || link || offer || qh != _lastSentQh;
     final body = {
       ...snapshot(withKeys: withKeys),
       if (seek) 'seek': true,
       if (heartbeat) 'hb': true,
       if (link) 'link': 'controller',
+      if (offer) 'offer': true,
     };
     try {
       final r = await KobaltLink.instance.request('POST', '/session',
-          body: body, timeout: const Duration(seconds: 6), rediscover: _fails >= 2) as Map?;
+          body: body, timeout: const Duration(seconds: 6), rediscover: !offer && _fails >= 2) as Map?;
       _fails = 0;
       online.value = true;
       if (r?['needKeys'] == true && !withKeys) {
-        await _send(seek: seek, heartbeat: heartbeat, forceKeys: true);
+        await _send(seek: seek, heartbeat: heartbeat, forceKeys: true, offer: offer);
+        return;
+      }
+      if (offer) {
+        // Das andere Gerät steuert jetzt mit, Ton bleibt hier
+        if (r?['joined'] != true || linked) return;
+        asOutput.value = true;
+      } else if (r?['unlinked'] == true) {
+        // Drüben gilt die Verbindung nicht mehr (z.B. App neu gestartet) -> hier auch lösen
+        await onUnlink({'stop': false}, byUser: false);
         return;
       }
       if (withKeys) _lastSentQh = qh;
@@ -297,7 +414,13 @@ class RemoteControl {
       if (wasRemote) await _s.player.setVolume(_s.userVolume);
       _resetQueueSync();
     }
-    if (!linked) return {'ok': false, 'unlinked': true};
+    if (!linked) {
+      // Das andere Gerät spielt Musik (Angebot oder Stellungsmeldung) -> wenn frei, automatisch mitsteuern
+      if ((body['offer'] == true || body['hb'] == true) && body['play'] == true && _mayAutoJoin) {
+        return _joinWith(body);
+      }
+      return {'ok': body['offer'] == true, 'unlinked': true};
+    }
     // Nur eine Positionsmeldung, während hier gerade etwas geändert wurde -> eigene Änderung gewinnt
     if (body['hb'] == true && DateTime.now().isBefore(_localPendingUntil)) return {'ok': true};
     if (body['book'] == true || body['has'] != true) return {'ok': true};
@@ -402,6 +525,8 @@ class RemoteControl {
         await rc.outputOnPeer();
       case 'here':
         await rc.outputHere();
+      case 'leave':
+        await rc.leave(stopPeer: false);
     }
     await Future.delayed(const Duration(milliseconds: 50));
     return {

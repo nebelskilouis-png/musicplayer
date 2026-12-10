@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../screens/sync_screen.dart';
 import '../services/audio_player_service.dart';
+import '../services/auto_sync.dart';
+import '../services/settings_service.dart';
 import '../services/remote_control.dart';
 import '../services/sync_service.dart';
 import '../theme.dart';
@@ -20,7 +22,7 @@ class PlaybackTargetSection extends StatelessWidget {
     final link = KobaltLink.instance;
     final isPhone = SyncProtocol.isPhone;
     return ListenableBuilder(
-      listenable: Listenable.merge([rc.remote, rc.asOutput, link.peer]),
+      listenable: Listenable.merge([rc.remote, rc.asOutput, link.peer, AppSettings.instance.linkAutoJoin]),
       builder: (context, _) {
         final pr = link.peer.value;
         final onPeer = rc.remote.value;
@@ -78,6 +80,17 @@ class PlaybackTargetSection extends StatelessWidget {
                   rc.outputOnPeer();
                 },
               ),
+            if (onPeer)
+              ListTile(
+                leading: const Icon(Icons.link_off, color: AppColors.textSecondary),
+                title: const Text('Nicht mehr mitsteuern'),
+                subtitle: Text('Musik läuft am $other weiter, hier bist du wieder unabhängig',
+                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                onTap: () {
+                  onDone?.call();
+                  rc.leave(stopPeer: false);
+                },
+              ),
             if (rc.asOutput.value)
               ListTile(
                 leading: const Icon(Icons.link_off, color: AppColors.textSecondary),
@@ -88,6 +101,17 @@ class PlaybackTargetSection extends StatelessWidget {
                   onDone?.call();
                   rc.leave(stopPeer: false);
                 },
+              ),
+            if (pr != null)
+              SwitchListTile(
+                secondary: const Icon(Icons.sync_alt, color: AppColors.textSecondary),
+                title: const Text('Automatisch mitsteuern'),
+                subtitle: Text(
+                    'Spielt eins der Geräte Musik und das andere nicht, steuert das andere von selbst mit '
+                    '(z. B. Handy spielt, am $other pausieren)',
+                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                value: AppSettings.instance.linkAutoJoin.value,
+                onChanged: (v) => AppSettings.instance.setBool(AppSettings.instance.linkAutoJoin, v),
               ),
           ],
         );
@@ -153,11 +177,20 @@ class _LinkMessageListenerState extends State<LinkMessageListener> {
   void initState() {
     super.initState();
     rc.message.addListener(_show);
+    AutoSync.instance.message.addListener(_showSync);
+  }
+
+  void _showSync() {
+    final m = AutoSync.instance.message.value;
+    if (m == null || !mounted) return;
+    AutoSync.instance.message.value = null;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(m)));
   }
 
   @override
   void dispose() {
     rc.message.removeListener(_show);
+    AutoSync.instance.message.removeListener(_showSync);
     super.dispose();
   }
 

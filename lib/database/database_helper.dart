@@ -34,6 +34,10 @@ class DatabaseHelper {
       onOpen: (db) async {
         await db.execute('CREATE TABLE IF NOT EXISTS playlist_excluded ('
             'playlist_id INTEGER NOT NULL, file_path TEXT NOT NULL, PRIMARY KEY (playlist_id, file_path))');
+        // Bewusst entfernte Songs (für den automatischen Abgleich mit dem anderen Gerät)
+        await db.execute('CREATE TABLE IF NOT EXISTS playlist_removed ('
+            'playlist_id INTEGER NOT NULL, file_key TEXT NOT NULL, removed_at INTEGER NOT NULL, '
+            'PRIMARY KEY (playlist_id, file_key))');
         // Eigene Reihenfolge der Playlists (Spalte nachrüsten, bestehende Daten bleiben)
         final cols = await db.rawQuery('PRAGMA table_info(playlists)');
         if (!cols.any((c) => c['name'] == 'sort_index')) {
@@ -380,9 +384,14 @@ class DatabaseHelper {
     return -1;
   }
 
+  /// Zählt Änderungen an Playlists (Songs, Überschriften) seit App-Start –
+  /// daran erkennt das gekoppelte Gerät, dass es etwas abzuholen gibt.
+  static int changes = 0;
+
   Future<void> addTrackToPlaylist(int playlistId, int trackId, int position,
       {String? sectionName, int? addedAt}) async {
     final db = await database;
+    changes++;
     await db.insert('playlist_tracks', {
       'added_at': addedAt ?? DateTime.now().millisecondsSinceEpoch,
       'playlist_id': playlistId,
@@ -413,6 +422,7 @@ class DatabaseHelper {
   Future<List<int>> addTracksToPlaylistBulk(int playlistId, List<int> trackIds,
       {required bool atTop, Map<int, String>? sections}) async {
     final db = await database;
+    changes++;
     return db.transaction((txn) async {
       final existing = (await txn.query('playlist_tracks',
               columns: ['track_id'], where: 'playlist_id = ?', whereArgs: [playlistId]))
@@ -451,6 +461,7 @@ class DatabaseHelper {
 
   Future<void> updateSectionName(int playlistId, int trackId, String? sectionName) async {
     final db = await database;
+    changes++;
     await db.update(
       'playlist_tracks',
       {'section_name': sectionName},
@@ -479,8 +490,17 @@ class DatabaseHelper {
     return rows.map((r) => r['file_path'] as String).toList();
   }
 
+  /// Bewusst entfernt (durch den Nutzer) -> wird beim Abgleich auch am anderen Gerät entfernt
+  Future<void> logRemoved(int playlistId, String fileKey) async {
+    final db = await database;
+    await db.insert('playlist_removed',
+        {'playlist_id': playlistId, 'file_key': fileKey, 'removed_at': DateTime.now().millisecondsSinceEpoch},
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   Future<void> removeTrackFromPlaylist(int playlistId, int trackId) async {
     final db = await database;
+    changes++;
     await db.delete('playlist_tracks', where: 'playlist_id = ? AND track_id = ?', whereArgs: [playlistId, trackId]);
   }
 

@@ -111,6 +111,14 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
+  // Kobalt läuft schon (z.B. per Autostart) -> vorhandenes Fenster nach vorne statt zweitem Fenster.
+  // Zwei Kobalt-Prozesse würden sich sonst die Verbindung zum Handy teilen und das Steuern stören.
+  GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
+  if (windows != nullptr) {
+    gtk_window_present(GTK_WINDOW(windows->data));
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1360, 860);
@@ -223,7 +231,9 @@ MyApplication* my_application_new() {
   // Name kommt aus main.cc ("kobalt"/"Kobalt") – nicht mit der App-ID überschreiben,
   // sonst steht in der Taskleiste "com.example.musicplayer"
 
+  // Nur einmal starten – außer im Testmodus (KOBALT_BIND: zwei Instanzen auf einem Rechner)
+  const GApplicationFlags flags =
+      g_getenv("KOBALT_BIND") != nullptr ? G_APPLICATION_NON_UNIQUE : G_APPLICATION_DEFAULT_FLAGS;
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     "application-id", APPLICATION_ID, "flags", flags, nullptr));
 }

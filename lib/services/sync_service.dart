@@ -11,6 +11,8 @@ import '../database/database_helper.dart';
 import '../models/track.dart';
 import 'music_scanner.dart';
 import 'playlist_sort.dart';
+import 'audio_player_service.dart';
+import 'auto_sync.dart';
 import 'remote_control.dart';
 import 'settings_service.dart';
 
@@ -27,7 +29,7 @@ class SyncProtocol {
   static const discoverMsg = 'KOBALT_DISCOVER';
 
   /// Stand des Protokolls. Ältere Apps (ohne diese Angabe) können beim Abgleich abbrechen.
-  static const version = 3;
+  static const version = 4;
 
   /// Mindestens nötig am anderen Gerät (2 = Abgleich-Korrektur + gemeinsame Wiedergabe)
   static const minPeerVersion = 2;
@@ -107,6 +109,63 @@ class KobaltLink {
   /// Läuft der Server?
   final running = ValueNotifier<bool>(false);
 
+  /// Ist das gekoppelte Gerät gerade erreichbar? (kleiner Verbindungs-Check alle 30 s)
+  final peerOnline = ValueNotifier<bool>(false);
+
+  /// Letzte Antwort des anderen Geräts auf den Verbindungs-Check
+  Map<String, dynamic> peerState = const {};
+  Timer? _presence;
+  int _pingFails = 0;
+  bool _pinging = false;
+
+  /// Verbindungs-Check starten – bewusst verzögert, damit der Start (Autostart am PC) nicht ruckelt
+  void _startPresence() {
+    _presence?.cancel();
+    // Testmodus (KOBALT_DEBUG): kurze Abstände
+    final fast = Platform.environment['KOBALT_DEBUG'] == '1';
+    _presence = Timer(Duration(seconds: fast ? 3 : (SyncProtocol.isPhone ? 15 : 40)), () {
+      unawaited(pingNow());
+      _presence = Timer.periodic(Duration(seconds: fast ? 4 : 30), (_) => unawaited(pingNow()));
+    });
+  }
+
+  /// Sofort prüfen, ob das andere Gerät da ist (und was es gerade macht)
+  Future<void> pingNow() async {
+    if (_pinging) return;
+    _pinging = true;
+    try {
+      if (peer.value == null) {
+        peerOnline.value = false;
+        return;
+      }
+      final was = peerOnline.value;
+      Map<String, dynamic>? r;
+      try {
+        r = ((await request('GET', '/ping', timeout: const Duration(seconds: 3), rediscover: _pingFails % 4 == 3))
+                as Map)
+            .cast<String, dynamic>();
+        _pingFails = 0;
+      } on LinkError catch (e) {
+        if (e.message.contains('unbekannt')) {
+          r = {}; // ältere App ohne Verbindungs-Check – aber erreichbar
+        } else {
+          _pingFails++;
+        }
+      } catch (_) {
+        _pingFails++;
+      }
+      peerOnline.value = r != null;
+      if (r == null) return;
+      peerState = r;
+      // Gerade (wieder) verbunden -> Neues abgleichen
+      if (!was) AutoSync.instance.schedule(const Duration(seconds: 10));
+      AutoSync.instance.onPeerRev(r['rev'] as String?);
+      await RemoteControl.instance.onPeerPing(r);
+    } finally {
+      _pinging = false;
+    }
+  }
+
   /// Was beim Empfangen passiert (für die Anzeige)
   final log = ValueNotifier<List<String>>([]);
 
@@ -136,7 +195,7 @@ class KobaltLink {
     try {
       // KOBALT_BIND nur für Tests (zwei Instanzen auf einem Rechner)
       final bind = Platform.environment['KOBALT_BIND'];
-      _server = await HttpServer.bind(bind ?? InternetAddress.anyIPv4, SyncProtocol.httpPort, shared: true);
+      _server = await HttpServer.bind(bind ?? InternetAddress.anyIPv4, SyncProtocol.httpPort);
       _server!.listen(_handle, onError: (e) => debugPrint('Link: $e'));
     } catch (e) {
       debugPrint('Link-Server startet nicht: $e');
@@ -158,6 +217,8 @@ class KobaltLink {
       debugPrint('Suche im WLAN aus: $e');
     }
     running.value = true;
+    _startPresence();
+    unawaited(AutoSync.prune());
   }
 
   static String _randomToken(int bytes) {
@@ -166,7 +227,11 @@ class KobaltLink {
   }
 
   Future<void> _savePeer(Peer? pr) async {
+    final fresh = pr != null && peer.value?.id != pr.id;
     peer.value = pr;
+    if (pr == null) peerOnline.value = false;
+    // Neu gekoppelt -> gleich prüfen statt erst beim nächsten Check
+    if (fresh) Timer(const Duration(seconds: 3), () => unawaited(pingNow()));
     await DatabaseHelper.instance.setSetting('link_peer', pr == null ? '' : jsonEncode(pr.toJson()));
   }
 
@@ -423,6 +488,20 @@ class KobaltLink {
           await _json(r, {'ok': true});
         case '/playlists':
           await _json(r, await _playlists());
+        case '/ping':
+          // Verbindungs-Check: Version, Stand der Playlists, spielt gerade Musik?
+          final au = AudioPlayerService.instance;
+          await _json(r, {
+            'v': SyncProtocol.version,
+            'rev': AutoSync.localRev,
+            'play': au.musicActive && au.player.playing,
+            'has': au.currentTrack != null,
+            'linked': RemoteControl.instance.linked,
+          });
+        case '/sync/state':
+          await _json(r, await AutoSync.instance.state());
+        case '/sync/get':
+          await AutoSync.instance.serveFile(r);
         case '/session':
           // Gemeinsame Wiedergabe: Stand abfragen (GET) oder übernehmen (POST)
           if (r.method == 'GET') {
@@ -532,6 +611,13 @@ class SyncReceiver {
     } catch (_) {}
     return map;
   }
+
+  /// Für den automatischen Abgleich: Zuordnung Playlist drüben -> hier
+  static Future<Map<String, int>> loadPlaylistMap() => instance._loadMap();
+
+  static Map<String, dynamic>? resolvePlaylist(
+          String remoteId, String name, List<Map<String, dynamic>> existing, Map<String, int> map) =>
+      _resolve(remoteId, name, existing, map);
 
   static Future<void> saveMap(Map<String, int> map) =>
       DatabaseHelper.instance.setSetting('sync_playlist_map', jsonEncode(map));

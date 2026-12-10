@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../services/auto_sync.dart';
 import '../database/database_helper.dart';
 import '../services/settings_service.dart';
 import '../services/sync_service.dart';
@@ -49,6 +51,7 @@ class _LinkScreenState extends State<LinkScreen> {
   Future<void> _init() async {
     await link.start(); // falls beim App-Start nicht geklappt
     _ips = await link.localIps();
+    unawaited(link.pingNow()); // Verbindungsstatus gleich aktuell
     if (link.peer.value == null) {
       link.openPairing();
       _search();
@@ -306,7 +309,11 @@ class _LinkScreenState extends State<LinkScreen> {
         child: ListTile(
           leading: Icon(pr.isPhone ? Icons.smartphone : Icons.computer, color: AppColors.accentLight),
           title: Text('Gekoppelt mit ${pr.kind}: ${pr.name}'),
-          subtitle: Text('Zuletzt unter ${pr.ip}', style: const TextStyle(color: AppColors.textSecondary)),
+          subtitle: ValueListenableBuilder<bool>(
+            valueListenable: link.peerOnline,
+            builder: (context, on, _) => Text(on ? 'Verbunden (${pr.ip})' : 'Gerade nicht erreichbar – zuletzt ${pr.ip}',
+                style: TextStyle(color: on ? AppColors.accentLight : AppColors.textSecondary)),
+          ),
           trailing: TextButton(onPressed: _unpair, child: const Text('Trennen')),
         ),
       ),
@@ -317,6 +324,33 @@ class _LinkScreenState extends State<LinkScreen> {
           'dann bilden beide ein System (gleiche Warteschlange, beide steuern), Ton kommt nur vom gewählten Gerät.',
           style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
+      ),
+      ValueListenableBuilder<bool>(
+        valueListenable: AppSettings.instance.linkAutoSync,
+        builder: (context, on, _) => SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Automatisch abgleichen', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text(
+              'Sobald beide verbunden sind: neue Songs (fehlende MP3s werden kopiert), Höhepunkte und Überschriften '
+              'kommen von selbst aufs andere Gerät – nur bei Playlists, die es auf beiden gibt. '
+              'Gelöscht wird nur, was du in einer Playlist bewusst entfernt hast. '
+              'Höhepunkte/Überschriften werden nur ergänzt, nie überschrieben.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          value: on,
+          onChanged: (v) {
+            AppSettings.instance.setBool(AppSettings.instance.linkAutoSync, v);
+            if (v) AutoSync.instance.schedule(const Duration(seconds: 1));
+          },
+        ),
+      ),
+      ValueListenableBuilder<bool>(
+        valueListenable: AutoSync.instance.busy,
+        builder: (context, b, _) => b
+            ? const Padding(
+                padding: EdgeInsets.only(bottom: 4),
+                child: Text('Gleicht gerade im Hintergrund ab…', style: TextStyle(color: AppColors.accentLight, fontSize: 12)),
+              )
+            : const SizedBox.shrink(),
       ),
       _h('Updaten – von wem zu wem?'),
       SegmentedButton<bool>(

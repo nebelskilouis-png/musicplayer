@@ -8,6 +8,10 @@ class AppSettings {
 
   // ---------- Musik ----------
   final resumeOnStart = ValueNotifier<bool>(true);
+  /// Handy <-> PC: spielt eins, kann das andere automatisch mitsteuern
+  final linkAutoJoin = ValueNotifier<bool>(true);
+  /// Handy <-> PC: Neues (Songs, Höhepunkte, Überschriften) automatisch abgleichen
+  final linkAutoSync = ValueNotifier<bool>(true);
   final restartThreshold = ValueNotifier<int>(4); // Sekunden für "Zurück = Neustart"
   /// Playlist als Kreis: vom ersten Song zurück = letzter Song, vom letzten weiter = erster Song
   final playlistWrap = ValueNotifier<bool>(true);
@@ -111,6 +115,8 @@ class AppSettings {
 
   late final Map<String, ValueNotifier<bool>> _bools = {
     'resume_on_start': resumeOnStart,
+    'link_auto_join': linkAutoJoin,
+    'link_auto_sync': linkAutoSync,
     'playlist_wrap': playlistWrap,
     'show_track_numbers': showTrackNumbers,
     'show_track_covers': showTrackCovers,
@@ -289,6 +295,7 @@ class AppSettings {
     final m = Map<int, int>.of(highlightMap);
     changes.forEach((id, ms) => ms == null ? m.remove(id) : m[id] = ms);
     setString(highlights, [for (final e in m.entries) '${e.key}:${e.value}'].join(','));
+    DatabaseHelper.changes++;
   }
 
   Future<void> load() async {

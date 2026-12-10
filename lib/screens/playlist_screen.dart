@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../database/database_helper.dart';
 import '../models/track.dart';
+import '../services/sync_service.dart';
 import '../services/audio_player_service.dart';
 import '../services/cover_service.dart';
 import '../services/music_scanner.dart';
@@ -644,6 +645,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       if (t.id == null) continue;
       await db.removeTrackFromPlaylist(widget.playlistId, t.id!);
       if (_hasFolder) await db.excludeFromPlaylist(widget.playlistId, t.filePath);
+      await db.logRemoved(widget.playlistId, SyncProtocol.cleanKey(t.filePath));
     }
     if (_selectMode) _endSelect();
     MusicScanner.libraryChanged.value++;
