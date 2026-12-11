@@ -78,7 +78,7 @@ class SettingsActivity : AppCompatActivity() {
         }, 8)
         c.put(tc)
 
-        c.put(txt("Wecker 1.3", 12f, C.FAINT).apply { gravity = Gravity.CENTER }, 24)
+        c.put(txt("Wecker 1.4", 12f, C.FAINT).apply { gravity = Gravity.CENTER }, 24)
     }
 
     private fun codeCard(title: String, iconRes: Int, info: String, code: String?, req: Int, optional: Boolean): Card {

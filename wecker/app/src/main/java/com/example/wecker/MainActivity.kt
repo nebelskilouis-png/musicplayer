@@ -262,6 +262,11 @@ class MainActivity : AppCompatActivity() {
             card.body.addView(row)
             c.put(card, 10)
         }
+        if (!Settings.canDrawOverlays(this)) {
+            warn("Wichtig: „Über anderen Apps anzeigen“ erlauben – sonst geht der Wecker-Bildschirm nicht von selbst auf.", "Erlauben") {
+                openSetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+            }
+        }
         if (p.wakeCode == null) {
             warn("Noch kein QR-Code eingerichtet – der Wecker lässt sich so per Knopf ausschalten.", "QR-Code einrichten") {
                 startActivity(Intent(this, SettingsActivity::class.java))

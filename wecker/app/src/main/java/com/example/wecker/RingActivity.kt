@@ -42,6 +42,11 @@ import java.util.Locale
 
 class RingActivity : AppCompatActivity() {
 
+    companion object {
+        /** Ist der Wecker-Bildschirm gerade sichtbar? */
+        @Volatile var visible = false
+    }
+
     private enum class Mode { NONE, RING, CHECK, LATE }
 
     private val h = Handler(Looper.getMainLooper())
@@ -418,6 +423,7 @@ class RingActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        visible = true
         if (!built) return
         RingService.listen(listener)
         h.removeCallbacks(tick)
@@ -426,6 +432,7 @@ class RingActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        visible = false
         if (!built) return
         RingService.unlisten(listener)
         h.removeCallbacks(tick)

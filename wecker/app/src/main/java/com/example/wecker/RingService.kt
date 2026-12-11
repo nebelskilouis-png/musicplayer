@@ -241,9 +241,31 @@ class RingService : Service() {
         }
     }
 
+    /** Bildschirm einschalten und Wecker-Bildschirm direkt öffnen (mit Wiederholungen). */
     private fun openScreen() {
         try {
-            startActivity(Intent(this, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            @Suppress("DEPRECATION")
+            val screen = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    PowerManager.ON_AFTER_RELEASE,
+                "wecker:screen"
+            )
+            screen.acquire(20_000L)
+        } catch (e: Exception) {
+        }
+        launchScreen()
+        for (delay in longArrayOf(800L, 2500L, 6000L)) {
+            h.postDelayed({ if (active && !RingActivity.visible) launchScreen() }, delay)
+        }
+    }
+
+    private fun launchScreen() {
+        try {
+            startActivity(
+                Intent(this, RingActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            )
         } catch (e: Exception) {
         }
     }
