@@ -11,6 +11,9 @@
         <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
         <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
         <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+        <!-- Lärm-Pause: Mikrofon-Pegel messen (nichts wird aufgenommen) -->
+        <uses-permission android:name="android.permission.RECORD_AUDIO" />
+        <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <application
         android:label="Kobalt"
         android:usesCleartextTraffic="true"
@@ -48,6 +51,11 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- Lärm-Pause (Werkstatt-Modus) -->
+        <service
+            android:name=".NoiseMonitorService"
+            android:foregroundServiceType="microphone"
+            android:exported="false" />
         <!-- Kopfhörer-/Medientasten -->
         <receiver
             android:name="com.ryanheise.audioservice.MediaButtonReceiver"

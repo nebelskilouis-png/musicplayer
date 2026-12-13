@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/output_indicator.dart';
 import '../widgets/headset_toggle.dart';
+import '../widgets/noise_toggle.dart';
 import 'car_mode_screen.dart';
 
 const speedOptions = [50, 75, 80, 90, 100, 110, 120, 125, 130, 140, 150, 175, 200, 225, 250, 275, 300];
@@ -319,6 +320,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
           onTap: () => openCarMode(context),
         ),
         const HeadsetModeToggle(),
+        const NoisePauseToggle(),
       ],
     );
   }

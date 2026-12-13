@@ -100,6 +100,25 @@ class AppSettings {
   final headsetPlay3 = ValueNotifier<int>(3);
   final headsetWindowMs = ValueNotifier<int>(450); // max. Abstand zwischen zwei Tippern
 
+  // ---------- Lärm-Pause (Werkstatt-Modus) ----------
+  /// Funktion überhaupt anbieten (Schalter im Player sichtbar)?
+  final noiseFeature = ValueNotifier<bool>(false);
+  /// Modus gerade eingeschaltet (Schalter im Player)
+  final noiseModeOn = ValueNotifier<bool>(false);
+  /// Ab diesem Pegel (dBFS, -90 = Stille, 0 = maximal) gilt es als laut
+  final noiseThresholdDb = ValueNotifier<int>(-30);
+  /// So lange muss es laut sein, bis pausiert wird
+  final noiseTriggerMs = ValueNotifier<int>(1500);
+  /// So lange muss es wieder leise sein, bis es weitergeht
+  final noiseResumeMs = ValueNotifier<int>(4000);
+  /// Längste automatische Pause in Minuten (0 = unbegrenzt). Danach geht es nicht mehr von selbst weiter.
+  final noiseMaxPauseMin = ValueNotifier<int>(0);
+  /// Beim Weiterspielen ein Stück zurückspulen (Sekunden)
+  final noiseRewindSec = ValueNotifier<int>(0);
+  /// Angelernte Pegel (0 = noch nicht angelernt)
+  final noiseQuietDb = ValueNotifier<int>(0);
+  final noiseLoudDb = ValueNotifier<int>(0);
+
   // ---------- Hörbücher ----------
   final bookSkipBack = ValueNotifier<int>(30); // Sekunden
   final bookSkipForward = ValueNotifier<int>(30); // Sekunden
@@ -128,6 +147,8 @@ class AppSettings {
     'online_lyrics': onlineLyrics,
     'headset_feature': headsetFeature,
     'headset_mode_on': headsetModeOn,
+    'noise_feature': noiseFeature,
+    'noise_mode_on': noiseModeOn,
     'music_speed_feature': musicSpeedFeature,
     'pc_sidebar_collapsed': pcSidebarCollapsed,
     'pc_bar_lyrics': pcBarLyrics,
@@ -155,6 +176,13 @@ class AppSettings {
     'headset_play2': headsetPlay2,
     'headset_play3': headsetPlay3,
     'headset_window_ms': headsetWindowMs,
+    'noise_threshold_db': noiseThresholdDb,
+    'noise_trigger_ms': noiseTriggerMs,
+    'noise_resume_ms': noiseResumeMs,
+    'noise_max_pause_min': noiseMaxPauseMin,
+    'noise_rewind_sec': noiseRewindSec,
+    'noise_quiet_db': noiseQuietDb,
+    'noise_loud_db': noiseLoudDb,
     'favorite_weight': favoriteWeight,
     'music_speed_pct': musicSpeedPct,
     'preview_start_pct': previewStartPct,

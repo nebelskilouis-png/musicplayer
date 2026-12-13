@@ -9,6 +9,8 @@ import '../theme.dart';
 import '../database/database_helper.dart';
 import 'sync_screen.dart';
 import '../widgets/common.dart';
+import '../services/noise_pause.dart';
+import '../widgets/noise_settings.dart';
 import 'book_player_screen.dart' show speedOptions;
 
 class SettingsScreen extends StatelessWidget {
@@ -314,6 +316,70 @@ class SettingsScreen extends StatelessWidget {
                 options: const [300, 400, 450, 500, 600, 800],
                 format: (v) => '$v ms',
               ),
+            ],
+
+            if (NoisePauseService.instance.supported) ...[
+              const _Header('Lärm-Pause (Werkstatt-Modus)'),
+              _SwitchTile(
+                title: 'Lärm-Pause anbieten',
+                subtitle: 'Zeigt im Player ein Ohr-Symbol dafür. Aus = komplett ausgeblendet.',
+                notifier: st.noiseFeature,
+              ),
+              if (st.noiseFeature.value) ...[
+                const NoiseModeSwitch(),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Text(
+                    'Das Handy-Mikrofon hört auf laute Maschinen (z. B. Kreissäge). Ist es länger laut, '
+                    'pausiert die Musik und läuft weiter, wenn es wieder leise ist. Komplett offline, '
+                    'es wird nichts aufgenommen. Geht mit Kopfhörer und mit Box/Lautsprecher – '
+                    'dafür am besten einmal anlernen.',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  ),
+                ),
+                const NoiseLevelMeter(),
+                _ActionTile(
+                  icon: Icons.school_outlined,
+                  title: 'Anlernen',
+                  subtitle: st.noiseQuietDb.value == 0
+                      ? 'Normalzustand + Maschine messen, Schwelle wird automatisch gesetzt'
+                      : 'Zuletzt: normal ${formatDb(st.noiseQuietDb.value)}, '
+                          'Maschine ${formatDb(st.noiseLoudDb.value)}',
+                  onTap: () => showNoiseTrainingDialog(context),
+                ),
+                _ChoiceTile(
+                  title: 'Schwelle (ab wann es laut ist)',
+                  notifier: st.noiseThresholdDb,
+                  options: const [-60, -55, -50, -45, -40, -35, -30, -27, -24, -21, -18, -15, -12, -9, -6],
+                  format: formatDb,
+                ),
+                _ChoiceTile(
+                  title: 'Wartezeit bis zur Pause',
+                  notifier: st.noiseTriggerMs,
+                  options: const [500, 1000, 1500, 2000, 3000, 5000],
+                  format: (v) => '${v % 1000 == 0 ? v ~/ 1000 : (v / 1000).toString().replaceAll('.', ',')} s laut',
+                ),
+                _ChoiceTile(
+                  title: 'Wartezeit bis es weitergeht',
+                  notifier: st.noiseResumeMs,
+                  options: const [1000, 2000, 3000, 4000, 6000, 10000, 15000, 30000],
+                  format: (v) => '${v ~/ 1000} s leise',
+                ),
+                _ChoiceTile(
+                  title: 'Längste Pause',
+                  notifier: st.noiseMaxPauseMin,
+                  options: const [0, 1, 2, 5, 10, 15, 30, 60],
+                  format: (v) => v == 0
+                      ? 'Unbegrenzt (geht immer von selbst weiter)'
+                      : 'Nach $v Min. nicht mehr von selbst weiter',
+                ),
+                _ChoiceTile(
+                  title: 'Beim Weiterspielen zurückspulen',
+                  notifier: st.noiseRewindSec,
+                  options: const [0, 2, 5, 10, 15, 30],
+                  format: _sec,
+                ),
+              ],
             ],
 
             const _Header('Playlist-Ansicht'),

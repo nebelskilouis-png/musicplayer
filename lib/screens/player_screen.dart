@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/output_indicator.dart';
 import '../widgets/headset_toggle.dart';
+import '../widgets/noise_toggle.dart';
 import '../widgets/lyrics_view.dart';
 import '../widgets/highlight.dart';
 import '../widgets/song_options.dart';
@@ -367,6 +368,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           onPressed: () => openCarMode(context),
         ),
         const HeadsetModeToggle(),
+        const NoisePauseToggle(),
         ListenableBuilder(
           listenable: Listenable.merge([AppSettings.instance.musicSpeedFeature, AppSettings.instance.musicSpeedPct]),
           builder: (context, _) {

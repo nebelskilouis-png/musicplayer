@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 // AudioServiceActivity statt FlutterActivity: nötig für Sperrbildschirm-Steuerung (audio_service)
@@ -28,6 +29,38 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Lärm-Pause: Mikrofon-Pegel messen (Vordergrund-Dienst)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musicplayer/noise")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "start" -> {
+                        try {
+                            NoiseMonitorService.start(applicationContext)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "stop" -> {
+                        NoiseMonitorService.stop(applicationContext)
+                        result.success(true)
+                    }
+                    "isRunning" -> result.success(NoiseMonitorService.running)
+                    else -> result.notImplemented()
+                }
+            }
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "musicplayer/noise_level")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    NoiseMonitorService.listener = { db -> events.success(db) }
+                    NoiseMonitorService.errorListener = { msg -> events.success(msg) }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    NoiseMonitorService.listener = null
+                    NoiseMonitorService.errorListener = null
+                }
+            })
     }
 
     /** Öffnet das System-Menü "Medienausgabe". Gibt zurück, welcher Weg benutzt wurde. */
