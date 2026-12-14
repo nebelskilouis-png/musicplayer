@@ -52,7 +52,7 @@ class MainActivity : AudioServiceActivity() {
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "musicplayer/noise_level")
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
-                    NoiseMonitorService.listener = { db -> events.success(db) }
+                    NoiseMonitorService.listener = { v -> events.success(v) }
                     NoiseMonitorService.errorListener = { msg -> events.success(msg) }
                 }
 

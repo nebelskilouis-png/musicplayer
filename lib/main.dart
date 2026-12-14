@@ -17,6 +17,7 @@ import 'services/output_service.dart';
 import 'services/permissions.dart';
 import 'services/music_scanner.dart';
 import 'services/noise_pause.dart';
+import 'services/voice_pause.dart';
 import 'services/settings_service.dart';
 import 'services/watch_bridge.dart';
 import 'services/sync_service.dart';
@@ -67,7 +68,8 @@ Future<void> main() async {
   WatchBridge.instance.start(); // Uhr-App (Fernbedienung + Offline-Übertragung)
   KobaltLink.instance.start(); // Handy <-> PC: Abgleich + gemeinsame Wiedergabe
   RemoteControl.instance.init();
-  NoisePauseService.instance.start(); // Lärm-Pause (Werkstatt-Modus), nur Android
+  NoisePauseService.instance.start(); // Maschinen-Modus, nur Android
+  VoicePauseService.instance.start(); // Werkstatt-Modus (eigene Stimme), nur Android
   CoverService.instance.run();
   MusicScanner.fixAddedDatesOnce().then((_) {
     if (AppSettings.instance.scanOnStart.value) MusicScanner.scanAllPlaylists();

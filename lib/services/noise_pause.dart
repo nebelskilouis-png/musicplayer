@@ -8,7 +8,7 @@ import 'audiobook_service.dart';
 import 'media_handler.dart';
 import 'settings_service.dart';
 
-/// Lärm-Pause (Werkstatt-Modus):
+/// Maschinen-Modus (früher „Lärm-Pause“):
 /// Das Handy-Mikrofon misst laufend die Lautstärke. Ist es länger laut (z. B. Kreissäge),
 /// pausiert die Musik / das Hörbuch. Ist es wieder leise, geht es von selbst weiter.
 /// Komplett offline, es wird nichts aufgenommen – nur der Pegel ausgewertet.
@@ -66,11 +66,16 @@ class NoisePauseService {
   /// Gibt eine Fehlermeldung zurück, wenn es nicht geht.
   Future<String?> setModeOn(bool on) async {
     if (on && !await _ensureMic()) {
-      return 'Ohne Mikrofon-Zugriff geht die Lärm-Pause nicht';
+      return 'Ohne Mikrofon-Zugriff geht der Maschinen-Modus nicht';
     }
     st.setBool(st.noiseModeOn, on);
     return null;
   }
+
+  Future<bool> ensureMic() => _ensureMic();
+
+  /// Hält gerade ein anderer Modus die Pause fest? Dann nicht von selbst weiterspielen.
+  bool Function()? otherHoldsPause;
 
   Future<bool> _ensureMic() async {
     try {
@@ -86,7 +91,27 @@ class NoisePauseService {
     _updateNative();
   }
 
-  bool get _wantNative => active || _measuring > 0;
+  /// Andere Nutzer des Mikrofons (z. B. Werkstatt-Modus / Stimm-Erkennung)
+  final Set<Object> _users = {};
+
+  /// Bekommt jeden Messwert: Pegel (dB) + Klangfarbe ([Sprach-Anteil, MFCC 1–12]).
+  void Function(double db, List<double> features)? onFeatures;
+
+  /// Mikrofon für einen weiteren Nutzer an/aus.
+  Future<void> acquire(Object who) async {
+    _users.add(who);
+    await _updateNative();
+  }
+
+  Future<void> release(Object who) async {
+    _users.remove(who);
+    await _updateNative();
+  }
+
+  /// Läuft das Mikrofon gerade?
+  bool get micOn => _nativeOn;
+
+  bool get _wantNative => active || _measuring > 0 || _users.isNotEmpty;
 
   Future<void> _updateNative() async {
     final want = _wantNative;
@@ -127,8 +152,17 @@ class NoisePauseService {
       _nativeOn = false;
       return;
     }
-    if (e is! num) return;
-    final db = e.toDouble();
+    double db;
+    if (e is List) {
+      if (e.isEmpty) return;
+      final v = e.map((x) => (x as num).toDouble()).toList();
+      db = v[0];
+      if (v.length > 2) onFeatures?.call(db, v.sublist(1));
+    } else if (e is num) {
+      db = e.toDouble();
+    } else {
+      return;
+    }
     level.value = db;
     if (_measuring > 0) _samples.add(db);
     if (active) _evaluate(db);
@@ -174,6 +208,7 @@ class NoisePauseService {
 
     // Wieder leise genug lange -> weiter
     if (!playing &&
+        !(otherHoldsPause?.call() ?? false) &&
         _quietSince != null &&
         now.difference(_quietSince!).inMilliseconds >= st.noiseResumeMs.value) {
       _resume();

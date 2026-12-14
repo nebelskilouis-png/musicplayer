@@ -119,6 +119,28 @@ class AppSettings {
   final noiseQuietDb = ValueNotifier<int>(0);
   final noiseLoudDb = ValueNotifier<int>(0);
 
+  // ---------- Werkstatt-Modus (pausiert, wenn DU sprichst) ----------
+  /// Funktion überhaupt anbieten (Knopf im Player sichtbar)?
+  final voiceFeature = ValueNotifier<bool>(false);
+  /// Zeitplan benutzen (Wochentage + Uhrzeit)
+  final voiceScheduleOn = ValueNotifier<bool>(false);
+  /// Zeitplan als JSON: [{"d":[1,2,3,4,5],"f":420,"t":960}] (Wochentag 1=Mo, Minuten ab 0 Uhr)
+  final voiceSchedule = ValueNotifier<String>('[]');
+  /// Von Hand an/aus: "on:<bis ms>" / "off:<bis ms>" / "" (dann gilt der Zeitplan)
+  final voiceOverride = ValueNotifier<String>('');
+  /// Angelernte Stimme (JSON)
+  final voiceProfile = ValueNotifier<String>('');
+  /// So viel leiser als beim Anlernen darf deine Stimme sein (dB) – kleiner = andere werden eher ignoriert
+  final voiceLevelMargin = ValueNotifier<int>(8);
+  /// Wie genau die Stimme passen muss: 0 = locker, 1 = normal, 2 = streng
+  final voiceStrict = ValueNotifier<int>(1);
+  /// So lange musst du still sein, bis es weitergeht
+  final voiceResumeMs = ValueNotifier<int>(5000);
+  /// Längste automatische Pause in Minuten (0 = unbegrenzt)
+  final voiceMaxPauseMin = ValueNotifier<int>(0);
+  /// Beim Weiterspielen zurückspulen (Sekunden)
+  final voiceRewindSec = ValueNotifier<int>(2);
+
   // ---------- Hörbücher ----------
   final bookSkipBack = ValueNotifier<int>(30); // Sekunden
   final bookSkipForward = ValueNotifier<int>(30); // Sekunden
@@ -149,6 +171,8 @@ class AppSettings {
     'headset_mode_on': headsetModeOn,
     'noise_feature': noiseFeature,
     'noise_mode_on': noiseModeOn,
+    'voice_feature': voiceFeature,
+    'voice_schedule_on': voiceScheduleOn,
     'music_speed_feature': musicSpeedFeature,
     'pc_sidebar_collapsed': pcSidebarCollapsed,
     'pc_bar_lyrics': pcBarLyrics,
@@ -183,6 +207,11 @@ class AppSettings {
     'noise_rewind_sec': noiseRewindSec,
     'noise_quiet_db': noiseQuietDb,
     'noise_loud_db': noiseLoudDb,
+    'voice_level_margin': voiceLevelMargin,
+    'voice_strict': voiceStrict,
+    'voice_resume_ms': voiceResumeMs,
+    'voice_max_pause_min': voiceMaxPauseMin,
+    'voice_rewind_sec': voiceRewindSec,
     'favorite_weight': favoriteWeight,
     'music_speed_pct': musicSpeedPct,
     'preview_start_pct': previewStartPct,
@@ -215,6 +244,9 @@ class AppSettings {
     'sync_music_root': syncMusicRoot,
     'sync_last_ip': syncLastIp,
     'music_speed_presets': musicSpeedPresets,
+    'voice_schedule': voiceSchedule,
+    'voice_override': voiceOverride,
+    'voice_profile': voiceProfile,
   };
 
   /// Feuert bei jeder Änderung irgendeiner Einstellung.

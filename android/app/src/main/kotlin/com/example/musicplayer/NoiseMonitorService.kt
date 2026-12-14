@@ -20,7 +20,7 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * Lärm-Pause (Werkstatt-Modus): misst über das Mikrofon laufend die Lautstärke.
+ * Maschinen-Modus + Werkstatt-Modus: misst über das Mikrofon laufend Lautstärke und Klangfarbe.
  * Läuft als Vordergrund-Dienst (Typ "microphone"), damit es auch bei gesperrtem
  * Bildschirm weitermisst. Ausgewertet wird in Dart (NoisePauseService).
  * Es wird nichts aufgenommen oder gespeichert – nur der Pegel (dBFS) alle 100 ms.
@@ -37,8 +37,12 @@ class NoiseMonitorService : Service() {
         var running = false
             private set
 
-        /** Bekommt jeden Messwert (dBFS, -90..0) auf dem Haupt-Thread. */
-        var listener: ((Double) -> Unit)? = null
+        /**
+         * Bekommt alle 100 ms die Messwerte auf dem Haupt-Thread:
+         * [0] = Pegel dBFS (-90..0), [1] = Sprach-Anteil (0..1, Energie 250–3500 Hz),
+         * [2..13] = Klangfarbe (MFCC 1–12) der lauteren Abschnitte – für die Stimm-Erkennung.
+         */
+        var listener: ((DoubleArray) -> Unit)? = null
 
         /** Fehlermeldung (z. B. kein Mikrofon-Zugriff) auf dem Haupt-Thread. */
         var errorListener: ((String) -> Unit)? = null
@@ -54,6 +58,7 @@ class NoiseMonitorService : Service() {
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private val feats = VoiceFeatures(SAMPLE_RATE)
     private var thread: Thread? = null
     @Volatile
     private var stopRequested = false
@@ -117,7 +122,13 @@ class NoiseMonitorService : Service() {
                     }
                     val rms = sqrt(sum / got)
                     val db = if (rms <= 0.0000316) -90.0 else max(-90.0, 20 * log10(rms))
-                    main.post { listener?.invoke(db) }
+                    val out = DoubleArray(2 + VoiceFeatures.NUM_CEPS)
+                    out[0] = db
+                    try {
+                        feats.compute(buf, got, out)
+                    } catch (_: Exception) {
+                    }
+                    main.post { listener?.invoke(out) }
                 }
             } catch (e: SecurityException) {
                 reportError("Kein Mikrofon-Zugriff – bitte in den App-Berechtigungen erlauben")
@@ -151,8 +162,8 @@ class NoiseMonitorService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Lärm-Pause", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Hört auf laute Maschinen und pausiert die Musik"
+                NotificationChannel(CHANNEL_ID, "Maschinen-/Werkstatt-Modus", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Hört auf Maschinen bzw. deine Stimme und pausiert die Musik"
                     setShowBadge(false)
                 }
             )
@@ -164,8 +175,8 @@ class NoiseMonitorService : Service() {
         )
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
         else @Suppress("DEPRECATION") Notification.Builder(this)
-        return b.setContentTitle("Lärm-Pause aktiv")
-            .setContentText("Musik pausiert automatisch bei lauten Maschinen")
+        return b.setContentTitle("Kobalt hört mit")
+            .setContentText("Maschinen- oder Werkstatt-Modus an – nichts wird aufgenommen")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(open)
             .setOngoing(true)

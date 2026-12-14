@@ -321,6 +321,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
         ),
         const HeadsetModeToggle(),
         const NoisePauseToggle(),
+        const VoicePauseToggle(),
       ],
     );
   }

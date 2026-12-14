@@ -11,6 +11,7 @@ import 'sync_screen.dart';
 import '../widgets/common.dart';
 import '../services/noise_pause.dart';
 import '../widgets/noise_settings.dart';
+import '../widgets/voice_settings.dart';
 import 'book_player_screen.dart' show speedOptions;
 
 class SettingsScreen extends StatelessWidget {
@@ -319,9 +320,9 @@ class SettingsScreen extends StatelessWidget {
             ],
 
             if (NoisePauseService.instance.supported) ...[
-              const _Header('Lärm-Pause (Werkstatt-Modus)'),
+              const _Header('Maschinen-Modus'),
               _SwitchTile(
-                title: 'Lärm-Pause anbieten',
+                title: 'Maschinen-Modus anbieten',
                 subtitle: 'Zeigt im Player ein Ohr-Symbol dafür. Aus = komplett ausgeblendet.',
                 notifier: st.noiseFeature,
               ),
@@ -377,6 +378,74 @@ class SettingsScreen extends StatelessWidget {
                   title: 'Beim Weiterspielen zurückspulen',
                   notifier: st.noiseRewindSec,
                   options: const [0, 2, 5, 10, 15, 30],
+                  format: _sec,
+                ),
+              ],
+            ],
+
+            if (NoisePauseService.instance.supported) ...[
+              const _Header('Werkstatt-Modus'),
+              _SwitchTile(
+                title: 'Werkstatt-Modus anbieten',
+                subtitle: 'Pausiert, wenn DU sprichst – nicht, wenn andere reden. Zeigt im Player ein Sprech-Symbol.',
+                notifier: st.voiceFeature,
+              ),
+              if (st.voiceFeature.value) ...[
+                const VoiceModeSwitch(),
+                const VoiceLiveStatus(),
+                _ActionTile(
+                  icon: Icons.school_outlined,
+                  title: 'Stimme anlernen',
+                  subtitle: st.voiceProfile.value.isEmpty
+                      ? 'Umgebung, deine Stimme und andere aufnehmen (ca. 1 Minute)'
+                      : 'Angelernt • zum Verbessern nochmal anlernen',
+                  onTap: () => showVoiceTrainingDialog(context),
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Text(
+                    'Erkennt dich an Lautstärke (deine Stimme ist am Handy am lautesten) und Klangfarbe. '
+                    'Komplett offline, nichts wird aufgenommen oder gespeichert – nur Zahlen. '
+                    'Handy beim Anlernen so tragen wie bei der Arbeit.',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  ),
+                ),
+                _SwitchTile(
+                  title: 'Zeitplan',
+                  subtitle: 'Geht an bestimmten Tagen/Uhrzeiten von selbst an und aus. '
+                      'Der Knopf im Player schaltet trotzdem jederzeit um (bis zum nächsten Wechsel).',
+                  notifier: st.voiceScheduleOn,
+                ),
+                if (st.voiceScheduleOn.value) const VoiceScheduleEditor(),
+                _ChoiceTile(
+                  title: 'Lautstärke-Abstand',
+                  notifier: st.voiceLevelMargin,
+                  options: const [3, 5, 8, 10, 12, 15, 20],
+                  format: (v) => 'Bis $v dB leiser als beim Anlernen'
+                      '${v <= 5 ? ' (andere werden sicher ignoriert)' : v >= 12 ? ' (erkennt dich auch leise)' : ''}',
+                ),
+                _ChoiceTile(
+                  title: 'Stimme muss passen',
+                  notifier: st.voiceStrict,
+                  options: const [0, 1, 2],
+                  format: (v) => const ['Locker (pausiert öfter)', 'Normal', 'Streng (nur eindeutig du)'][v],
+                ),
+                _ChoiceTile(
+                  title: 'Wartezeit bis es weitergeht',
+                  notifier: st.voiceResumeMs,
+                  options: const [2000, 3000, 5000, 8000, 10000, 15000, 30000],
+                  format: (v) => '${v ~/ 1000} s nicht gesprochen',
+                ),
+                _ChoiceTile(
+                  title: 'Längste Pause',
+                  notifier: st.voiceMaxPauseMin,
+                  options: const [0, 1, 2, 5, 10, 15, 30],
+                  format: (v) => v == 0 ? 'Unbegrenzt' : 'Nach $v Min. nicht mehr von selbst weiter',
+                ),
+                _ChoiceTile(
+                  title: 'Beim Weiterspielen zurückspulen',
+                  notifier: st.voiceRewindSec,
+                  options: const [0, 2, 5, 10],
                   format: _sec,
                 ),
               ],

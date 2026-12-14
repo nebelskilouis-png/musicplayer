@@ -180,7 +180,7 @@ class _NoiseTrainingDialogState extends State<_NoiseTrainingDialog> {
         }
     }
     return AlertDialog(
-      title: const Text('Lärm-Pause anlernen'),
+      title: const Text('Maschinen-Modus anlernen'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

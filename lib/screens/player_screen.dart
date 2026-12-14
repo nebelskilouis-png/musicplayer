@@ -369,6 +369,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
         const HeadsetModeToggle(),
         const NoisePauseToggle(),
+        const VoicePauseToggle(),
         ListenableBuilder(
           listenable: Listenable.merge([AppSettings.instance.musicSpeedFeature, AppSettings.instance.musicSpeedPct]),
           builder: (context, _) {
