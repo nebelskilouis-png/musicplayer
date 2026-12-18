@@ -199,6 +199,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         try { if (player != null && player.isPlaying()) player.pause(); } catch (Exception ignored) { }
+        if (viewerPause != null) viewerPause.run();
         resumed = false;
     }
 
@@ -361,7 +362,16 @@ public class MainActivity extends Activity {
         locked = false;
         sp.edit().putInt("fails", 0).putLong("lockUntil", 0).apply();
         hideKeyboard();
-        if ("album".equals(lastScreen) && curAlbum != null && vault.albums.contains(curAlbum)) showAlbum(curAlbum, FADE);
+        boolean albumOk = curAlbum != null && vault.albums.contains(curAlbum);
+        if ("viewer".equals(lastScreen) && albumOk && sp.getBoolean("resume", true) && lastViewImg != null) {
+            showAlbum(curAlbum, NONE);
+            int idx = -1;
+            for (int i = 0; i < curImgs.size(); i++) if (curImgs.get(i).id.equals(lastViewImg)) { idx = i; break; }
+            if (idx >= 0) {
+                saveAlbumScroll(curAlbum);
+                showViewer(curAlbum, curImgs, idx);
+            }
+        } else if (("album".equals(lastScreen) || "viewer".equals(lastScreen)) && albumOk) showAlbum(curAlbum, FADE);
         else if ("settings".equals(lastScreen)) showSettings(FADE);
         else showAlbums(FADE);
         if (!pendingGalleryDelete.isEmpty()) {
@@ -388,6 +398,8 @@ public class MainActivity extends Activity {
                 if (videoBack != null) videoBack.run(); else showAlbum(curAlbum, BACK);
                 return;
             case "viewer":
+                if (viewerBack != null) viewerBack.run(); else showAlbum(curAlbum, BACK);
+                return;
             case "picker":
                 showAlbum(curAlbum, BACK);
                 return;
@@ -1027,7 +1039,21 @@ public class MainActivity extends Activity {
     // Album
     // ======================================================================
 
+    void saveAlbumScroll(Vault.Album a) {
+        if (curRv != null && curRv.getLayoutManager() != null) {
+            savedScroll = curRv.getLayoutManager().onSaveInstanceState();
+            savedScrollAlbum = a;
+        }
+    }
+
     void showAlbum(Vault.Album a, int dir) {
+        // Scroll-Position behalten (gleiches Album neu aufgebaut oder zurück aus der Bildansicht)
+        android.os.Parcelable keep = null;
+        if ("album".equals(screen) && curAlbum == a && curRv != null && curRv.getLayoutManager() != null)
+            keep = curRv.getLayoutManager().onSaveInstanceState();
+        else if (savedScrollAlbum == a) keep = savedScroll;
+        savedScroll = null;
+        savedScrollAlbum = null;
         if (a == null || !vault.albums.contains(a)) { showAlbums(BACK); return; }
         lastScreen = "album";
         curAlbum = a;
@@ -1053,7 +1079,7 @@ public class MainActivity extends Activity {
             rv.setPadding(gap, 0, gap, dp(110));
             rv.setClipToPadding(false);
             rv.setItemAnimator(arrange ? smoothAnimator() : null);
-            float radius = n <= 3 ? 6 : 3;
+            float radius = !sp.getBoolean("roundThumbs", true) ? 0 : n <= 3 ? 6 : 3;
             Ad<Vault.Img> ad = new Ad<Vault.Img>(imgs) {
                 View create(ViewGroup p) {
                     FrameLayout cell = new FrameLayout(MainActivity.this);
@@ -1114,7 +1140,10 @@ public class MainActivity extends Activity {
                     } else {
                         v.setOnClickListener(x -> {
                             if (!sel.isEmpty()) toggleSel(img);
-                            else showViewer(a, curImgs, curImgs.indexOf(img));
+                            else {
+                                saveAlbumScroll(a);
+                                showViewer(a, curImgs, curImgs.indexOf(img));
+                            }
                         });
                         v.setOnLongClickListener(x -> {
                             x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -1125,6 +1154,7 @@ public class MainActivity extends Activity {
                 }
             };
             rv.setAdapter(ad);
+            if (keep != null && rv.getLayoutManager() != null) rv.getLayoutManager().onRestoreInstanceState(keep);
             if (arrange) {
                 dragHelper(imgs, ad, () -> vault.setImageOrder(a, new ArrayList<>(imgs))).attachToRecyclerView(rv);
             }
@@ -1465,12 +1495,45 @@ public class MainActivity extends Activity {
     // Bildansicht (Wischen mit ViewPager2)
     // ======================================================================
 
+    // ---------- Bildansicht: Zustand ----------
+    String lastViewImg;
+    Runnable viewerPause;
+    Runnable viewerBack;
+    android.os.Parcelable savedScroll;
+    Vault.Album savedScrollAlbum;
+    String resumePosId;
+    long resumePos;
+
+    static final float[][] ZOOM_LV = {{2f, 5f}, {2.5f, 6f}, {3f, 8f}, {3f, 12f}};
+    static final String[] ZOOM_NAMES = {"2× und 5×", "2,5× und 6×", "3× und 8×", "3× und 12× (sehr stark)"};
+
+    void applyZoomSetting() {
+        float[] z = ZOOM_LV[Math.min(sp.getInt("zoomLvl", 1), ZOOM_LV.length - 1)];
+        ZoomImageView.level1 = z[0];
+        ZoomImageView.level2 = z[1];
+    }
+
+    /** Video-Wiedergabe direkt in der Bildansicht */
+    class VP {
+        MediaPlayer mp;
+        Vault.VideoSource src;
+        Surface surf;
+        Vault.Img img;
+        FrameLayout page;
+        boolean prepared, released;
+    }
+
     void showViewer(Vault.Album a, List<Vault.Img> list0, int index) {
         if (index < 0) return;
+        applyZoomSetting();
+        lastScreen = "viewer";
+        curAlbum = a;
         ArrayList<Vault.Img> list = new ArrayList<>(list0);
         FrameLayout f = new FrameLayout(this);
         f.setBackgroundColor(Color.BLACK);
         boolean[] barsOn = {true};
+        VP[] vp = {null};
+        boolean[] dragging = {false};
 
         // --- Leisten (dezent, mit Verlauf) ---
         LinearLayout top = hbox();
@@ -1478,15 +1541,59 @@ public class MainActivity extends Activity {
         top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x8C000000, 0x00000000}));
         top.setPadding(dp(4), insT + dp(2), dp(8), dp(28));
         TextView counter = text("", 15, 0xE6FFFFFF);
+        LinearLayout bottomWrap = vbox();
+        bottomWrap.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xA6000000, 0x00000000}));
+        bottomWrap.setPadding(dp(8), dp(28), dp(8), insB + dp(10));
         LinearLayout bottom = hbox();
         bottom.setGravity(Gravity.CENTER);
-        bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0x8C000000, 0x00000000}));
-        bottom.setPadding(dp(8), dp(32), dp(8), insB + dp(10));
+
+        // --- Video-Leiste: Play/Pause, Zeit, großer Fortschrittsbalken ---
+        LinearLayout vbar = hbox();
+        vbar.setGravity(Gravity.CENTER_VERTICAL);
+        vbar.setPadding(dp(4), 0, dp(8), dp(6));
+        ImageView vPlay = new ImageView(this);
+        vPlay.setImageResource(R.drawable.ic_play);
+        vPlay.setColorFilter(Color.WHITE);
+        vPlay.setScaleType(ImageView.ScaleType.CENTER);
+        vPlay.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+        vbar.addView(vPlay, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView vCur = text("0:00", 13, Color.WHITE);
+        vCur.setMinWidth(dp(44));
+        vCur.setGravity(Gravity.END);
+        vbar.addView(vCur);
+        SeekBar seek = new SeekBar(this);
+        seek.setProgressTintList(ColorStateList.valueOf(ACC));
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x55FFFFFF));
+        seek.setMinHeight(dp(5));
+        seek.setMaxHeight(dp(5));
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(ACC);
+        thumb.setStroke(dp(2), Color.WHITE);
+        thumb.setSize(dp(20), dp(20));
+        seek.setThumb(thumb);
+        seek.setPadding(dp(16), 0, dp(16), 0);
+        seek.setSplitTrack(false);
+        vbar.addView(seek, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        TextView vTot = text("0:00", 13, Color.WHITE);
+        vTot.setMinWidth(dp(44));
+        vbar.addView(vTot);
+        ImageView vMute = new ImageView(this);
+        vMute.setColorFilter(Color.WHITE);
+        vMute.setScaleType(ImageView.ScaleType.CENTER);
+        vMute.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+        vbar.addView(vMute, new LinearLayout.LayoutParams(dp(44), dp(48)));
+        bottomWrap.addView(vbar, new LinearLayout.LayoutParams(-1, -2));
+        bottomWrap.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
 
         ViewPager2 pager = new ViewPager2(this);
+        boolean[] muted = {sp.getBoolean("vMute", false)};
+
+        Runnable[] hideLater = new Runnable[1];
         Runnable toggleBars = () -> {
             barsOn[0] = !barsOn[0];
-            for (View v : new View[]{top, bottom}) {
+            for (View v : new View[]{top, bottomWrap}) {
+                v.animate().cancel();
                 if (barsOn[0]) {
                     v.setVisibility(View.VISIBLE);
                     v.animate().alpha(1f).setDuration(180).start();
@@ -1495,6 +1602,145 @@ public class MainActivity extends Activity {
                 }
             }
             systemBars(barsOn[0]);
+            if (barsOn[0]) hideLater[0].run();
+        };
+        Runnable autoHide = () -> {
+            VP p = vp[0];
+            if (barsOn[0] && !dragging[0] && p != null && p.prepared && !p.released && p.mp.isPlaying())
+                toggleBars.run();
+        };
+        hideLater[0] = () -> {
+            ui.removeCallbacks(autoHide);
+            if (sp.getBoolean("barsAuto", true)) ui.postDelayed(autoHide, 3000);
+        };
+
+        Runnable updMute = () -> vMute.setImageResource(muted[0] ? R.drawable.ic_volume_off : R.drawable.ic_volume);
+        updMute.run();
+
+        Runnable updVideoBar = () -> {
+            if (list.isEmpty()) return;
+            Vault.Img img = list.get(Math.min(pager.getCurrentItem(), list.size() - 1));
+            vbar.setVisibility(img.video ? View.VISIBLE : View.GONE);
+            if (!img.video) return;
+            VP p = vp[0];
+            boolean mine = p != null && p.img == img && !p.released;
+            boolean playing = mine && p.prepared && p.mp.isPlaying();
+            vPlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+            long dur = mine && p.prepared ? p.mp.getDuration() : img.dur;
+            seek.setMax((int) Math.max(1, dur));
+            vTot.setText(fmtDur(dur));
+            if (!dragging[0]) {
+                int pos = mine && p.prepared ? p.mp.getCurrentPosition() : 0;
+                seek.setProgress(pos);
+                vCur.setText(fmtDur(pos));
+            }
+        };
+
+        Runnable stopVideo = () -> {
+            VP p = vp[0];
+            if (p == null) return;
+            vp[0] = null;
+            p.released = true;
+            try { p.mp.release(); } catch (Exception ignored) { }
+            if (p.surf != null) p.surf.release();
+            try { p.src.close(); } catch (Exception ignored) { }
+            p.page.getChildAt(1).setVisibility(View.GONE);
+            p.page.getChildAt(0).setVisibility(View.VISIBLE);
+            p.page.getChildAt(2).setVisibility(View.VISIBLE);
+            updVideoBar.run();
+        };
+
+        java.util.function.BiConsumer<FrameLayout, Long>[] startVideo = new java.util.function.BiConsumer[1];
+        startVideo[0] = (page, seekTo) -> {
+            Object tag = page.getTag();
+            if (!(tag instanceof Vault.Img)) return;
+            Vault.Img img = (Vault.Img) tag;
+            stopVideo.run();
+            VP p = new VP();
+            p.img = img;
+            p.page = page;
+            try {
+                p.src = vault.openVideo(img);
+            } catch (Exception e) {
+                toast("Video konnte nicht geöffnet werden (Speicherkarte?)");
+                return;
+            }
+            View poster = page.getChildAt(0);
+            TextureView tv = (TextureView) page.getChildAt(1);
+            page.getChildAt(2).setVisibility(View.GONE);
+            tv.setVisibility(View.VISIBLE);
+            Runnable fit = () -> {
+                int w = img.vw, h = img.vh;
+                if ((w <= 0 || h <= 0) && p.prepared && !p.released) { w = p.mp.getVideoWidth(); h = p.mp.getVideoHeight(); }
+                int fw = page.getWidth(), fh = page.getHeight();
+                if (w <= 0 || h <= 0 || fw == 0 || fh == 0) return;
+                float sc = Math.min(fw / (float) w, fh / (float) h);
+                tv.setLayoutParams(new FrameLayout.LayoutParams(Math.round(w * sc), Math.round(h * sc), Gravity.CENTER));
+            };
+            fit.run();
+            p.mp = new MediaPlayer();
+            p.mp.setLooping(sp.getBoolean("vLoop", false));
+            if (muted[0]) p.mp.setVolume(0f, 0f);
+            try {
+                p.mp.setDataSource(p.src);
+            } catch (Exception e) {
+                toast("Video kann nicht abgespielt werden");
+                return;
+            }
+            vp[0] = p;
+            p.mp.setOnPreparedListener(x -> {
+                if (p.released) return;
+                p.prepared = true;
+                fit.run();
+                if (seekTo != null && seekTo > 0) x.seekTo(seekTo, MediaPlayer.SEEK_CLOSEST);
+                x.start();
+                updVideoBar.run();
+                hideLater[0].run();
+            });
+            p.mp.setOnVideoSizeChangedListener((x, w, h) -> fit.run());
+            p.mp.setOnCompletionListener(x -> {
+                if (p.released) return;
+                updVideoBar.run();
+                int cur = pager.getCurrentItem();
+                if (sp.getBoolean("vNext", false) && cur < list.size() - 1) {
+                    pager.setCurrentItem(cur + 1, true);
+                } else if (!barsOn[0]) {
+                    toggleBars.run();
+                }
+            });
+            p.mp.setOnErrorListener((x, what, extra) -> {
+                toast("Video kann nicht abgespielt werden");
+                if (vp[0] == p) stopVideo.run();
+                return true;
+            });
+            boolean[] firstFrame = {true};
+            TextureView.SurfaceTextureListener stl = new TextureView.SurfaceTextureListener() {
+                void attach(SurfaceTexture st) {
+                    if (p.released || p.surf != null) return;
+                    p.surf = new Surface(st);
+                    p.mp.setSurface(p.surf);
+                    try { p.mp.prepareAsync(); } catch (Exception e) { toast("Video kann nicht abgespielt werden"); }
+                }
+
+                @Override
+                public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) { attach(st); }
+
+                @Override
+                public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) { }
+
+                @Override
+                public boolean onSurfaceTextureDestroyed(SurfaceTexture st) { return true; }
+
+                @Override
+                public void onSurfaceTextureUpdated(SurfaceTexture st) {
+                    if (firstFrame[0] && !p.released) {
+                        firstFrame[0] = false;
+                        poster.setVisibility(View.INVISIBLE);
+                    }
+                }
+            };
+            tv.setSurfaceTextureListener(stl);
+            if (tv.isAvailable() && tv.getSurfaceTexture() != null) stl.onSurfaceTextureAvailable(tv.getSurfaceTexture(), tv.getWidth(), tv.getHeight());
         };
 
         Ad<Vault.Img> pad = new Ad<Vault.Img>(list) {
@@ -1502,8 +1748,10 @@ public class MainActivity extends Activity {
                 FrameLayout pg = new FrameLayout(MainActivity.this);
                 pg.setLayoutParams(new RecyclerView.LayoutParams(-1, -1));
                 ZoomImageView z = new ZoomImageView(MainActivity.this);
-                z.setListener(toggleBars::run);
                 pg.addView(z, new FrameLayout.LayoutParams(-1, -1));
+                TextureView tv = new TextureView(MainActivity.this);
+                tv.setVisibility(View.GONE);
+                pg.addView(tv, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
                 ImageView play = new ImageView(MainActivity.this);
                 play.setImageResource(R.drawable.ic_play);
                 play.setColorFilter(Color.WHITE);
@@ -1512,18 +1760,27 @@ public class MainActivity extends Activity {
                 play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), oval(0x88000000), null));
                 play.setElevation(dp(4));
                 pg.addView(play, new FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER));
+                pg.setOnClickListener(x -> toggleBars.run());
                 return pg;
             }
 
             void bind(View v, Vault.Img img) {
                 FrameLayout pg = (FrameLayout) v;
-                loadFull((ZoomImageView) pg.getChildAt(0), img);
-                View play = pg.getChildAt(1);
-                play.setVisibility(img.video ? View.VISIBLE : View.GONE);
-                play.setOnClickListener(x -> {
-                    int pos = list.indexOf(img);
-                    showVideo(img, () -> showViewer(a, list, Math.max(0, pos)));
+                pg.setTag(img);
+                ZoomImageView z = (ZoomImageView) pg.getChildAt(0);
+                z.setVisibility(View.VISIBLE);
+                pg.getChildAt(1).setVisibility(View.GONE);
+                z.setListener(new ZoomImageView.Listener() {
+                    @Override
+                    public void onTap() { toggleBars.run(); }
+
+                    @Override
+                    public void onDeepZoom() { if (!img.video) loadSharp(z, img); }
                 });
+                loadFull(z, img);
+                View play = pg.getChildAt(2);
+                play.setVisibility(img.video ? View.VISIBLE : View.GONE);
+                play.setOnClickListener(x -> startVideo[0].accept(pg, 0L));
             }
         };
         pager.setAdapter(pad);
@@ -1546,25 +1803,106 @@ public class MainActivity extends Activity {
             Vault.Img img = list.get(Math.min(p, list.size() - 1));
             counter.setText((p + 1) + " von " + list.size() + (img.id.equals(a.cover) ? "  ·  Cover" : ""));
         };
+        Runnable onSelected = () -> {
+            if (list.isEmpty()) return;
+            updCounter.run();
+            Vault.Img img = list.get(Math.min(pager.getCurrentItem(), list.size() - 1));
+            lastViewImg = img.id;
+            VP p = vp[0];
+            if (p != null && p.img != img) stopVideo.run();
+            updVideoBar.run();
+            if (img.video && (vp[0] == null)) {
+                long at = 0;
+                if (img.id.equals(resumePosId)) { at = resumePos; resumePosId = null; }
+                final long atF = at;
+                boolean auto = sp.getBoolean("vAuto", true) || atF > 0;
+                if (auto) pager.post(() -> {
+                    FrameLayout pg = currentFrame(pager);
+                    if (pg != null && pg.getTag() == img && vp[0] == null && "viewer".equals(screen)) startVideo[0].accept(pg, atF);
+                });
+            }
+        };
         pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override
-            public void onPageSelected(int position) { updCounter.run(); }
+            public void onPageSelected(int position) { onSelected.run(); }
         });
+
+        // Video-Steuerung
+        vPlay.setOnClickListener(v -> {
+            VP p = vp[0];
+            Vault.Img img = list.get(pager.getCurrentItem());
+            if (p == null || p.img != img) {
+                FrameLayout pg = currentFrame(pager);
+                if (pg != null) startVideo[0].accept(pg, (long) seek.getProgress());
+                return;
+            }
+            if (!p.prepared) return;
+            if (p.mp.isPlaying()) { p.mp.pause(); ui.removeCallbacks(autoHide); }
+            else { p.mp.start(); hideLater[0].run(); }
+            updVideoBar.run();
+        });
+        vMute.setOnClickListener(v -> {
+            muted[0] = !muted[0];
+            VP p = vp[0];
+            if (p != null && !p.released) p.mp.setVolume(muted[0] ? 0f : 1f, muted[0] ? 0f : 1f);
+            updMute.run();
+        });
+        long[] lastSeek = {0};
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int pr, boolean user) {
+                if (!user) return;
+                vCur.setText(fmtDur(pr));
+                VP p = vp[0];
+                long now = SystemClock.uptimeMillis();
+                if (p != null && p.prepared && !p.released && now - lastSeek[0] > 120) {
+                    lastSeek[0] = now;
+                    p.mp.seekTo(pr, MediaPlayer.SEEK_CLOSEST_SYNC);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+                dragging[0] = true;
+                ui.removeCallbacks(autoHide);
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+                dragging[0] = false;
+                VP p = vp[0];
+                Vault.Img img = list.get(pager.getCurrentItem());
+                if (p != null && p.img == img && p.prepared && !p.released) p.mp.seekTo(sb.getProgress(), MediaPlayer.SEEK_CLOSEST);
+                else {
+                    FrameLayout pg = currentFrame(pager);
+                    if (pg != null) startVideo[0].accept(pg, (long) sb.getProgress());
+                }
+                hideLater[0].run();
+            }
+        });
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (!"viewer".equals(screen)) return;
+            updVideoBar.run();
+            ui.postDelayed(tick[0], 250);
+        };
 
         f.addView(pager, new FrameLayout.LayoutParams(-1, -1));
 
-        top.addView(iconBtn(R.drawable.ic_back, "Zurück", v -> backFromViewer(a, list, pager)));
+        Runnable goBack = () -> backFromViewer(a, list, pager);
+        top.addView(iconBtn(R.drawable.ic_back, "Zurück", v -> goBack.run()));
         counter.setPadding(dp(8), 0, 0, 0);
         top.addView(counter, new LinearLayout.LayoutParams(0, -2, 1f));
         f.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         Runnable afterRemove = () -> {
+            stopVideo.run();
             int p = pager.getCurrentItem();
             if (p >= list.size()) return;
             list.remove(p);
             pad.notifyItemRemoved(p);
             if (list.isEmpty()) { showAlbum(a, BACK); return; }
-            updCounter.run();
+            pager.post(onSelected);
         };
         boolean[] rotating = {false};
         bottom.addView(barAction(R.drawable.ic_rotate, "Drehen", v -> {
@@ -1607,19 +1945,69 @@ public class MainActivity extends Activity {
             items.add(del);
             sheet(null, items);
         }));
-        f.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        f.addView(bottomWrap, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
         screen = "viewer";
+        viewerBack = goBack;
+        viewerPause = () -> {
+            VP p = vp[0];
+            try { if (p != null && p.prepared && !p.released && p.mp.isPlaying()) p.mp.pause(); } catch (Exception ignored) { }
+            updVideoBar.run();
+        };
         setScreen("viewer", f, FADE);
+        screenCleanup = () -> {
+            ui.removeCallbacks(tick[0]);
+            ui.removeCallbacks(autoHide);
+            VP p = vp[0];
+            if (p != null && p.prepared && !p.released) {
+                try {
+                    resumePosId = p.img.id;
+                    resumePos = p.mp.getCurrentPosition();
+                } catch (Exception ignored) { }
+            }
+            stopVideo.run();
+            viewerBack = null;
+            viewerPause = null;
+        };
         updCounter.run();
+        updVideoBar.run();
+        ui.post(tick[0]);
+        pager.post(onSelected);
+    }
+
+    /** Beim starken Zoomen das Bild in höherer Auflösung nachladen. */
+    void loadSharp(ZoomImageView z, Vault.Img img) {
+        int rot = img.rot;
+        exec.execute(() -> {
+            try {
+                byte[] d = vault.readImage(img);
+                Bitmap bm = Vault.rotate(Vault.decodeSampled(d, 5000), rot);
+                ui.post(() -> {
+                    if (!locked && bm != null && img.id.equals(z.getTag()) && img.rot == rot) z.swapKeepZoom(bm);
+                });
+            } catch (Throwable ignored) { }
+        });
+    }
+
+    FrameLayout currentFrame(ViewPager2 pager) {
+        View c = pager.getChildAt(0);
+        if (!(c instanceof RecyclerView)) return null;
+        RecyclerView.ViewHolder h = ((RecyclerView) c).findViewHolderForAdapterPosition(pager.getCurrentItem());
+        return h != null && h.itemView instanceof FrameLayout ? (FrameLayout) h.itemView : null;
     }
 
     void backFromViewer(Vault.Album a, List<Vault.Img> list, ViewPager2 pager) {
         Vault.Img cur = list.isEmpty() ? null : list.get(Math.min(pager.getCurrentItem(), list.size() - 1));
         showAlbum(a, BACK);
-        if (cur != null && curRv != null) {
+        RecyclerView rv = curRv;
+        if (cur != null && rv != null) {
             int p = curImgs.indexOf(cur);
-            if (p >= 0) curRv.scrollToPosition(p);
+            if (p >= 0) rv.post(() -> {
+                if (!(rv.getLayoutManager() instanceof GridLayoutManager)) return;
+                GridLayoutManager lm = (GridLayoutManager) rv.getLayoutManager();
+                int first = lm.findFirstCompletelyVisibleItemPosition(), last = lm.findLastCompletelyVisibleItemPosition();
+                if (first < 0 || p < first || p > last) lm.scrollToPositionWithOffset(p, rv.getHeight() / 3);
+            });
         }
     }
 
@@ -2718,6 +3106,21 @@ public class MainActivity extends Activity {
         locHint.setPadding(dp(8), dp(8), dp(8), 0);
         l.addView(locHint);
 
+        // Bildansicht & Videos
+        section(l, "Bildansicht & Videos");
+        LinearLayout c8 = card();
+        l.addView(c8);
+        int zi = Math.min(sp.getInt("zoomLvl", 1), ZOOM_NAMES.length - 1);
+        c8.addView(row(R.drawable.ic_add, "Zoom beim Doppeltippen", ZOOM_NAMES[zi] + " · 3. Tipp = zurück", null,
+                v -> pickSetting("Zoom beim Doppeltippen (1. / 2. Tipp)", ZOOM_NAMES, "zoomLvl", 1)));
+        c8.addView(boolRow(R.drawable.ic_play, "Videos automatisch abspielen", "Beim Wischen zu einem Video startet es sofort", "vAuto", true));
+        c8.addView(boolRow(R.drawable.ic_rotate, "Video wiederholen", "Video startet am Ende von vorne (Loop)", "vLoop", false));
+        c8.addView(boolRow(R.drawable.ic_move, "Nach dem Video weiter", "Am Ende automatisch zum nächsten Bild/Video (wenn kein Loop)", "vNext", false));
+        c8.addView(boolRow(R.drawable.ic_volume_off, "Videos stumm starten", "Ton lässt sich im Video jederzeit einschalten", "vMute", false));
+        c8.addView(boolRow(R.drawable.ic_more, "Leisten automatisch ausblenden", "Bei laufendem Video nach 3 Sekunden", "barsAuto", true));
+        c8.addView(boolRow(R.drawable.ic_restore, "An gleicher Stelle weitermachen", "Nach dem Entsperren zurück zum zuletzt offenen Bild/Video", "resume", true));
+        c8.addView(boolRow(R.drawable.ic_grid, "Abgerundete Vorschaubilder", "Ecken der Bilder im Album abrunden", "roundThumbs", true));
+
         // Info
         section(l, "Info");
         LinearLayout c5 = card();
@@ -2744,6 +3147,12 @@ public class MainActivity extends Activity {
         sw.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACC, 0xFFB0B4BC}));
         sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x888AB4F8, 0xFF3A3E48}));
         return sw;
+    }
+
+    View boolRow(int icon, String title, String sub, String key, boolean def) {
+        Switch sw = makeSwitch(sp.getBoolean(key, def));
+        sw.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean(key, on).apply());
+        return row(icon, title, sub, sw, v -> sw.toggle());
     }
 
     void pickSetting(String title, String[] names, String key, int def) {

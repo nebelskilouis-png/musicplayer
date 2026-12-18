@@ -16,7 +16,18 @@ import android.widget.ImageView;
 /** Bildanzeige mit Zoom (Pinch/Doppeltipp) und Verschieben. Wischen übernimmt der ViewPager. */
 public class ZoomImageView extends ImageView {
 
-    public interface Listener { void onTap(); }
+    public interface Listener {
+        void onTap();
+
+        /** Wird einmal pro Bild aufgerufen, wenn stark gezoomt wird (für schärfere Auflösung). */
+        default void onDeepZoom() { }
+    }
+
+    /** Doppeltipp-Stufen: 1. Tipp, 2. Tipp (3. Tipp = zurück) */
+    public static float level1 = 2.5f, level2 = 6f;
+    private boolean deepFired = false;
+
+    private float maxScale() { return Math.max(8f, level2); }
 
     private final Matrix m = new Matrix();
     private float scale = 1f;
@@ -33,10 +44,11 @@ public class ZoomImageView extends ImageView {
                 float f = d.getScaleFactor();
                 float ns = scale * f;
                 if (ns < 1f) { f = 1f / scale; ns = 1f; }
-                if (ns > 6f) { f = 6f / scale; ns = 6f; }
+                if (ns > maxScale()) { f = maxScale() / scale; ns = maxScale(); }
                 scale = ns;
                 m.postScale(f, f, d.getFocusX(), d.getFocusY());
                 fix();
+                checkDeep();
                 return true;
             }
         });
@@ -55,8 +67,9 @@ public class ZoomImageView extends ImageView {
 
             @Override
             public boolean onDoubleTap(MotionEvent e) {
-                if (scale > 1.01f) animateZoom(1f / scale, getWidth() / 2f, getHeight() / 2f);
-                else animateZoom(2.5f, e.getX(), e.getY());
+                if (scale < 1.01f) animateZoom(level1 / scale, e.getX(), e.getY());
+                else if (scale < level2 * 0.95f) animateZoom(level2 / scale, e.getX(), e.getY());
+                else animateZoom(1f / scale, getWidth() / 2f, getHeight() / 2f);
                 return true;
             }
 
@@ -75,7 +88,29 @@ public class ZoomImageView extends ImageView {
     @Override
     public void setImageBitmap(Bitmap bm) {
         super.setImageBitmap(bm);
+        deepFired = false;
         reset();
+    }
+
+    /** Schärferes Bild einsetzen, ohne Zoom/Position zu verlieren. */
+    public void swapKeepZoom(Bitmap bm) {
+        Drawable d = getDrawable();
+        if (d == null || bm == null || d.getIntrinsicWidth() <= 0 || scale <= 1.01f) {
+            setImageBitmap(bm);
+            deepFired = true;
+            return;
+        }
+        float r = d.getIntrinsicWidth() / (float) bm.getWidth();
+        super.setImageBitmap(bm);
+        m.preScale(r, r);
+        setImageMatrix(m);
+    }
+
+    private void checkDeep() {
+        if (!deepFired && scale > 2.0f && listener != null) {
+            deepFired = true;
+            listener.onDeepZoom();
+        }
     }
 
     @Override
@@ -99,7 +134,7 @@ public class ZoomImageView extends ImageView {
         va.setDuration(220);
         va.setInterpolator(new DecelerateInterpolator());
         final float start = scale;
-        final float end = Math.max(1f, Math.min(6f, start * factor));
+        final float end = Math.max(1f, Math.min(maxScale(), start * factor));
         final float[] last = {start};
         va.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
@@ -109,6 +144,8 @@ public class ZoomImageView extends ImageView {
             scale = cur;
             m.postScale(f, f, px, py);
             fix();
+            if (t >= 1f && end <= 1.001f) reset();
+            checkDeep();
         });
         va.start();
     }
